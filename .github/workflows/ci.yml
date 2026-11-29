@@ -29,13 +29,16 @@ jobs:
           npm test
 
       - name: Push Supabase Migrations (if secrets configured)
-        if: ${{ secrets.SUPABASE_ACCESS_TOKEN != '' && secrets.SUPABASE_DB_PASSWORD != '' }}
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
         run: |
-          npx --yes supabase@latest link --project-ref yllwvnrrlmjnoktbvdlt
-          npx --yes supabase@latest db push --include-all
+          if [ -n "$SUPABASE_ACCESS_TOKEN" ] && [ -n "$SUPABASE_DB_PASSWORD" ]; then
+            npx --yes supabase@latest link --project-ref yllwvnrrlmjnoktbvdlt
+            npx --yes supabase@latest db push --include-all
+          else
+            echo "Skipping automated supabase db push (SUPABASE_ACCESS_TOKEN / SUPABASE_DB_PASSWORD not configured)."
+          fi
 
       - name: Build Production Bundle
         run: npm run build
