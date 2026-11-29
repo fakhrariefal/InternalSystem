@@ -585,7 +585,8 @@ export function computeLedgerStatement(
   account: ChartAccount,
   entries: JournalEntry[],
   startDate?: string,
-  endDate?: string
+  endDate?: string,
+  knownAccountIds?: Set<string>
 ): AccountLedgerStatement {
   const posted = entries
     .filter((e) => e.status === 'Posted')
@@ -606,7 +607,12 @@ export function computeLedgerStatement(
   for (const entry of posted) {
     if (endDate && entry.entryDate > endDate) continue;
     for (const line of entry.lines) {
-      if (line.accountId !== account.id) continue;
+      const exactMatch = line.accountId === account.id;
+      const unmappedCodeMatch =
+        Boolean(account.code) &&
+        line.accountCode === account.code &&
+        (!knownAccountIds || !knownAccountIds.has(line.accountId));
+      if (!exactMatch && !unmappedCodeMatch) continue;
       const d = Math.round(Number(line.debitIdr) || 0);
       const c = Math.round(Number(line.creditIdr) || 0);
       if (startDate && entry.entryDate < startDate) {
@@ -671,6 +677,7 @@ export function computeTrialBalance(
   startDate?: string,
   endDate?: string
 ): TrialBalanceSummary {
+  const knownAccountIds = new Set(accounts.map((a) => a.id));
   const sortedAccounts = accounts
     .filter((a) => a.active)
     .slice()
@@ -682,7 +689,7 @@ export function computeTrialBalance(
   let totalEndingCreditIdr = 0;
 
   const rows: TrialBalanceRow[] = sortedAccounts.map((acc) => {
-    const stmt = computeLedgerStatement(acc, entries, startDate, endDate);
+    const stmt = computeLedgerStatement(acc, entries, startDate, endDate, knownAccountIds);
     totalPeriodDebitIdr += stmt.totalDebitIdr;
     totalPeriodCreditIdr += stmt.totalCreditIdr;
 

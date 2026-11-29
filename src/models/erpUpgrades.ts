@@ -803,3 +803,48 @@ export function parseMasterImportCsv(
   }
   return { products: [], suppliers, errors };
 }
+
+export interface PoInvoiceSummary {
+  poTotalAmount: number;
+  invoicedTotalAmount: number;
+  remainingAmount: number;
+  linkedInvoices: AccountingInvoice[];
+  isFullyInvoiced: boolean;
+}
+
+export function computePoInvoicedSummary(
+  po: Pick<PurchaseOrder, 'id' | 'poNumber' | 'totalAmount' | 'currency' | 'exchangeRate'>,
+  invoices: AccountingInvoice[],
+  defaultExchangeRate = 16250
+): PoInvoiceSummary {
+  const poFx = po.currency === 'USD' ? po.exchangeRate || defaultExchangeRate : 1;
+  const linkedInvoices = invoices.filter(
+    (inv) =>
+      inv.ledgerType === 'AP' &&
+      (inv.referenceOrderId === po.id || inv.referenceOrderNumber === po.poNumber)
+  );
+
+  let invoicedTotalInPoCurr = 0;
+  for (const inv of linkedInvoices) {
+    if (inv.currency === po.currency) {
+      invoicedTotalInPoCurr += Number(inv.totalAmount || 0);
+    } else {
+      const invFx = inv.currency === 'USD' ? inv.exchangeRate || defaultExchangeRate : 1;
+      const invIdr = Number(inv.totalAmount || 0) * invFx;
+      invoicedTotalInPoCurr += po.currency === 'USD' ? invIdr / poFx : invIdr;
+    }
+  }
+
+  const poTotalAmount = Math.round(Number(po.totalAmount || 0) * 100) / 100;
+  const invoicedTotalAmount = Math.round(invoicedTotalInPoCurr * 100) / 100;
+  const remainingAmount = Math.max(0, Math.round((poTotalAmount - invoicedTotalAmount) * 100) / 100);
+
+  return {
+    poTotalAmount,
+    invoicedTotalAmount,
+    remainingAmount,
+    linkedInvoices,
+    isFullyInvoiced: remainingAmount <= 0.01,
+  };
+}
+

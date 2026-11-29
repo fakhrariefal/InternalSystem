@@ -4,6 +4,13 @@ import { sanitizeAuthProfileFields } from '../models/erpLogic';
 import { normalizeUserRole } from '../models/rbac';
 import { createEmptyErpState, createInitialSeedState } from '../models/seedData';
 import { remapSeedStateForCompany } from '../models/seedRemapper';
+import {
+  compressImageFile,
+  ERP_STORAGE_BUCKET,
+  extractStoragePathFromUrl,
+  fileToCompressedDataUrl,
+  isCompressibleImageFile,
+} from '../utils/mediaUtils';
 import type {
   AccountingInvoice,
   AccountingPeriodLock,
@@ -168,38 +175,48 @@ async function readFileAsDataUrl(file: File): Promise<string> {
 }
 
 async function compressImageToDataUrl(file: File): Promise<string> {
-  const rawDataUrl = await readFileAsDataUrl(file);
-  if (rawDataUrl.length <= 180000) return rawDataUrl;
-
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.onload = () => {
-      const maxDim = 1200;
-      let width = img.width;
-      let height = img.height;
-      if (width > maxDim || height > maxDim) {
-        if (width > height) {
-          height = Math.round((height * maxDim) / width);
-          width = maxDim;
-        } else {
-          width = Math.round((width * maxDim) / height);
-          height = maxDim;
-        }
-      }
-      const canvas = document.createElement('canvas');
-      canvas.width = width;
-      canvas.height = height;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) {
-        resolve(rawDataUrl);
-        return;
-      }
-      ctx.drawImage(img, 0, 0, width, height);
-      resolve(canvas.toDataURL('image/jpeg', 0.72));
-    };
-    img.onerror = () => resolve(rawDataUrl);
-    img.src = rawDataUrl;
+  return fileToCompressedDataUrl(file, {
+    maxDimension: 1200,
+    targetBytes: 150 * 1024,
   });
+}
+
+export async function deleteStorageFilesByUrls(
+  urls: Array<string | undefined | null>
+): Promise<void> {
+  const paths: string[] = [];
+  const seen = new Set<string>();
+
+  for (const url of urls) {
+    if (!url || typeof url !== 'string') continue;
+    if (url.startsWith('blob:') && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+      try {
+        URL.revokeObjectURL(url);
+      } catch {
+        // Ignore revoke failure
+      }
+      continue;
+    }
+    const path = extractStoragePathFromUrl(url, ERP_STORAGE_BUCKET);
+    if (path && !seen.has(path)) {
+      seen.add(path);
+      paths.push(path);
+    }
+  }
+
+  if (paths.length === 0) return;
+
+  for (let i = 0; i < paths.length; i += 100) {
+    const chunk = paths.slice(i, i + 100);
+    try {
+      const { error } = await supabase.storage.from(ERP_STORAGE_BUCKET).remove(chunk);
+      if (error) {
+        console.warn('[Storage cleanup warning]', error.message);
+      }
+    } catch (err) {
+      console.warn('[Storage cleanup warning]', err);
+    }
+  }
 }
 
 export async function uploadFileToStorage(
@@ -207,17 +224,25 @@ export async function uploadFileToStorage(
   file: File,
   companyId?: string
 ): Promise<string> {
-  const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+  const preparedFile = isCompressibleImageFile(file)
+    ? await compressImageFile(file, {
+        maxDimension: folder === 'products' ? 960 : 1280,
+        targetBytes: folder === 'products' ? 110 * 1024 : 160 * 1024,
+      })
+    : file;
+
+  const safeName = preparedFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
   const prefix = companyId ? `${companyId}/${folder}` : folder;
   const path = `${prefix}/${Date.now()}_${safeName}`;
-  const { error } = await supabase.storage.from('erp-documents').upload(path, file, {
+  const { error } = await supabase.storage.from(ERP_STORAGE_BUCKET).upload(path, preparedFile, {
     cacheControl: '3600',
     upsert: false,
+    ...(preparedFile.type ? { contentType: preparedFile.type } : {}),
   });
   if (error) {
     throw new Error(error.message);
   }
-  const { data } = supabase.storage.from('erp-documents').getPublicUrl(path);
+  const { data } = supabase.storage.from(ERP_STORAGE_BUCKET).getPublicUrl(path);
   return data.publicUrl;
 }
 
@@ -228,18 +253,25 @@ export async function uploadPartnerDocument(
   companyId?: string
 ): Promise<{ url: string; fileName: string }> {
   const mime = (file.type || '').toLowerCase();
-  const extAllowed = /\.(pdf|jpe?g|png|webp)$/i.test(file.name);
-  if (!ALLOWED_PARTNER_DOC_MIMES.has(mime) && !extAllowed) {
-    throw new Error('Format file harus PDF, JPG, atau PNG.');
+  const isImage = isCompressibleImageFile(file);
+  const extAllowed = /\.(pdf|jpe?g|png|webp|heic|heif)$/i.test(file.name);
+  if (!ALLOWED_PARTNER_DOC_MIMES.has(mime) && !isImage && !extAllowed) {
+    throw new Error('Format file harus PDF, JPG, PNG, atau WEBP.');
   }
-  if (file.size > 5 * 1024 * 1024) {
-    throw new Error(`Ukuran file "${file.name}" melebihi batas maksimum 5 MB.`);
+
+  const maxRawBytes = isImage ? 20 * 1024 * 1024 : 5 * 1024 * 1024;
+  if (file.size > maxRawBytes) {
+    throw new Error(
+      isImage
+        ? `Ukuran foto "${file.name}" melebihi batas 20 MB sebelum kompresi.`
+        : `Ukuran file PDF "${file.name}" melebihi batas maksimum 5 MB.`
+    );
   }
 
   if (mode === 'preview') {
-    const url = mime.startsWith('image/')
+    const url = isImage
       ? await compressImageToDataUrl(file)
-      : URL.createObjectURL(file);
+      : await readFileAsDataUrl(file).catch(() => URL.createObjectURL(file));
     return { url, fileName: file.name };
   }
 
@@ -247,7 +279,7 @@ export async function uploadPartnerDocument(
     const storageUrl = await uploadFileToStorage(folder, file, companyId);
     return { url: storageUrl, fileName: file.name };
   } catch {
-    if (mime.startsWith('image/') || /\.(jpe?g|png|webp)$/i.test(file.name)) {
+    if (isImage) {
       const compressed = await compressImageToDataUrl(file);
       if (compressed.length <= 280000) {
         return { url: compressed, fileName: file.name };
@@ -1909,6 +1941,39 @@ export async function resetTotalDatabaseInSupabase(
   actorUid: string,
   currentSettings: CompanySettings
 ): Promise<void> {
+  // Collect all attached storage file URLs before wiping records
+  const [prdMedia, supMedia, cusMedia, poMedia, soMedia] = await Promise.all([
+    supabase.from('products').select('image_url').eq('company_id', companyId),
+    supabase.from('suppliers').select('nib_doc_url, npwp_doc_url, ktp_director_doc_url').eq('company_id', companyId),
+    supabase.from('customers').select('nib_doc_url, npwp_doc_url').eq('company_id', companyId),
+    supabase.from('purchase_orders').select('attachment_urls').eq('company_id', companyId),
+    supabase.from('sales_orders').select('pod_image_url').eq('company_id', companyId),
+  ]);
+
+  const mediaUrlsToDelete: string[] = [];
+  for (const r of prdMedia.data || []) {
+    if (r.image_url) mediaUrlsToDelete.push(str(r.image_url));
+  }
+  for (const r of supMedia.data || []) {
+    if (r.nib_doc_url) mediaUrlsToDelete.push(str(r.nib_doc_url));
+    if (r.npwp_doc_url) mediaUrlsToDelete.push(str(r.npwp_doc_url));
+    if (r.ktp_director_doc_url) mediaUrlsToDelete.push(str(r.ktp_director_doc_url));
+  }
+  for (const r of cusMedia.data || []) {
+    if (r.nib_doc_url) mediaUrlsToDelete.push(str(r.nib_doc_url));
+    if (r.npwp_doc_url) mediaUrlsToDelete.push(str(r.npwp_doc_url));
+  }
+  for (const r of poMedia.data || []) {
+    if (Array.isArray(r.attachment_urls)) {
+      for (const u of r.attachment_urls) {
+        if (typeof u === 'string' && u) mediaUrlsToDelete.push(u);
+      }
+    }
+  }
+  for (const r of soMedia.data || []) {
+    if (r.pod_image_url) mediaUrlsToDelete.push(str(r.pod_image_url));
+  }
+
   const tablesToClear: ErpTableName[] = [
     'purchase_order_logs',
     'invoice_payments',
@@ -1938,6 +2003,8 @@ export async function resetTotalDatabaseInSupabase(
     const { error } = await supabase.from(tbl).delete().eq('company_id', companyId);
     throwIfError(error, `${tbl}.reset`);
   }
+
+  await deleteStorageFilesByUrls(mediaUrlsToDelete);
 
   await saveSupabaseRecord(
     'settings',
