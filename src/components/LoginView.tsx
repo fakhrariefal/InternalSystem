@@ -1,17 +1,12 @@
-import { Languages, Lock, LogIn, UserPlus } from 'lucide-react';
+import { Languages, Lock, LogIn } from 'lucide-react';
 import React, { useState } from 'react';
 import { useI18n } from '../lib/i18n';
 import { cn } from '../lib/utils';
 
 interface LoginViewProps {
   onEmailLogin: (email: string, password: string) => Promise<boolean>;
-  onEmailRegister: (input: {
-    displayName: string;
-    companyName: string;
-    email: string;
-    password: string;
-  }) => Promise<boolean>;
   onGoogleLogin?: () => Promise<void>;
+  onResetPassword?: (email: string) => Promise<boolean>;
   busy: boolean;
   error: string | null;
   infoMessage?: string | null;
@@ -42,35 +37,26 @@ function GoogleMark() {
 
 export function LoginView({
   onEmailLogin,
-  onEmailRegister,
   onGoogleLogin,
+  onResetPassword,
   busy,
   error,
   infoMessage,
 }: LoginViewProps) {
   const { lang, setLang, tr } = useI18n();
-  const [mode, setMode] = useState<'login' | 'register'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [displayName, setDisplayName] = useState('');
-  const [companyName, setCompanyName] = useState('PT Domestiq Hub Indonesia');
+  const [forgotMode, setForgotMode] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy) return;
-    if (mode === 'login') {
-      await onEmailLogin(email, password);
-    } else {
-      const ok = await onEmailRegister({
-        displayName,
-        companyName,
-        email,
-        password,
-      });
-      if (ok) {
-        setPassword('');
-      }
+    if (forgotMode && onResetPassword) {
+      const sent = await onResetPassword(email);
+      if (sent) setForgotMode(false);
+      return;
     }
+    await onEmailLogin(email, password);
   };
 
   return (
@@ -115,7 +101,7 @@ export function LoginView({
         </div>
       </header>
 
-      {/* Centered Single-Focus Login / Register Card */}
+      {/* Centered Single-Focus Login Card */}
       <main className="flex-1 flex items-center justify-center px-4 py-8 sm:py-10">
         <div className="w-full max-w-[440px]">
           <div className="rounded-2xl border border-slate-200/90 bg-white shadow-[0_12px_36px_-12px_rgba(11,27,58,0.12)] overflow-hidden">
@@ -136,57 +122,21 @@ export function LoginView({
               {/* Heading */}
               <div className="text-center space-y-1">
                 <h1 className="text-xl sm:text-[22px] font-bold tracking-tight text-[#0B1B3A]">
-                  {tr('Portal Internal ERP', 'Internal ERP Portal')}
+                  {forgotMode
+                    ? tr('Atur Ulang Kata Sandi', 'Reset Password')
+                    : tr('Portal Internal ERP', 'Internal ERP Portal')}
                 </h1>
                 <p className="text-xs sm:text-[13px] text-slate-500 leading-relaxed">
-                  {mode === 'login'
+                  {forgotMode
                     ? tr(
-                        'Masuk dengan akun terdaftar untuk mengakses sistem operasional & keuangan.',
-                        'Sign in with your registered account to access operations & accounting.'
+                        'Masukkan email perusahaan terdaftar untuk menerima tautan atur ulang kata sandi.',
+                        'Enter your registered corporate email to receive a password reset link.'
                       )
                     : tr(
-                        'Buat akun & workspace perusahaan baru atau klaim undangan tim dari Direktur.',
-                        'Create a new account & company workspace or claim a team invitation.'
+                        'Masuk dengan akun terdaftar atau undangan tim dari Direktur untuk mengakses sistem operasional & keuangan.',
+                        'Sign in with your registered account or Director-issued team invite to access operations & accounting.'
                       )}
                 </p>
-              </div>
-
-              {/* Login / Register Mode Switcher */}
-              <div
-                role="tablist"
-                aria-label={tr('Mode otentikasi', 'Authentication mode')}
-                className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1"
-              >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={mode === 'login'}
-                  onClick={() => setMode('login')}
-                  className={cn(
-                    'min-h-[38px] rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer',
-                    mode === 'login'
-                      ? 'bg-white text-[#0B1B3A] shadow-xs'
-                      : 'text-slate-600 hover:text-[#0B1B3A]'
-                  )}
-                >
-                  <LogIn className="h-3.5 w-3.5" />
-                  {tr('Masuk (Login)', 'Sign In')}
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={mode === 'register'}
-                  onClick={() => setMode('register')}
-                  className={cn(
-                    'min-h-[38px] rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer',
-                    mode === 'register'
-                      ? 'bg-white text-[#0B1B3A] shadow-xs'
-                      : 'text-slate-600 hover:text-[#0B1B3A]'
-                  )}
-                >
-                  <UserPlus className="h-3.5 w-3.5" />
-                  {tr('Daftar Akun', 'Register')}
-                </button>
               </div>
 
               {/* Error / Info Feedback */}
@@ -208,45 +158,8 @@ export function LoginView({
                 </div>
               )}
 
-              {/* Email / Password Form */}
+              {/* Email / Password or Reset Password Form */}
               <form onSubmit={handleSubmit} className="space-y-3.5">
-                {mode === 'register' && (
-                  <>
-                    <div className="space-y-1">
-                      <label htmlFor="auth-display-name" className="block text-xs font-semibold text-[#0B1B3A]">
-                        {tr('Nama Lengkap', 'Full Name')}
-                      </label>
-                      <input
-                        id="auth-display-name"
-                        type="text"
-                        required
-                        minLength={2}
-                        maxLength={120}
-                        placeholder={tr('Contoh: Fakhri Ariefal', 'e.g. Fakhri Ariefal')}
-                        value={displayName}
-                        onChange={(e) => setDisplayName(e.target.value)}
-                        className="w-full min-h-[42px] rounded-lg border border-slate-200 bg-white px-3 text-sm text-[#0B1B3A] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#1B5E99]"
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <label htmlFor="auth-company-name" className="block text-xs font-semibold text-[#0B1B3A]">
-                        {tr('Nama Perusahaan', 'Company Name')}
-                      </label>
-                      <input
-                        id="auth-company-name"
-                        type="text"
-                        required
-                        minLength={2}
-                        maxLength={160}
-                        placeholder="PT Domestiq Hub Indonesia"
-                        value={companyName}
-                        onChange={(e) => setCompanyName(e.target.value)}
-                        className="w-full min-h-[42px] rounded-lg border border-slate-200 bg-white px-3 text-sm text-[#0B1B3A] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#1B5E99]"
-                      />
-                    </div>
-                  </>
-                )}
-
                 <div className="space-y-1">
                   <label htmlFor="auth-email" className="block text-xs font-semibold text-[#0B1B3A]">
                     {tr('Email Perusahaan', 'Corporate Email')}
@@ -263,22 +176,35 @@ export function LoginView({
                   />
                 </div>
 
-                <div className="space-y-1">
-                  <label htmlFor="auth-password" className="block text-xs font-semibold text-[#0B1B3A]">
-                    {tr('Kata Sandi', 'Password')}
-                  </label>
-                  <input
-                    id="auth-password"
-                    type="password"
-                    required
-                    minLength={6}
-                    autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-                    placeholder={tr('Minimal 6 karakter', 'Minimum 6 characters')}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="w-full min-h-[42px] rounded-lg border border-slate-200 bg-white px-3 text-sm text-[#0B1B3A] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#1B5E99]"
-                  />
-                </div>
+                {!forgotMode && (
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <label htmlFor="auth-password" className="block text-xs font-semibold text-[#0B1B3A]">
+                        {tr('Kata Sandi', 'Password')}
+                      </label>
+                      {onResetPassword && (
+                        <button
+                          type="button"
+                          onClick={() => setForgotMode(true)}
+                          className="text-xs font-semibold text-[#1B5E99] hover:underline cursor-pointer"
+                        >
+                          {tr('Lupa Kata Sandi?', 'Forgot Password?')}
+                        </button>
+                      )}
+                    </div>
+                    <input
+                      id="auth-password"
+                      type="password"
+                      required
+                      minLength={6}
+                      autoComplete="current-password"
+                      placeholder={tr('Minimal 6 karakter', 'Minimum 6 characters')}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      className="w-full min-h-[42px] rounded-lg border border-slate-200 bg-white px-3 text-sm text-[#0B1B3A] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#1B5E99]"
+                    />
+                  </div>
+                )}
 
                 <button
                   type="submit"
@@ -291,29 +217,28 @@ export function LoginView({
                     'disabled:opacity-60 disabled:cursor-not-allowed'
                   )}
                 >
-                  {mode === 'login' ? (
-                    <>
-                      <LogIn className="h-4 w-4" />
-                      <span>
-                        {busy
-                          ? tr('Memverifikasi sesi...', 'Verifying session...')
-                          : tr('Masuk ke Sistem ERP', 'Sign In to ERP')}
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <UserPlus className="h-4 w-4" />
-                      <span>
-                        {busy
-                          ? tr('Mendaftarkan akun...', 'Registering account...')
-                          : tr('Daftar & Buat Workspace', 'Register & Create Workspace')}
-                      </span>
-                    </>
-                  )}
+                  <LogIn className="h-4 w-4" />
+                  <span>
+                    {busy
+                      ? tr('Memproses...', 'Processing...')
+                      : forgotMode
+                        ? tr('Kirim Link Reset Kata Sandi', 'Send Password Reset Link')
+                        : tr('Masuk ke Sistem ERP', 'Sign In to ERP')}
+                  </span>
                 </button>
+
+                {forgotMode && (
+                  <button
+                    type="button"
+                    onClick={() => setForgotMode(false)}
+                    className="w-full py-2 text-xs font-semibold text-slate-600 hover:text-[#0B1B3A] cursor-pointer"
+                  >
+                    {tr('Kembali ke Halaman Login', 'Back to Sign In')}
+                  </button>
+                )}
               </form>
 
-              {onGoogleLogin && (
+              {!forgotMode && onGoogleLogin && (
                 <>
                   <div className="relative flex items-center py-0.5">
                     <div className="flex-grow border-t border-slate-200" />

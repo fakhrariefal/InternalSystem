@@ -11,6 +11,7 @@ import {
   LogOut,
   Menu,
   ReceiptText,
+  Search,
   Settings,
   ShoppingCart,
   X,
@@ -18,9 +19,11 @@ import {
 import React, { useState } from 'react';
 import type { AuthMode } from '../controllers/useErpController';
 import { MODULE_LABELS, useI18n } from '../lib/i18n';
+import { useUiPreferences } from '../lib/uiPreferences';
 import { cn } from '../lib/utils';
 import { ALL_ROLES, canAccessModule } from '../models/rbac';
 import type { AppModule, AppNotification, CompanySettings, UserProfile, UserRole } from '../models/types';
+import { OfflineIndicator, PWAInstallButton } from './PWAInstallControl';
 import { Button, NativeSelect } from './ui/primitives';
 
 interface AppShellProps {
@@ -73,6 +76,7 @@ export function AppShell({
   children,
 }: AppShellProps) {
   const { lang, setLang, tr } = useI18n();
+  const { setGlobalSearchOpen } = useUiPreferences();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
@@ -295,10 +299,10 @@ export function AppShell({
               <Menu className="h-5 w-5" />
             </button>
             <div className="flex items-center gap-2 text-sm min-w-0">
-              <span className="text-slate-400 hidden sm:inline truncate max-w-[200px]">
+              <span className="text-slate-400 hidden 2xl:inline truncate max-w-[180px]">
                 {settings.companyName}
               </span>
-              <span className="text-slate-300 hidden sm:inline" aria-hidden="true">
+              <span className="text-slate-300 hidden 2xl:inline" aria-hidden="true">
                 /
               </span>
               <h1 className="text-sm sm:text-base font-bold text-[#0B1B3A] truncate">
@@ -308,16 +312,35 @@ export function AppShell({
           </div>
 
           <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+            {/* Global Quick Search Trigger (Ctrl / Cmd + K) */}
+            <button
+              type="button"
+              onClick={() => setGlobalSearchOpen(true)}
+              aria-label={tr('Pencarian cepat global (Ctrl+K)', 'Global quick search (Ctrl+K)')}
+              className="inline-flex items-center gap-2 min-h-[34px] px-2.5 sm:px-3 rounded-lg border border-slate-200 bg-slate-50/90 hover:bg-white text-xs text-slate-500 hover:text-[#0B1B3A] transition-colors cursor-pointer"
+            >
+              <Search className="h-3.5 w-3.5 text-[#1B5E99] shrink-0" />
+              <span className="hidden md:inline whitespace-nowrap">
+                {tr('Cari PO, SO, SKU...', 'Search PO, SO, SKU...')}
+              </span>
+              <kbd className="hidden lg:inline-flex items-center px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-mono font-semibold text-slate-500">
+                Ctrl+K
+              </kbd>
+            </button>
+
+            <PWAInstallButton compact />
+
             {authMode === 'preview' && (
               <div className="hidden md:flex items-center gap-2">
-                <label htmlFor="header-role-switch" className="text-xs text-slate-500 whitespace-nowrap">
+                <label htmlFor="header-role-switch" className="hidden 2xl:inline text-xs text-slate-500 whitespace-nowrap">
                   {tr('Simulasi Role:', 'Role Simulation:')}
                 </label>
                 <NativeSelect
                   id="header-role-switch"
+                  aria-label={tr('Simulasi Role:', 'Role Simulation:')}
                   value={user.role}
                   onChange={(e) => onSwitchPreviewRole(e.target.value as UserRole)}
-                  className="min-h-[36px] w-40 text-xs"
+                  className="min-h-[36px] w-36 text-xs"
                 >
                   {ALL_ROLES.map((r) => (
                     <option key={r} value={r}>
@@ -565,6 +588,7 @@ export function AppShell({
           </div>
         </nav>
       )}
+      <OfflineIndicator />
     </div>
   );
 }

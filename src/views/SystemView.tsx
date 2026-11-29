@@ -3,6 +3,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { BulkActionBar, SelectCheckbox } from '../components/ui/BulkActions';
 import {
+  DensityToggleButton,
+  PeriodFilterChips,
+  TablePaginationBar,
+} from '../components/ui/DataTableEnhancements';
+import {
   Button,
   Card,
   CardContent,
@@ -33,6 +38,12 @@ import {
   getEffectiveTaxRatePercent,
   isCompanyPkp,
 } from '../models/erpLogic';
+import {
+  filterByPeriodPreset,
+  paginateItems,
+  parseAuditDiffDetails,
+  type TablePeriodPreset,
+} from '../models/erpUpgrades';
 import { hasPermission } from '../models/rbac';
 import { exportTableToCsv } from '../services/exportService';
 
@@ -133,7 +144,21 @@ export function SystemView({ erp }: { erp: ErpController }) {
     }
   };
 
-  const auditIds = useMemo(() => state.auditLogs.map((l) => l.id), [state.auditLogs]);
+  const [auditPeriod, setAuditPeriod] = useState<TablePeriodPreset>('all');
+  const [auditPage, setAuditPage] = useState(1);
+  const [auditPageSize, setAuditPageSize] = useState(25);
+
+  const filteredAuditLogs = useMemo(
+    () => state.auditLogs.filter((l) => filterByPeriodPreset(l.createdAt, auditPeriod)),
+    [auditPeriod, state.auditLogs]
+  );
+
+  const pagedAuditLogs = useMemo(
+    () => paginateItems(filteredAuditLogs, auditPage, auditPageSize),
+    [auditPage, auditPageSize, filteredAuditLogs]
+  );
+
+  const auditIds = useMemo(() => filteredAuditLogs.map((l) => l.id), [filteredAuditLogs]);
   const auditSelection = useBulkSelection(auditIds);
   const notifIds = useMemo(() => state.notifications.map((n) => n.id), [state.notifications]);
   const notifSelection = useBulkSelection(notifIds);
@@ -185,7 +210,18 @@ export function SystemView({ erp }: { erp: ErpController }) {
         </TabsList>
 
         <TabsContent value="audit" className="space-y-3">
-          {state.auditLogs.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <PeriodFilterChips
+              value={auditPeriod}
+              onChange={(preset) => {
+                setAuditPeriod(preset);
+                setAuditPage(1);
+              }}
+            />
+            <DensityToggleButton />
+          </div>
+
+          {filteredAuditLogs.length > 0 && (
             <div className="flex items-center justify-between gap-2 md:hidden px-1">
               <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
                 <SelectCheckbox
@@ -194,7 +230,7 @@ export function SystemView({ erp }: { erp: ErpController }) {
                   onChange={auditSelection.toggleAllVisible}
                   ariaLabel="Pilih semua log audit"
                 />
-                <span>Pilih Semua ({state.auditLogs.length})</span>
+                <span>Pilih Semua ({filteredAuditLogs.length})</span>
               </label>
             </div>
           )}
@@ -232,14 +268,16 @@ export function SystemView({ erp }: { erp: ErpController }) {
 
           {/* Mobile Audit Cards */}
           <div className="space-y-2.5 md:hidden max-h-[540px] overflow-y-auto pr-1">
-            {state.auditLogs.length === 0 ? (
+            {pagedAuditLogs.items.length === 0 ? (
               <Card>
                 <CardContent className="py-8 text-center text-xs text-slate-500">
-                  Belum ada catatan audit sistem.
+                  Belum ada catatan audit sistem pada periode ini.
                 </CardContent>
               </Card>
             ) : (
-              state.auditLogs.map((log) => (
+              pagedAuditLogs.items.map((log) => {
+                const parsed = parseAuditDiffDetails(log.details);
+                return (
                 <Card key={`m_aud_${log.id}`} className={auditSelection.isSelected(log.id) ? 'border-[#1B5E99] bg-[#F4F8FC]' : ''}>
                   <CardContent className="p-3.5 space-y-1.5 text-xs">
                     <div className="flex items-center justify-between gap-2">
@@ -253,7 +291,22 @@ export function SystemView({ erp }: { erp: ErpController }) {
                       </div>
                       <StatusLabel status={log.module} tone="info" />
                     </div>
-                    <div className="text-[11px] text-slate-600">{log.details || '-'}</div>
+                    <div className="text-[11px] text-slate-600">{parsed.summary || '-'}</div>
+                    {parsed.diffs.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 pt-0.5">
+                        {parsed.diffs.map((d, di) => (
+                          <span
+                            key={di}
+                            className="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-mono"
+                          >
+                            <span className="font-semibold text-slate-600">{d.field}:</span>
+                            <span className="line-through text-red-600">{d.before}</span>
+                            <span aria-hidden="true">→</span>
+                            <span className="font-semibold text-emerald-700">{d.after}</span>
+                          </span>
+                        ))}
+                      </div>
+                    )}
                     <div className="flex items-center justify-between gap-2 text-[10px] text-slate-500 pt-1 border-t border-slate-100">
                       <span className="truncate">
                         {log.actorEmail || log.actorId} ({log.actorRole})
@@ -287,13 +340,27 @@ export function SystemView({ erp }: { erp: ErpController }) {
                     </div>
                   </CardContent>
                 </Card>
-              ))
+                );
+              })
             )}
+          </div>
+
+          <div className="md:hidden">
+            <TablePaginationBar
+              totalItems={pagedAuditLogs.totalItems}
+              currentPage={pagedAuditLogs.currentPage}
+              totalPages={pagedAuditLogs.totalPages}
+              pageSize={pagedAuditLogs.pageSize}
+              startIndex={pagedAuditLogs.startIndex}
+              endIndex={pagedAuditLogs.endIndex}
+              onPageChange={setAuditPage}
+              onPageSizeChange={setAuditPageSize}
+            />
           </div>
 
           {/* Desktop Audit Table */}
           <Card className="hidden md:block">
-            <div className="max-h-[500px] overflow-auto">
+            <div className="max-h-[500px] overflow-auto erp-table-scroll">
               <table className="w-full text-left text-xs">
                 <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 border-b border-slate-200 shadow-[0_1px_0_0_rgba(226,232,240,1)]">
                   <tr>
@@ -309,19 +376,21 @@ export function SystemView({ erp }: { erp: ErpController }) {
                     <th className="py-3 px-3 font-semibold">Modul</th>
                     <th className="py-3 px-3 font-semibold">Aksi</th>
                     <th className="py-3 px-3 font-semibold">Pengguna &amp; Role</th>
-                    <th className="py-3 px-4 font-semibold">Detail</th>
-                    {isDirektur && <th className="py-3 px-4 font-semibold text-right">Aksi</th>}
+                    <th className="py-3 px-4 font-semibold">Detail &amp; Perubahan (Before → After)</th>
+                    {isDirektur && <th className="py-3 px-4 font-semibold text-right sticky-action-col">Aksi</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {state.auditLogs.length === 0 ? (
+                  {pagedAuditLogs.items.length === 0 ? (
                     <tr>
                       <td colSpan={isDirektur ? 7 : 6} className="py-8 text-center text-slate-500">
-                        Belum ada catatan audit sistem.
+                        Belum ada catatan audit sistem pada periode ini.
                       </td>
                     </tr>
                   ) : (
-                    state.auditLogs.map((log) => (
+                    pagedAuditLogs.items.map((log) => {
+                      const parsed = parseAuditDiffDetails(log.details);
+                      return (
                       <tr
                         key={log.id}
                         className={auditSelection.isSelected(log.id) ? 'bg-[#EFF5FB]/70' : 'hover:bg-slate-50/70'}
@@ -342,9 +411,26 @@ export function SystemView({ erp }: { erp: ErpController }) {
                           <span className="text-slate-700">{log.actorEmail || log.actorId}</span>{' '}
                           <span className="text-[#1B5E99] font-semibold">({log.actorRole})</span>
                         </td>
-                        <td className="py-2.5 px-4 text-slate-600">{log.details || '-'}</td>
+                        <td className="py-2.5 px-4 text-slate-600 space-y-1">
+                          <div>{parsed.summary || '-'}</div>
+                          {parsed.diffs.length > 0 && (
+                            <div className="flex flex-wrap gap-1.5">
+                              {parsed.diffs.map((d, di) => (
+                                <span
+                                  key={di}
+                                  className="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-mono"
+                                >
+                                  <span className="font-semibold text-slate-600">{d.field}:</span>
+                                  <span className="line-through text-red-600">{d.before}</span>
+                                  <span aria-hidden="true">→</span>
+                                  <span className="font-semibold text-emerald-700">{d.after}</span>
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </td>
                         {isDirektur && (
-                          <td className="py-2.5 px-4 text-right whitespace-nowrap">
+                          <td className="py-2.5 px-4 text-right whitespace-nowrap sticky-action-col">
                             <Button
                               type="button"
                               variant="ghost"
@@ -367,10 +453,23 @@ export function SystemView({ erp }: { erp: ErpController }) {
                           </td>
                         )}
                       </tr>
-                    ))
+                      );
+                    })
                   )}
                 </tbody>
               </table>
+            </div>
+            <div className="px-4 pb-4">
+              <TablePaginationBar
+                totalItems={pagedAuditLogs.totalItems}
+                currentPage={pagedAuditLogs.currentPage}
+                totalPages={pagedAuditLogs.totalPages}
+                pageSize={pagedAuditLogs.pageSize}
+                startIndex={pagedAuditLogs.startIndex}
+                endIndex={pagedAuditLogs.endIndex}
+                onPageChange={setAuditPage}
+                onPageSizeChange={setAuditPageSize}
+              />
             </div>
           </Card>
         </TabsContent>

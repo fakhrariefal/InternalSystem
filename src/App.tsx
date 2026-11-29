@@ -1,19 +1,41 @@
+import React, { Suspense } from 'react';
 import { Toaster } from 'sonner';
 import { AppShell } from './components/AppShell';
+import { DocumentDetailDrawer } from './components/DocumentDetailDrawer';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { GlobalSearchModal } from './components/GlobalSearchModal';
 import { LoginView } from './components/LoginView';
 import { PrintDocumentProvider } from './components/PrintableDocumentModal';
+import { ModuleSkeletonLoader } from './components/ui/DataTableEnhancements';
 import { useErpController } from './controllers/useErpController';
 import { LanguageProvider, useI18n } from './lib/i18n';
+import { UiPreferencesProvider } from './lib/uiPreferences';
 import { canAccessModule } from './models/rbac';
-import { AccountingView } from './views/AccountingView';
-import { DashboardView } from './views/DashboardView';
-import { InventoryView } from './views/InventoryView';
-import { MasterDataView } from './views/MasterDataView';
-import { PurchaseOrderView } from './views/PurchaseOrderView';
-import { ReportsView } from './views/ReportsView';
-import { SalesOrderView } from './views/SalesOrderView';
-import { SystemView } from './views/SystemView';
+
+const DashboardView = React.lazy(() =>
+  import('./views/DashboardView').then((m) => ({ default: m.DashboardView }))
+);
+const MasterDataView = React.lazy(() =>
+  import('./views/MasterDataView').then((m) => ({ default: m.MasterDataView }))
+);
+const PurchaseOrderView = React.lazy(() =>
+  import('./views/PurchaseOrderView').then((m) => ({ default: m.PurchaseOrderView }))
+);
+const InventoryView = React.lazy(() =>
+  import('./views/InventoryView').then((m) => ({ default: m.InventoryView }))
+);
+const SalesOrderView = React.lazy(() =>
+  import('./views/SalesOrderView').then((m) => ({ default: m.SalesOrderView }))
+);
+const AccountingView = React.lazy(() =>
+  import('./views/AccountingView').then((m) => ({ default: m.AccountingView }))
+);
+const ReportsView = React.lazy(() =>
+  import('./views/ReportsView').then((m) => ({ default: m.ReportsView }))
+);
+const SystemView = React.lazy(() =>
+  import('./views/SystemView').then((m) => ({ default: m.SystemView }))
+);
 
 function DomestiqHubApp() {
   const erp = useErpController();
@@ -50,8 +72,8 @@ function DomestiqHubApp() {
     return (
       <LoginView
         onEmailLogin={erp.loginWithEmail}
-        onEmailRegister={erp.registerWithEmail}
         onGoogleLogin={erp.loginWithGoogle}
+        onResetPassword={erp.sendPasswordReset}
         busy={erp.authBusy}
         error={erp.authError}
         infoMessage={erp.authInfo}
@@ -64,26 +86,41 @@ function DomestiqHubApp() {
     : 'dashboard';
 
   return (
-    <AppShell
-      user={erp.currentUser}
-      authMode={erp.authMode}
-      settings={erp.state.settings}
-      activeModule={effectiveModule}
-      onSelectModule={erp.setActiveModule}
-      notifications={erp.state.notifications}
-      onMarkNotifRead={erp.markNotificationRead}
-      onSwitchPreviewRole={erp.switchPreviewRole}
-      onLogout={erp.logout}
-    >
-      {effectiveModule === 'dashboard' && <DashboardView erp={erp} />}
-      {effectiveModule === 'master' && <MasterDataView erp={erp} />}
-      {effectiveModule === 'purchasing' && <PurchaseOrderView erp={erp} />}
-      {effectiveModule === 'inventory' && <InventoryView erp={erp} />}
-      {effectiveModule === 'sales' && <SalesOrderView erp={erp} />}
-      {effectiveModule === 'accounting' && <AccountingView erp={erp} />}
-      {effectiveModule === 'reports' && <ReportsView erp={erp} />}
-      {effectiveModule === 'system' && <SystemView erp={erp} />}
-    </AppShell>
+    <>
+      <AppShell
+        user={erp.currentUser}
+        authMode={erp.authMode}
+        settings={erp.state.settings}
+        activeModule={effectiveModule}
+        onSelectModule={erp.setActiveModule}
+        notifications={erp.state.notifications}
+        onMarkNotifRead={erp.markNotificationRead}
+        onSwitchPreviewRole={erp.switchPreviewRole}
+        onLogout={erp.logout}
+      >
+        <Suspense fallback={<ModuleSkeletonLoader />}>
+          {effectiveModule === 'dashboard' && <DashboardView erp={erp} />}
+          {effectiveModule === 'master' && <MasterDataView erp={erp} />}
+          {effectiveModule === 'purchasing' && <PurchaseOrderView erp={erp} />}
+          {effectiveModule === 'inventory' && <InventoryView erp={erp} />}
+          {effectiveModule === 'sales' && <SalesOrderView erp={erp} />}
+          {effectiveModule === 'accounting' && <AccountingView erp={erp} />}
+          {effectiveModule === 'reports' && <ReportsView erp={erp} />}
+          {effectiveModule === 'system' && <SystemView erp={erp} />}
+        </Suspense>
+      </AppShell>
+
+      <GlobalSearchModal
+        state={erp.state}
+        userRole={erp.currentUser.role}
+        onNavigateModule={erp.setActiveModule}
+      />
+      <DocumentDetailDrawer
+        state={erp.state}
+        userRole={erp.currentUser.role}
+        onNavigateModule={erp.setActiveModule}
+      />
+    </>
   );
 }
 
@@ -91,10 +128,12 @@ export default function App() {
   return (
     <ErrorBoundary>
       <LanguageProvider>
-        <PrintDocumentProvider>
-          <DomestiqHubApp />
-          <Toaster position="top-right" richColors />
-        </PrintDocumentProvider>
+        <UiPreferencesProvider>
+          <PrintDocumentProvider>
+            <DomestiqHubApp />
+            <Toaster position="top-right" richColors />
+          </PrintDocumentProvider>
+        </UiPreferencesProvider>
       </LanguageProvider>
     </ErrorBoundary>
   );

@@ -20,11 +20,17 @@ import {
   Target,
   Trash2,
   Unlock,
+  Upload,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { usePrintDocument } from '../components/PrintableDocumentModal';
 import { BulkActionBar, SelectCheckbox } from '../components/ui/BulkActions';
+import {
+  DensityToggleButton,
+  PeriodFilterChips,
+  TablePaginationBar,
+} from '../components/ui/DataTableEnhancements';
 import {
   Button,
   Card,
@@ -46,10 +52,12 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger,
+  Textarea,
 } from '../components/ui/primitives';
 import type { ErpController } from '../controllers/useErpController';
 import { useBulkSelection } from '../hooks/useBulkSelection';
 import { useI18n } from '../lib/i18n';
+import { useUiPreferences } from '../lib/uiPreferences';
 import {
   computeBalanceSheet,
   computeBudgetVsActual,
@@ -68,6 +76,16 @@ import {
   validateBalancedJournalLines,
   type AgingBucket,
 } from '../models/erpLogic';
+import {
+  buildEfakturCsvExport,
+  computePph23Summary,
+  filterByPeriodPreset,
+  matchBankTransactionsToInvoices,
+  paginateItems,
+  parseBankStatementCsv,
+  type BankInvoiceMatch,
+  type TablePeriodPreset,
+} from '../models/erpUpgrades';
 import {
   buildPaymentReceiptPrintDoc,
   buildSalesInvoicePrintDoc,
@@ -142,6 +160,7 @@ export function AccountingView({ erp }: { erp: ErpController }) {
   const { state, currentUser } = erp;
   const { lang, tr } = useI18n();
   const { openPrintPreview } = usePrintDocument();
+  const { openDetailDrawer } = useUiPreferences();
   const canWrite = hasPermission(currentUser?.role, 'accounting:write');
   const canClosePeriod = hasPermission(currentUser?.role, 'period:close');
   const canWriteBudget = hasPermission(currentUser?.role, 'budget:write');
@@ -196,18 +215,31 @@ export function AccountingView({ erp }: { erp: ErpController }) {
   const [ledgerEndDate, setLedgerEndDate] = useState<string>('');
   const [ledgerSearch, setLedgerSearch] = useState<string>('');
 
-  // Journal Umum filters
+  // Journal Umum filters & pagination
   const [journalTypeFilter, setJournalTypeFilter] = useState<string>('ALL');
   const [journalStatusFilter, setJournalStatusFilter] = useState<string>('ALL');
   const [journalSearch, setJournalSearch] = useState<string>('');
+  const [jnlPeriod, setJnlPeriod] = useState<TablePeriodPreset>('all');
+  const [jnlPage, setJnlPage] = useState(1);
+  const [jnlPageSize, setJnlPageSize] = useState(25);
 
   // CoA filters
   const [coaCategoryFilter, setCoaCategoryFilter] = useState<string>('ALL');
   const [coaSearch, setCoaSearch] = useState<string>('');
 
-  // AP/AR filters
+  // AP/AR filters & pagination
   const [invoiceLedgerFilter, setInvoiceLedgerFilter] = useState<'ALL' | 'AP' | 'AR'>('ALL');
   const [invoiceStatusFilter, setInvoiceStatusFilter] = useState<string>('ALL');
+  const [invPeriod, setInvPeriod] = useState<TablePeriodPreset>('all');
+  const [invPage, setInvPage] = useState(1);
+  const [invPageSize, setInvPageSize] = useState(25);
+
+  // Bank Statement CSV Import & Semi-Automatic Reconciliation
+  const [bankImportOpen, setBankImportOpen] = useState(false);
+  const [bankCsvText, setBankCsvText] = useState('');
+  const [bankCashAccountId, setBankCashAccountId] = useState('');
+  const [selectedBankRowIds, setSelectedBankRowIds] = useState<string[]>([]);
+  const [bankPostingBusy, setBankPostingBusy] = useState(false);
 
   // Modals state
   const [viewJournal, setViewJournal] = useState<JournalEntry | null>(null);
@@ -435,12 +467,13 @@ export function AccountingView({ erp }: { erp: ErpController }) {
     draftValidation.totalDebitIdr - draftValidation.totalCreditIdr
   );
 
-  // Filtered lists
+  // Filtered lists & pagination
   const filteredJournals = useMemo(() => {
     const q = journalSearch.trim().toLowerCase();
     return sortedJournals.filter((j) => {
       if (journalTypeFilter !== 'ALL' && j.journalType !== journalTypeFilter) return false;
       if (journalStatusFilter !== 'ALL' && j.status !== journalStatusFilter) return false;
+      if (!filterByPeriodPreset(j.entryDate, jnlPeriod)) return false;
       if (q) {
         const hit =
           j.entryNumber.toLowerCase().includes(q) ||
@@ -450,7 +483,12 @@ export function AccountingView({ erp }: { erp: ErpController }) {
       }
       return true;
     });
-  }, [journalSearch, journalStatusFilter, journalTypeFilter, sortedJournals]);
+  }, [jnlPeriod, journalSearch, journalStatusFilter, journalTypeFilter, sortedJournals]);
+
+  const jnlPagination = useMemo(
+    () => paginateItems(filteredJournals, jnlPage, jnlPageSize),
+    [filteredJournals, jnlPage, jnlPageSize]
+  );
 
   const filteredCoaRows = useMemo(() => {
     const q = coaSearch.trim().toLowerCase();
@@ -467,9 +505,25 @@ export function AccountingView({ erp }: { erp: ErpController }) {
     return state.invoices.filter((i) => {
       if (invoiceLedgerFilter !== 'ALL' && i.ledgerType !== invoiceLedgerFilter) return false;
       if (invoiceStatusFilter !== 'ALL' && i.status !== invoiceStatusFilter) return false;
+      if (!filterByPeriodPreset(i.issueDate || i.createdAt, invPeriod)) return false;
       return true;
     });
-  }, [invoiceLedgerFilter, invoiceStatusFilter, state.invoices]);
+  }, [invPeriod, invoiceLedgerFilter, invoiceStatusFilter, state.invoices]);
+
+  const invPagination = useMemo(
+    () => paginateItems(filteredInvoices, invPage, invPageSize),
+    [filteredInvoices, invPage, invPageSize]
+  );
+
+  const pphSummary = useMemo(
+    () => computePph23Summary(state.purchaseOrders, state.salesOrders, state.products, rate),
+    [rate, state.products, state.purchaseOrders, state.salesOrders]
+  );
+
+  const bankMatches = useMemo<BankInvoiceMatch[]>(() => {
+    const parsedRows = parseBankStatementCsv(bankCsvText);
+    return matchBankTransactionsToInvoices(parsedRows, state.invoices);
+  }, [bankCsvText, state.invoices]);
 
   const ledgerSelectableIds = useMemo(() => {
     if (effectiveAccountId !== 'ALL' && activeLedgerStatement) {
@@ -479,9 +533,9 @@ export function AccountingView({ erp }: { erp: ErpController }) {
   }, [activeLedgerStatement, allAccountFlatLines, effectiveAccountId, filteredLedgerRows]);
 
   const ledgerSelection = useBulkSelection(ledgerSelectableIds);
-  const journalSelection = useBulkSelection(filteredJournals.map((j) => j.id));
+  const journalSelection = useBulkSelection(jnlPagination.items.map((j) => j.id));
   const coaSelection = useBulkSelection(filteredCoaRows.map((r) => r.account.id));
-  const invoiceSelection = useBulkSelection(filteredInvoices.map((inv) => inv.id));
+  const invoiceSelection = useBulkSelection(invPagination.items.map((inv) => inv.id));
 
   const dummyJournalCount = useMemo(
     () => findSeededDummyAccountingTargets(state, createInitialSeedState()).length,
@@ -1908,13 +1962,19 @@ export function AccountingView({ erp }: { erp: ErpController }) {
                   className="pl-9"
                   placeholder="Cari no. jurnal, ref, ket..."
                   value={journalSearch}
-                  onChange={(e) => setJournalSearch(e.target.value)}
+                  onChange={(e) => {
+                    setJournalSearch(e.target.value);
+                    setJnlPage(1);
+                  }}
                 />
               </div>
               <NativeSelect
                 aria-label="Filter tipe jurnal"
                 value={journalTypeFilter}
-                onChange={(e) => setJournalTypeFilter(e.target.value)}
+                onChange={(e) => {
+                  setJournalTypeFilter(e.target.value);
+                  setJnlPage(1);
+                }}
               >
                 <option value="ALL">Semua Tipe Jurnal</option>
                 <option value="Jurnal Umum">Jurnal Umum</option>
@@ -1926,7 +1986,10 @@ export function AccountingView({ erp }: { erp: ErpController }) {
               <NativeSelect
                 aria-label="Filter status jurnal"
                 value={journalStatusFilter}
-                onChange={(e) => setJournalStatusFilter(e.target.value)}
+                onChange={(e) => {
+                  setJournalStatusFilter(e.target.value);
+                  setJnlPage(1);
+                }}
               >
                 <option value="ALL">Semua Status</option>
                 <option value="Posted">Posted</option>
@@ -1934,6 +1997,7 @@ export function AccountingView({ erp }: { erp: ErpController }) {
               </NativeSelect>
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              <DensityToggleButton />
               {isDirektur && dummyJournalCount > 0 && (
                 <Button
                   type="button"
@@ -1970,6 +2034,13 @@ export function AccountingView({ erp }: { erp: ErpController }) {
               )}
             </div>
           </div>
+          <PeriodFilterChips
+            value={jnlPeriod}
+            onChange={(val) => {
+              setJnlPeriod(val);
+              setJnlPage(1);
+            }}
+          />
 
           <BulkActionBar
             selectedCount={journalSelection.selectedCount}
@@ -2044,7 +2115,7 @@ export function AccountingView({ erp }: { erp: ErpController }) {
           />
 
           {/* Mobile Journal Select All + Bounded Scroll Cards */}
-          {filteredJournals.length > 0 && (
+          {jnlPagination.items.length > 0 && (
             <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs md:hidden">
               <label className="inline-flex items-center gap-2 font-medium text-slate-700 cursor-pointer">
                 <SelectCheckbox
@@ -2053,7 +2124,7 @@ export function AccountingView({ erp }: { erp: ErpController }) {
                   onChange={journalSelection.toggleAllVisible}
                   ariaLabel="Pilih semua jurnal"
                 />
-                <span>Pilih Semua ({filteredJournals.length})</span>
+                <span>Pilih Semua ({jnlPagination.items.length})</span>
               </label>
               {journalSelection.selectedCount > 0 && (
                 <span className="font-semibold text-[#1B5E99]">
@@ -2063,15 +2134,15 @@ export function AccountingView({ erp }: { erp: ErpController }) {
             </div>
           )}
 
-          <div className="space-y-3 md:hidden max-h-[540px] overflow-y-auto pr-1">
-            {filteredJournals.length === 0 ? (
+          <div className="space-y-3 md:hidden">
+            {jnlPagination.items.length === 0 ? (
               <Card>
                 <CardContent className="py-8 text-center text-xs text-slate-500">
                   Belum ada dokumen jurnal pada filter saat ini.
                 </CardContent>
               </Card>
             ) : (
-              filteredJournals.map((jrn) => (
+              jnlPagination.items.map((jrn) => (
                 <Card
                   key={`m_jrn_${jrn.id}`}
                   className={`${jrn.status === 'Void' ? 'opacity-65' : ''} ${journalSelection.isSelected(jrn.id) ? 'ring-2 ring-[#1B5E99]/40 bg-[#F4F8FD]' : ''}`}
@@ -2126,7 +2197,16 @@ export function AccountingView({ erp }: { erp: ErpController }) {
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 pt-1">
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        aria-label={`Lihat alur jurnal ${jrn.entryNumber}`}
+                        onClick={() => openDetailDrawer({ entityType: 'journal_entry', id: jrn.id })}
+                      >
+                        Alur
+                      </Button>
                       <Button
                         type="button"
                         variant="outline"
@@ -2187,11 +2267,24 @@ export function AccountingView({ erp }: { erp: ErpController }) {
                 </Card>
               ))
             )}
+            <TablePaginationBar
+              totalItems={jnlPagination.totalItems}
+              currentPage={jnlPagination.currentPage}
+              totalPages={jnlPagination.totalPages}
+              pageSize={jnlPagination.pageSize}
+              startIndex={jnlPagination.startIndex}
+              endIndex={jnlPagination.endIndex}
+              onPageChange={setJnlPage}
+              onPageSizeChange={(size) => {
+                setJnlPageSize(size);
+                setJnlPage(1);
+              }}
+            />
           </div>
 
           {/* Desktop Journal Table */}
           <Card className="hidden md:block">
-            <div className="max-h-[500px] overflow-auto">
+            <div className="erp-table-scroll max-h-[540px] overflow-auto">
               <table className="w-full text-left text-xs">
                 <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 border-b border-slate-200 shadow-[0_1px_0_0_rgba(226,232,240,1)]">
                   <tr>
@@ -2210,18 +2303,18 @@ export function AccountingView({ erp }: { erp: ErpController }) {
                     <th className="py-3 px-2.5 font-semibold text-right">Debit (IDR)</th>
                     <th className="py-3 px-2.5 font-semibold text-right">Kredit (IDR)</th>
                     <th className="py-3 px-2.5 font-semibold">Status</th>
-                    <th className="py-3 px-3 font-semibold text-right">Aksi</th>
+                    <th className="sticky-action-col py-3 px-3 font-semibold text-right">Aksi</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {filteredJournals.length === 0 ? (
+                  {jnlPagination.items.length === 0 ? (
                     <tr>
                       <td colSpan={9} className="py-10 text-center text-slate-500">
                         Belum ada dokumen jurnal pada filter saat ini.
                       </td>
                     </tr>
                   ) : (
-                    filteredJournals.map((jrn) => (
+                    jnlPagination.items.map((jrn) => (
                       <tr
                         key={jrn.id}
                         className={`${jrn.status === 'Void' ? 'opacity-60' : ''} ${journalSelection.isSelected(jrn.id) ? 'bg-[#EFF5FB]/70' : 'hover:bg-[#F4F7FB]'}`}
@@ -2267,8 +2360,17 @@ export function AccountingView({ erp }: { erp: ErpController }) {
                             tone={jrn.status === 'Posted' ? 'success' : 'danger'}
                           />
                         </td>
-                        <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                        <td className="sticky-action-col py-2.5 px-3 text-right whitespace-nowrap">
                           <div className="inline-flex items-center gap-1">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              aria-label={`Lihat alur jurnal ${jrn.entryNumber}`}
+                              onClick={() => openDetailDrawer({ entityType: 'journal_entry', id: jrn.id })}
+                            >
+                              Alur
+                            </Button>
                             <Button
                               type="button"
                               variant="ghost"
@@ -2306,6 +2408,7 @@ export function AccountingView({ erp }: { erp: ErpController }) {
                                 type="button"
                                 variant="ghost"
                                 size="icon"
+                                aria-label={`Hapus permanen jurnal ${jrn.entryNumber}`}
                                 title="Hapus permanen jurnal"
                                 className="text-red-600 hover:bg-red-50"
                                 onClick={() =>
@@ -2332,6 +2435,19 @@ export function AccountingView({ erp }: { erp: ErpController }) {
                 </tbody>
               </table>
             </div>
+            <TablePaginationBar
+              totalItems={jnlPagination.totalItems}
+              currentPage={jnlPagination.currentPage}
+              totalPages={jnlPagination.totalPages}
+              pageSize={jnlPagination.pageSize}
+              startIndex={jnlPagination.startIndex}
+              endIndex={jnlPagination.endIndex}
+              onPageChange={setJnlPage}
+              onPageSizeChange={(size) => {
+                setJnlPageSize(size);
+                setJnlPage(1);
+              }}
+            />
           </Card>
         </TabsContent>
 
@@ -3361,28 +3477,123 @@ export function AccountingView({ erp }: { erp: ErpController }) {
         {/* TAB 5: HUTANG & PIUTANG (AP / AR INVOICES)                      */}
         {/* =============================================================== */}
         <TabsContent value="invoices" className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-w-md">
-            <NativeSelect
-              aria-label="Filter jenis ledger invoice"
-              value={invoiceLedgerFilter}
-              onChange={(e) => setInvoiceLedgerFilter(e.target.value as 'ALL' | 'AP' | 'AR')}
-            >
-              <option value="ALL">Semua Tagihan (AP &amp; AR)</option>
-              <option value="AP">Hutang Supplier (AP)</option>
-              <option value="AR">Piutang Customer (AR)</option>
-            </NativeSelect>
-            <NativeSelect
-              aria-label="Filter status invoice"
-              value={invoiceStatusFilter}
-              onChange={(e) => setInvoiceStatusFilter(e.target.value)}
-            >
-              <option value="ALL">Semua Status</option>
-              <option value="UNPAID">UNPAID</option>
-              <option value="PARTIAL">PARTIAL</option>
-              <option value="OVERDUE">OVERDUE</option>
-              <option value="PAID">PAID</option>
-            </NativeSelect>
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-w-md flex-1">
+              <NativeSelect
+                aria-label="Filter jenis ledger invoice"
+                value={invoiceLedgerFilter}
+                onChange={(e) => {
+                  setInvoiceLedgerFilter(e.target.value as 'ALL' | 'AP' | 'AR');
+                  setInvPage(1);
+                }}
+              >
+                <option value="ALL">Semua Tagihan (AP &amp; AR)</option>
+                <option value="AP">Hutang Supplier (AP)</option>
+                <option value="AR">Piutang Customer (AR)</option>
+              </NativeSelect>
+              <NativeSelect
+                aria-label="Filter status invoice"
+                value={invoiceStatusFilter}
+                onChange={(e) => {
+                  setInvoiceStatusFilter(e.target.value);
+                  setInvPage(1);
+                }}
+              >
+                <option value="ALL">Semua Status</option>
+                <option value="UNPAID">UNPAID</option>
+                <option value="PARTIAL">PARTIAL</option>
+                <option value="OVERDUE">OVERDUE</option>
+                <option value="PAID">PAID</option>
+              </NativeSelect>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <DensityToggleButton />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  const ef = buildEfakturCsvExport(
+                    filteredInvoices,
+                    state.customers,
+                    state.suppliers,
+                    state.settings
+                  );
+                  exportTableToCsv('DomestiqHub_eFaktur_Coretax', ef.headers, ef.rows);
+                  toast.success(`Export e-Faktur / Coretax (${ef.rows.length} invoice) berhasil.`);
+                }}
+              >
+                <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-700" />
+                Export e-Faktur / Coretax CSV
+              </Button>
+              {canWrite && (
+                <Button
+                  type="button"
+                  variant="accent"
+                  size="sm"
+                  onClick={() => {
+                    const defaultBank =
+                      cashBankAccounts.find((a) => a.code === '1102') || cashBankAccounts[0];
+                    setBankCashAccountId(defaultBank?.id || '');
+                    setBankImportOpen(true);
+                  }}
+                >
+                  <Upload className="h-3.5 w-3.5" />
+                  Import Mutasi Bank (CSV)
+                </Button>
+              )}
+            </div>
           </div>
+
+          <PeriodFilterChips
+            value={invPeriod}
+            onChange={(val) => {
+              setInvPeriod(val);
+              setInvPage(1);
+            }}
+          />
+
+          {/* PPh 23 Jasa Summary Strip */}
+          <Card className="bg-slate-50/70">
+            <CardContent className="p-3 sm:p-3.5">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
+                <div>
+                  <span className="font-semibold text-[#0B1B3A]">
+                    Estimasi Rekonsiliasi PPh Pasal 23 Jasa (Tarif 2%)
+                  </span>
+                  <p className="text-[11px] text-slate-500">
+                    Akumulasi otomatis item Jasa / Non-Stok dari Purchase Order &amp; Sales Order aktif.
+                  </p>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div>
+                    <span className="block text-[10px] text-slate-500">Pembelian Jasa</span>
+                    <span className="font-mono font-semibold text-[#0B1B3A] tabular-nums">
+                      {formatCompactIdr(pphSummary.servicePurchaseTotalIdr, lang)}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] text-slate-500">Penjualan Jasa</span>
+                    <span className="font-mono font-semibold text-[#0B1B3A] tabular-nums">
+                      {formatCompactIdr(pphSummary.serviceSalesTotalIdr, lang)}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] text-slate-500">PPh 23 Terutang</span>
+                    <span className="font-mono font-bold text-[#8F670D] tabular-nums">
+                      {formatCurrency(pphSummary.estimatedPph23PayableIdr, 'IDR')}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] text-slate-500">Kredit PPh 23</span>
+                    <span className="font-mono font-bold text-emerald-700 tabular-nums">
+                      {formatCurrency(pphSummary.estimatedPph23CreditIdr, 'IDR')}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
 
           <BulkActionBar
             selectedCount={invoiceSelection.selectedCount}
@@ -3395,7 +3606,7 @@ export function AccountingView({ erp }: { erp: ErpController }) {
                 icon: <Download className="h-3.5 w-3.5" />,
                 variant: 'outline',
                 onClick: () => {
-                  const picked = filteredInvoices.filter((inv) => invoiceSelection.isSelected(inv.id));
+                  const picked = invPagination.items.filter((inv) => invoiceSelection.isSelected(inv.id));
                   exportTableToCsv(
                     'Hutang_Piutang_Terpilih',
                     ['Nomor Invoice', 'Jenis', 'Partner', 'Ref Order', 'Jatuh Tempo', 'Mata Uang', 'Total', 'Dibayar', 'Sisa', 'Status'],
@@ -3436,7 +3647,7 @@ export function AccountingView({ erp }: { erp: ErpController }) {
           />
 
           {/* Mobile AP/AR Select All + Bounded Scroll Cards */}
-          {filteredInvoices.length > 0 && (
+          {invPagination.items.length > 0 && (
             <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs md:hidden">
               <label className="inline-flex items-center gap-2 font-medium text-slate-700 cursor-pointer">
                 <SelectCheckbox
@@ -3445,7 +3656,7 @@ export function AccountingView({ erp }: { erp: ErpController }) {
                   onChange={invoiceSelection.toggleAllVisible}
                   ariaLabel="Pilih semua invoice"
                 />
-                <span>Pilih Semua ({filteredInvoices.length})</span>
+                <span>Pilih Semua ({invPagination.items.length})</span>
               </label>
               {invoiceSelection.selectedCount > 0 && (
                 <span className="font-semibold text-[#1B5E99]">
@@ -3455,8 +3666,8 @@ export function AccountingView({ erp }: { erp: ErpController }) {
             </div>
           )}
 
-          <div className="space-y-3 md:hidden max-h-[540px] overflow-y-auto pr-1">
-            {filteredInvoices.map((inv) => {
+          <div className="space-y-3 md:hidden">
+            {invPagination.items.map((inv) => {
               const idrBalance = convertToIdr(
                 inv.balanceDue,
                 inv.currency,
@@ -3553,6 +3764,15 @@ export function AccountingView({ erp }: { erp: ErpController }) {
                         type="button"
                         variant="outline"
                         size="sm"
+                        aria-label={`Lihat alur invoice ${inv.invoiceNumber}`}
+                        onClick={() => openDetailDrawer({ entityType: 'invoice', id: inv.id })}
+                      >
+                        Alur
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
                         className="flex-1"
                         aria-label={`Cetak Preview Invoice ${inv.invoiceNumber}`}
                         onClick={() =>
@@ -3631,11 +3851,24 @@ export function AccountingView({ erp }: { erp: ErpController }) {
                 </Card>
               );
             })}
+            <TablePaginationBar
+              totalItems={invPagination.totalItems}
+              currentPage={invPagination.currentPage}
+              totalPages={invPagination.totalPages}
+              pageSize={invPagination.pageSize}
+              startIndex={invPagination.startIndex}
+              endIndex={invPagination.endIndex}
+              onPageChange={setInvPage}
+              onPageSizeChange={(size) => {
+                setInvPageSize(size);
+                setInvPage(1);
+              }}
+            />
           </div>
 
           {/* Desktop AP/AR Table */}
           <Card className="hidden md:block">
-            <div className="max-h-[500px] overflow-auto">
+            <div className="erp-table-scroll max-h-[540px] overflow-auto">
               <table className="w-full text-left text-xs">
                 <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 border-b border-slate-200 shadow-[0_1px_0_0_rgba(226,232,240,1)]">
                   <tr>
@@ -3647,27 +3880,27 @@ export function AccountingView({ erp }: { erp: ErpController }) {
                         ariaLabel="Pilih semua invoice"
                       />
                     </th>
-                    <th className="py-3 px-3 font-semibold">Nomor Invoice</th>
-                    <th className="py-3 px-3 font-semibold">Jenis</th>
+                    <th className="py-3 px-3 font-semibold whitespace-nowrap">Nomor Invoice</th>
+                    <th className="py-3 px-3 font-semibold whitespace-nowrap">Jenis</th>
                     <th className="py-3 px-3 font-semibold">Partner (Supplier / Customer)</th>
-                    <th className="py-3 px-3 font-semibold">Ref Order / Faktur Pajak</th>
-                    <th className="py-3 px-3 font-semibold">Jatuh Tempo</th>
-                    <th className="py-3 px-3 font-semibold text-right">Total Tagihan</th>
-                    <th className="py-3 px-3 font-semibold text-right">Dibayar</th>
-                    <th className="py-3 px-3 font-semibold text-right">Sisa (IDR Eqv)</th>
-                    <th className="py-3 px-3 font-semibold">Status</th>
-                    <th className="py-3 px-4 font-semibold text-right">Aksi</th>
+                    <th className="py-3 px-3 font-semibold whitespace-nowrap">Ref Order / Faktur Pajak</th>
+                    <th className="py-3 px-3 font-semibold whitespace-nowrap">Jatuh Tempo</th>
+                    <th className="py-3 px-3 font-semibold text-right whitespace-nowrap">Total Tagihan</th>
+                    <th className="py-3 px-3 font-semibold text-right whitespace-nowrap">Dibayar</th>
+                    <th className="py-3 px-3 font-semibold text-right whitespace-nowrap">Sisa (IDR Eqv)</th>
+                    <th className="py-3 px-3 font-semibold whitespace-nowrap">Status</th>
+                    <th className="sticky-action-col py-3 px-4 font-semibold text-right whitespace-nowrap">Aksi</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {filteredInvoices.length === 0 ? (
+                  {invPagination.items.length === 0 ? (
                     <tr>
                       <td colSpan={11} className="py-10 text-center text-slate-500">
                         Tidak ada tagihan AP/AR pada filter saat ini.
                       </td>
                     </tr>
                   ) : (
-                    filteredInvoices.map((inv) => {
+                    invPagination.items.map((inv) => {
                       const idrBalance = convertToIdr(
                         inv.balanceDue,
                         inv.currency,
@@ -3699,19 +3932,19 @@ export function AccountingView({ erp }: { erp: ErpController }) {
                               ariaLabel={`Pilih invoice ${inv.invoiceNumber}`}
                             />
                           </td>
-                          <td className="py-3 px-3 font-mono font-semibold text-[#0B1B3A]">
+                          <td className="py-3 px-3 font-mono font-semibold text-[#0B1B3A] whitespace-nowrap">
                             {inv.invoiceNumber}
                           </td>
-                          <td className="py-3 px-3">
+                          <td className="py-3 px-3 whitespace-nowrap">
                             <StatusLabel
                               status={inv.ledgerType === 'AP' ? 'AP (Hutang)' : 'AR (Piutang)'}
                               tone={inv.ledgerType === 'AP' ? 'warning' : 'info'}
                             />
                           </td>
-                          <td className="py-3 px-3 font-medium text-slate-800">
+                          <td className="py-3 px-3 font-medium text-slate-800 min-w-[160px]">
                             {inv.counterpartyName}
                           </td>
-                          <td className="py-3 px-3 font-mono text-slate-500">
+                          <td className="py-3 px-3 font-mono text-slate-500 whitespace-nowrap">
                             <div>{inv.referenceOrderNumber || '-'}</div>
                             {inv.ledgerType === 'AR' && (
                               <div className="mt-0.5 flex items-center gap-1 text-[10px] text-slate-500">
@@ -3734,16 +3967,16 @@ export function AccountingView({ erp }: { erp: ErpController }) {
                               </div>
                             )}
                           </td>
-                          <td className="py-3 px-3 font-mono tabular-nums text-slate-600">
+                          <td className="py-3 px-3 font-mono tabular-nums text-slate-600 whitespace-nowrap">
                             {inv.dueDate}
                           </td>
-                          <td className="py-3 px-3 text-right font-mono tabular-nums">
+                          <td className="py-3 px-3 text-right font-mono tabular-nums whitespace-nowrap">
                             {formatCurrency(inv.totalAmount, inv.currency)}
                           </td>
-                          <td className="py-3 px-3 text-right font-mono tabular-nums text-emerald-700">
+                          <td className="py-3 px-3 text-right font-mono tabular-nums text-emerald-700 whitespace-nowrap">
                             {formatCurrency(inv.paidAmount, inv.currency)}
                           </td>
-                          <td className="py-3 px-3 text-right font-mono tabular-nums font-semibold">
+                          <td className="py-3 px-3 text-right font-mono tabular-nums font-semibold whitespace-nowrap">
                             <div>{formatCurrency(inv.balanceDue, inv.currency)}</div>
                             {inv.currency === 'USD' && inv.balanceDue > 0 && (
                               <div className="text-[10px] text-slate-400">
@@ -3751,11 +3984,20 @@ export function AccountingView({ erp }: { erp: ErpController }) {
                               </div>
                             )}
                           </td>
-                          <td className="py-3 px-3">
+                          <td className="py-3 px-3 whitespace-nowrap">
                             <StatusLabel status={inv.status} tone={getInvTone(inv.status)} />
                           </td>
-                          <td className="py-3 px-4 text-right">
-                            <div className="flex flex-wrap justify-end gap-1.5">
+                          <td className="sticky-action-col py-2.5 px-3 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center justify-end gap-1 whitespace-nowrap">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                aria-label={`Lihat alur invoice ${inv.invoiceNumber}`}
+                                onClick={() => openDetailDrawer({ entityType: 'invoice', id: inv.id })}
+                              >
+                                Alur
+                              </Button>
                               <Button
                                 type="button"
                                 variant="outline"
@@ -3783,7 +4025,7 @@ export function AccountingView({ erp }: { erp: ErpController }) {
                                 }
                               >
                                 <Printer className="h-3.5 w-3.5 text-[#0B1B3A]" />
-                                Cetak Preview
+                                PDF
                               </Button>
                               {(inv.payments || []).length > 0 && (
                                 <Button
@@ -3845,6 +4087,19 @@ export function AccountingView({ erp }: { erp: ErpController }) {
                 </tbody>
               </table>
             </div>
+            <TablePaginationBar
+              totalItems={invPagination.totalItems}
+              currentPage={invPagination.currentPage}
+              totalPages={invPagination.totalPages}
+              pageSize={invPagination.pageSize}
+              startIndex={invPagination.startIndex}
+              endIndex={invPagination.endIndex}
+              onPageChange={setInvPage}
+              onPageSizeChange={(size) => {
+                setInvPageSize(size);
+                setInvPage(1);
+              }}
+            />
           </Card>
         </TabsContent>
 
@@ -5412,6 +5667,233 @@ export function AccountingView({ erp }: { erp: ErpController }) {
               </DialogFooter>
             </>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* ================================================================= */}
+      {/* MODAL 7: IMPORT MUTASI BANK CSV & REKONSILIASI AR/AP              */}
+      {/* ================================================================= */}
+      <Dialog
+        open={bankImportOpen}
+        onOpenChange={(open) => {
+          if (!open) setBankImportOpen(false);
+        }}
+      >
+        <DialogContent size="xl" structured>
+          <DialogHeader structured>
+            <DialogTitle>Import Mutasi Bank (CSV) &amp; Rekonsiliasi AR/AP</DialogTitle>
+            <DialogDescription>
+              Unggah file mutasi rekening (BCA / Mandiri / BNI format CSV) untuk pencocokan semi-otomatis dengan tagihan AR/AP terbuka.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogBody className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+              <div className="space-y-1.5">
+                <Label htmlFor="bank-csv-file">Pilih File Mutasi (.csv)</Label>
+                <Input
+                  id="bank-csv-file"
+                  type="file"
+                  accept=".csv,text/csv"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    const txt = await file.text();
+                    setBankCsvText(txt);
+                    const autoIds = matchBankTransactionsToInvoices(
+                      parseBankStatementCsv(txt),
+                      state.invoices
+                    )
+                      .filter((m) => m.matchedInvoice)
+                      .map((m) => m.bankRow.id);
+                    setSelectedBankRowIds(autoIds);
+                  }}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="bank-coa-select">Akun Kas / Bank Penerima</Label>
+                <NativeSelect
+                  id="bank-coa-select"
+                  value={bankCashAccountId}
+                  onChange={(e) => setBankCashAccountId(e.target.value)}
+                >
+                  {(cashBankAccounts.length > 0 ? cashBankAccounts : sortedAccounts.filter((a) => a.active)).map(
+                    (acc) => (
+                      <option key={acc.id} value={acc.id}>
+                        {acc.code} — {acc.name}
+                      </option>
+                    )
+                  )}
+                </NativeSelect>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor="bank-csv-textarea">Atau Tempel Data CSV Mutasi Bank</Label>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    const openInv = state.invoices.find((i) => i.balanceDue > 0);
+                    const sampleInvNo = openInv ? openInv.invoiceNumber : 'INV-AR-2026-0001';
+                    const sampleDir = openInv?.ledgerType === 'AP' ? 'DB' : 'CR';
+                    const sampleAmt = openInv ? Math.round(openInv.balanceDue) : 25000000;
+                    const sample = [
+                      'Tanggal,Keterangan,Type,Nominal',
+                      `${new Date().toISOString().slice(0, 10)},TRSF PEMBAYARAN ${sampleInvNo},${sampleDir},${sampleAmt}`,
+                    ].join('\n');
+                    setBankCsvText(sample);
+                    const autoIds = matchBankTransactionsToInvoices(
+                      parseBankStatementCsv(sample),
+                      state.invoices
+                    )
+                      .filter((m) => m.matchedInvoice)
+                      .map((m) => m.bankRow.id);
+                    setSelectedBankRowIds(autoIds);
+                  }}
+                >
+                  Muat Contoh Mutasi
+                </Button>
+              </div>
+              <Textarea
+                id="bank-csv-textarea"
+                rows={4}
+                value={bankCsvText}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setBankCsvText(val);
+                  const autoIds = matchBankTransactionsToInvoices(
+                    parseBankStatementCsv(val),
+                    state.invoices
+                  )
+                    .filter((m) => m.matchedInvoice)
+                    .map((m) => m.bankRow.id);
+                  setSelectedBankRowIds(autoIds);
+                }}
+                placeholder="Tanggal,Keterangan,Type,Nominal&#10;2026-11-28,TRSF E-BANKING INV-AR-2026-0001,CR,12500000"
+                className="font-mono text-xs"
+              />
+            </div>
+
+            {bankMatches.length > 0 && (
+              <div className="border border-slate-200 rounded-xl overflow-hidden">
+                <div className="bg-slate-50 px-3.5 py-2 border-b border-slate-200 flex items-center justify-between text-xs font-semibold text-[#0B1B3A]">
+                  <span>Hasil Pencocokan Semi-Otomatis ({bankMatches.length} transaksi)</span>
+                  <span className="text-[11px] text-slate-500">
+                    {bankMatches.filter((m) => m.matchedInvoice).length} cocok
+                  </span>
+                </div>
+                <div className="max-h-60 overflow-auto divide-y divide-slate-100 text-xs">
+                  {bankMatches.map((m) => {
+                    const checked = selectedBankRowIds.includes(m.bankRow.id);
+                    const inv = m.matchedInvoice;
+                    return (
+                      <div key={m.bankRow.id} className="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          <input
+                            type="checkbox"
+                            disabled={!inv}
+                            checked={checked && Boolean(inv)}
+                            onChange={() => {
+                              setSelectedBankRowIds((prev) =>
+                                prev.includes(m.bankRow.id)
+                                  ? prev.filter((id) => id !== m.bankRow.id)
+                                  : [...prev, m.bankRow.id]
+                              );
+                            }}
+                            aria-label={`Pilih mutasi ${m.bankRow.description}`}
+                            className="mt-1 h-4 w-4 rounded border-slate-300"
+                          />
+                          <div className="min-w-0">
+                            <div className="font-medium text-[#0B1B3A] truncate">
+                              {m.bankRow.description}
+                            </div>
+                            <div className="text-[11px] font-mono text-slate-500">
+                              {m.bankRow.date} · {m.bankRow.direction === 'CR' ? 'Kredit Masuk (AR)' : 'Debit Keluar (AP)'} ·{' '}
+                              <span className="font-semibold text-slate-800">
+                                {formatCurrency(m.bankRow.amount, 'IDR')}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {inv ? (
+                            <div className="text-right">
+                              <div className="font-mono font-semibold text-[#1B5E99]">
+                                {inv.invoiceNumber}
+                              </div>
+                              <div className="text-[10px] text-emerald-700 font-semibold">
+                                {m.matchConfidence === 'exact_ref' ? 'Cocok No. Invoice' : 'Cocok Nominal'}
+                              </div>
+                            </div>
+                          ) : (
+                            <StatusLabel status="Tidak Cocok" tone="neutral" />
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </DialogBody>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={bankPostingBusy}
+              onClick={() => setBankImportOpen(false)}
+            >
+              Tutup
+            </Button>
+            <Button
+              type="button"
+              variant="accent"
+              disabled={bankPostingBusy || selectedBankRowIds.length === 0}
+              onClick={async () => {
+                const chosenAcc =
+                  cashBankAccounts.find((a) => a.id === bankCashAccountId) ||
+                  cashBankAccounts[0] ||
+                  sortedAccounts.find((a) => a.active);
+                const toPost = bankMatches.filter(
+                  (m) => m.matchedInvoice && selectedBankRowIds.includes(m.bankRow.id)
+                );
+                if (toPost.length === 0) return;
+                setBankPostingBusy(true);
+                let okCount = 0;
+                try {
+                  for (const m of toPost) {
+                    const inv = m.matchedInvoice!;
+                    const payAmt = Math.min(m.bankRow.amount, inv.balanceDue);
+                    if (payAmt <= 0) continue;
+                    await erp.recordInvoicePayment(inv.id, {
+                      amount: payAmt,
+                      paymentMethod: chosenAcc
+                        ? `Transfer Bank · ${chosenAcc.code} ${chosenAcc.name}`
+                        : 'Transfer Bank',
+                      cashBankAccountId: chosenAcc?.id,
+                      referenceNo: m.bankRow.referenceHint || `MUTASI-${m.bankRow.date}`,
+                      notes: m.bankRow.description,
+                    });
+                    okCount += 1;
+                  }
+                  if (okCount > 0) {
+                    toast.success(`${okCount} pembayaran invoice dari mutasi bank berhasil diposting.`);
+                    setBankImportOpen(false);
+                    setBankCsvText('');
+                    setSelectedBankRowIds([]);
+                  }
+                } finally {
+                  setBankPostingBusy(false);
+                }
+              }}
+            >
+              {bankPostingBusy
+                ? 'Memposting...'
+                : `Posting Pembayaran Terpilih (${selectedBankRowIds.length})`}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Download,
   Lock,
+  Mail,
   MapPin,
   Package,
   Pencil,
@@ -20,6 +21,10 @@ import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { usePrintDocument } from '../components/PrintableDocumentModal';
 import { BulkActionBar, SelectCheckbox } from '../components/ui/BulkActions';
+import {
+  DensityToggleButton,
+  TablePaginationBar,
+} from '../components/ui/DataTableEnhancements';
 import {
   Button,
   Card,
@@ -44,6 +49,7 @@ import {
 import type { ErpController } from '../controllers/useErpController';
 import { useBulkSelection } from '../hooks/useBulkSelection';
 import { useI18n } from '../lib/i18n';
+import { useUiPreferences } from '../lib/uiPreferences';
 import {
   findSeededDummyMasterTargets,
   formatCurrency,
@@ -55,6 +61,10 @@ import {
   resolveBuyerTermDays,
   resolveSupplierTermDays,
 } from '../models/erpLogic';
+import {
+  paginateItems,
+  parseMasterImportCsv,
+} from '../models/erpUpgrades';
 import {
   buildBuyerRegistrationPrintDoc,
   buildSupplierRegistrationPrintDoc,
@@ -108,6 +118,7 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
   const { state, currentUser } = erp;
   const { tr } = useI18n();
   const { openPrintPreview } = usePrintDocument();
+  const { openDetailDrawer } = useUiPreferences();
   const canWrite = hasPermission(currentUser?.role, 'master:write');
   const canWriteSupplier = hasPermission(currentUser?.role, 'supplier:write');
   const canWriteBuyer = hasPermission(currentUser?.role, 'buyer:write');
@@ -120,6 +131,16 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
   const showBuyerActions = !isWarehouseFieldView && (canWriteBuyer || canApprovePartner || canDeleteMaster);
 
   const [search, setSearch] = useState('');
+  const [prodPage, setProdPage] = useState(1);
+  const [prodPageSize, setProdPageSize] = useState(25);
+  const [supPage, setSupPage] = useState(1);
+  const [supPageSize, setSupPageSize] = useState(25);
+  const [cusPage, setCusPage] = useState(1);
+  const [cusPageSize, setCusPageSize] = useState(25);
+  const [importKind, setImportKind] = useState<'products' | 'suppliers' | null>(null);
+  const [importCsvText, setImportCsvText] = useState('');
+  const [importBusy, setImportBusy] = useState(false);
+
   const [confirmDummyOpen, setConfirmDummyOpen] = useState(false);
   const [isClearingDummy, setIsClearingDummy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<{
@@ -350,9 +371,30 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
       (u.department || '').toLowerCase().includes(q)
   );
 
-  const productSelection = useBulkSelection(filteredProducts.map((p) => p.id));
-  const supplierSelection = useBulkSelection(filteredSuppliers.map((s) => s.id));
-  const customerSelection = useBulkSelection(filteredCustomers.map((c) => c.id));
+  const prodPagination = useMemo(
+    () => paginateItems(filteredProducts, prodPage, prodPageSize),
+    [filteredProducts, prodPage, prodPageSize]
+  );
+  const supPagination = useMemo(
+    () => paginateItems(filteredSuppliers, supPage, supPageSize),
+    [filteredSuppliers, supPage, supPageSize]
+  );
+  const cusPagination = useMemo(
+    () => paginateItems(filteredCustomers, cusPage, cusPageSize),
+    [filteredCustomers, cusPage, cusPageSize]
+  );
+
+  const importPreview = useMemo(
+    () =>
+      importKind
+        ? parseMasterImportCsv(importCsvText, importKind)
+        : { products: [], suppliers: [], errors: [] },
+    [importCsvText, importKind]
+  );
+
+  const productSelection = useBulkSelection(prodPagination.items.map((p) => p.id));
+  const supplierSelection = useBulkSelection(supPagination.items.map((s) => s.id));
+  const customerSelection = useBulkSelection(cusPagination.items.map((c) => c.id));
   const selectableUserIds = useMemo(
     () => filteredUsers.filter((u) => u.uid !== currentUser?.uid).map((u) => u.uid),
     [currentUser?.uid, filteredUsers]
@@ -378,17 +420,23 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
             )}
           </p>
         </div>
-        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-          <div className="relative w-full sm:w-72">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative w-full sm:w-64">
             <Search className="h-4 w-4 text-slate-400 absolute left-3 top-3" />
             <Input
               aria-label={tr('Cari data master', 'Search master data')}
               placeholder={tr('Cari SKU, nama, kode...', 'Search SKU, name, code...')}
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setProdPage(1);
+                setSupPage(1);
+                setCusPage(1);
+              }}
               className="pl-9"
             />
           </div>
+          <DensityToggleButton />
           {canDeleteMaster && dummyTargets.totalCount > 0 && (
             <Button
               type="button"
@@ -416,15 +464,30 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
 
         {/* PRODUCTS TAB */}
         <TabsContent value="products" className="space-y-3">
-          <div className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4 flex items-center justify-between gap-3">
+          <div className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3">
             <span className="text-sm font-semibold text-[#0B1B3A]">
               Katalog Produk ({filteredProducts.length})
             </span>
             {canWrite && (
-              <Button type="button" size="sm" onClick={() => openProductForm()}>
-                <Plus className="h-4 w-4" />
-                Tambah Produk
-              </Button>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  aria-label="Import CSV Produk"
+                  onClick={() => {
+                    setImportKind('products');
+                    setImportCsvText('');
+                  }}
+                >
+                  <Upload className="h-3.5 w-3.5" />
+                  Import CSV
+                </Button>
+                <Button type="button" size="sm" onClick={() => openProductForm()}>
+                  <Plus className="h-4 w-4" />
+                  Tambah Produk
+                </Button>
+              </div>
             )}
           </div>
 
@@ -439,7 +502,7 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                 icon: <Download className="h-3.5 w-3.5" />,
                 variant: 'outline',
                 onClick: () => {
-                  const picked = filteredProducts.filter((p) => productSelection.isSelected(p.id));
+                  const picked = prodPagination.items.filter((p) => productSelection.isSelected(p.id));
                   exportTableToCsv(
                     'Master_Produk_Terpilih',
                     ['SKU', 'Nama Produk', 'Kategori', 'Satuan', 'Mata Uang', 'Harga Beli', 'Harga Jual', 'Total Stok'],
@@ -478,7 +541,7 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
           />
 
           {/* Mobile Products Select All + Bounded Scroll Cards */}
-          {filteredProducts.length > 0 && (
+          {prodPagination.items.length > 0 && (
             <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs md:hidden">
               <label className="inline-flex items-center gap-2 font-medium text-slate-700 cursor-pointer">
                 <SelectCheckbox
@@ -487,7 +550,7 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                   onChange={productSelection.toggleAllVisible}
                   ariaLabel="Pilih semua produk"
                 />
-                <span>Pilih Semua ({filteredProducts.length})</span>
+                <span>Pilih Semua ({prodPagination.items.length})</span>
               </label>
               {productSelection.selectedCount > 0 && (
                 <span className="font-semibold text-[#1B5E99]">
@@ -497,15 +560,15 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
             </div>
           )}
 
-          <div className="space-y-3 md:hidden max-h-[540px] overflow-y-auto pr-1">
-            {filteredProducts.length === 0 ? (
+          <div className="space-y-3 md:hidden">
+            {prodPagination.items.length === 0 ? (
               <Card>
                 <CardContent className="py-8 text-center text-xs text-slate-500">
                   Belum ada data produk.
                 </CardContent>
               </Card>
             ) : (
-              filteredProducts.map((p) => {
+              prodPagination.items.map((p) => {
                 const total = getTotalProductStock(p);
                 const low = isLowStockProduct(p);
                 return (
@@ -561,53 +624,73 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                         </div>
                       </div>
 
-                      {showMasterActions && (
-                        <div className="flex items-center justify-end gap-2 pt-1 border-t border-slate-100">
-                          {canWrite && (
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={() => openProductForm(p)}
-                              className="flex-1"
-                            >
-                              <Pencil className="h-3.5 w-3.5" />
-                              Edit
-                            </Button>
-                          )}
-                          {canDeleteMaster && (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              onClick={() =>
-                                setConfirmDelete({
-                                  title: 'Hapus Produk?',
-                                  description: 'Data produk akan dihapus permanen dari katalog master.',
-                                  detail: `${p.sku} — ${p.name}`,
-                                  onConfirm: async () => {
-                                    await erp.deleteProduct(p.id);
-                                  },
-                                })
-                              }
-                              className="text-red-600 hover:bg-red-50"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                              Hapus
-                            </Button>
-                          )}
-                        </div>
-                      )}
+                      <div className="flex flex-wrap items-center justify-end gap-2 pt-1 border-t border-slate-100">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          aria-label={`Detail produk ${p.name}`}
+                          onClick={() => openDetailDrawer({ entityType: 'product', id: p.id })}
+                        >
+                          Detail
+                        </Button>
+                        {canWrite && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => openProductForm(p)}
+                            className="flex-1"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                            Edit
+                          </Button>
+                        )}
+                        {canDeleteMaster && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() =>
+                              setConfirmDelete({
+                                title: 'Hapus Produk?',
+                                description: 'Data produk akan dihapus permanen dari katalog master.',
+                                detail: `${p.sku} — ${p.name}`,
+                                onConfirm: async () => {
+                                  await erp.deleteProduct(p.id);
+                                },
+                              })
+                            }
+                            className="text-red-600 hover:bg-red-50"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            Hapus
+                          </Button>
+                        )}
+                      </div>
                     </CardContent>
                   </Card>
                 );
               })
             )}
+            <TablePaginationBar
+              totalItems={prodPagination.totalItems}
+              currentPage={prodPagination.currentPage}
+              totalPages={prodPagination.totalPages}
+              pageSize={prodPagination.pageSize}
+              startIndex={prodPagination.startIndex}
+              endIndex={prodPagination.endIndex}
+              onPageChange={setProdPage}
+              onPageSizeChange={(size) => {
+                setProdPageSize(size);
+                setProdPage(1);
+              }}
+            />
           </div>
 
           {/* Desktop Products Table */}
           <Card className="hidden md:block">
-            <div className="max-h-[500px] overflow-auto">
+            <div className="erp-table-scroll max-h-[540px] overflow-auto">
               <table className="w-full text-left text-xs">
                 <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 border-b border-slate-200 shadow-[0_1px_0_0_rgba(226,232,240,1)]">
                   <tr>
@@ -625,18 +708,18 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                     <th className="py-3 px-3 font-semibold text-right">Harga Jual</th>
                     <th className="py-3 px-3 font-semibold text-right">Total Stok</th>
                     <th className="py-3 px-3 font-semibold">Status Stok</th>
-                    {showMasterActions && <th className="py-3 px-4 font-semibold text-right">Aksi</th>}
+                    <th className="sticky-action-col py-3 px-4 font-semibold text-right">Aksi</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {filteredProducts.length === 0 ? (
+                  {prodPagination.items.length === 0 ? (
                     <tr>
-                      <td colSpan={showMasterActions ? 8 : 7} className="py-8 text-center text-slate-500">
+                      <td colSpan={8} className="py-8 text-center text-slate-500">
                         Belum ada data produk.
                       </td>
                     </tr>
                   ) : (
-                    filteredProducts.map((p) => {
+                    prodPagination.items.map((p) => {
                       const total = getTotalProductStock(p);
                       const low = isLowStockProduct(p);
                       return (
@@ -696,42 +779,49 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                               tone={p.isService ? 'info' : low ? 'danger' : 'success'}
                             />
                           </td>
-                          {showMasterActions && (
-                            <td className="py-2.5 px-4 text-right space-x-1 whitespace-nowrap">
-                              {canWrite && (
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="sm"
-                                  aria-label={`Edit produk ${p.name}`}
-                                  onClick={() => openProductForm(p)}
-                                >
-                                  <Pencil className="h-3.5 w-3.5" />
-                                </Button>
-                              )}
-                              {canDeleteMaster && (
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="sm"
-                                  aria-label={`Hapus produk ${p.name}`}
-                                  onClick={() =>
-                                    setConfirmDelete({
-                                      title: 'Hapus Produk?',
-                                      description: 'Data produk akan dihapus permanen dari katalog master.',
-                                      detail: `${p.sku} — ${p.name}`,
-                                      onConfirm: async () => {
-                                        await erp.deleteProduct(p.id);
-                                      },
-                                    })
-                                  }
-                                  className="text-red-600 hover:text-red-700 hover:bg-red-50"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </Button>
-                              )}
-                            </td>
-                          )}
+                          <td className="sticky-action-col py-2.5 px-4 text-right space-x-1 whitespace-nowrap">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              aria-label={`Detail produk ${p.name}`}
+                              onClick={() => openDetailDrawer({ entityType: 'product', id: p.id })}
+                            >
+                              Detail
+                            </Button>
+                            {canWrite && (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                aria-label={`Edit produk ${p.name}`}
+                                onClick={() => openProductForm(p)}
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </Button>
+                            )}
+                            {canDeleteMaster && (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                aria-label={`Hapus produk ${p.name}`}
+                                onClick={() =>
+                                  setConfirmDelete({
+                                    title: 'Hapus Produk?',
+                                    description: 'Data produk akan dihapus permanen dari katalog master.',
+                                    detail: `${p.sku} — ${p.name}`,
+                                    onConfirm: async () => {
+                                      await erp.deleteProduct(p.id);
+                                    },
+                                  })
+                                }
+                                className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </Button>
+                            )}
+                          </td>
                         </tr>
                       );
                     })
@@ -739,6 +829,19 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                 </tbody>
               </table>
             </div>
+            <TablePaginationBar
+              totalItems={prodPagination.totalItems}
+              currentPage={prodPagination.currentPage}
+              totalPages={prodPagination.totalPages}
+              pageSize={prodPagination.pageSize}
+              startIndex={prodPagination.startIndex}
+              endIndex={prodPagination.endIndex}
+              onPageChange={setProdPage}
+              onPageSizeChange={(size) => {
+                setProdPageSize(size);
+                setProdPage(1);
+              }}
+            />
           </Card>
         </TabsContent>
 
@@ -758,10 +861,25 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
               )}
             </div>
             {canWriteSupplier && (
-              <Button type="button" size="sm" onClick={() => openSupplierForm()} className="w-full sm:w-auto shrink-0">
-                <Plus className="h-4 w-4" />
-                Registrasi Supplier
-              </Button>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  aria-label="Import CSV Supplier"
+                  onClick={() => {
+                    setImportKind('suppliers');
+                    setImportCsvText('');
+                  }}
+                >
+                  <Upload className="h-3.5 w-3.5" />
+                  Import CSV
+                </Button>
+                <Button type="button" size="sm" onClick={() => openSupplierForm()} className="w-full sm:w-auto shrink-0">
+                  <Plus className="h-4 w-4" />
+                  Registrasi Supplier
+                </Button>
+              </div>
             )}
           </div>
 
@@ -857,7 +975,7 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
           />
 
           {/* Mobile Suppliers Select All + Bounded Scroll Cards */}
-          {filteredSuppliers.length > 0 && (
+          {supPagination.items.length > 0 && (
             <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs md:hidden">
               <label className="inline-flex items-center gap-2 font-medium text-slate-700 cursor-pointer">
                 <SelectCheckbox
@@ -866,7 +984,7 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                   onChange={supplierSelection.toggleAllVisible}
                   ariaLabel="Pilih semua supplier"
                 />
-                <span>Pilih Semua ({filteredSuppliers.length})</span>
+                <span>Pilih Semua ({supPagination.items.length})</span>
               </label>
               {supplierSelection.selectedCount > 0 && (
                 <span className="font-semibold text-[#1B5E99]">
@@ -876,15 +994,15 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
             </div>
           )}
 
-          <div className="space-y-3 md:hidden max-h-[540px] overflow-y-auto pr-1">
-            {filteredSuppliers.length === 0 ? (
+          <div className="space-y-3 md:hidden">
+            {supPagination.items.length === 0 ? (
               <Card>
                 <CardContent className="py-8 text-center text-xs text-slate-500">
                   Belum ada data supplier.
                 </CardContent>
               </Card>
             ) : (
-              filteredSuppliers.map((s) => {
+              supPagination.items.map((s) => {
                 const vStatus = getPartnerVerificationStatus(s);
                 const schemeLabel =
                   s.paymentScheme === 'CBD' || s.paymentScheme === 'COD'
@@ -939,93 +1057,113 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                         )}
                       </div>
 
-                      {(!isWarehouseFieldView && vStatus === 'Verified' || showSupplierActions) && (
-                        <div className="flex flex-wrap items-center gap-2 pt-1">
-                          {!isWarehouseFieldView && vStatus === 'Verified' && (
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={() =>
-                                openPrintPreview(
-                                  buildSupplierRegistrationPrintDoc(s, state.settings),
-                                  () => exportSupplierRegistrationPdf(s, state.settings)
-                                )
-                              }
-                              className="border-emerald-200 text-emerald-800 hover:bg-emerald-50"
-                            >
-                              <Printer className="h-3.5 w-3.5" />
-                              Cetak Preview
-                            </Button>
-                          )}
-                          {canApprovePartner && vStatus !== 'Verified' && (
-                            <Button
-                              type="button"
-                              variant="accent"
-                              size="sm"
-                              onClick={() => void erp.verifySupplier(s.id, 'Verified')}
-                            >
-                              <ShieldCheck className="h-3.5 w-3.5" />
-                              Approve
-                            </Button>
-                          )}
-                          {canApprovePartner && vStatus !== 'Blacklisted' && (
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={() => void erp.verifySupplier(s.id, 'Blacklisted')}
-                              className="border-red-200 text-red-700 hover:bg-red-50"
-                            >
-                              <Ban className="h-3.5 w-3.5" />
-                              Blacklist
-                            </Button>
-                          )}
-                          {canWriteSupplier && (
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              className="flex-1"
-                              onClick={() => openSupplierForm(s)}
-                            >
-                              <Pencil className="h-3.5 w-3.5" />
-                              Edit
-                            </Button>
-                          )}
-                          {canDeleteMaster && (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              onClick={() =>
-                                setConfirmDelete({
-                                  title: 'Hapus Supplier?',
-                                  description: 'Data supplier yang dipilih akan dihapus permanen.',
-                                  detail: `${s.code} — ${s.name}`,
-                                  onConfirm: async () => {
-                                    await erp.deleteSupplier(s.id);
-                                  },
-                                })
-                              }
-                              className="text-red-600 hover:bg-red-50"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                              Hapus
-                            </Button>
-                          )}
-                        </div>
-                      )}
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          aria-label={`Detail supplier ${s.name}`}
+                          onClick={() => openDetailDrawer({ entityType: 'supplier', id: s.id })}
+                        >
+                          Detail
+                        </Button>
+                        {!isWarehouseFieldView && vStatus === 'Verified' && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() =>
+                              openPrintPreview(
+                                buildSupplierRegistrationPrintDoc(s, state.settings),
+                                () => exportSupplierRegistrationPdf(s, state.settings)
+                              )
+                            }
+                            className="border-emerald-200 text-emerald-800 hover:bg-emerald-50"
+                          >
+                            <Printer className="h-3.5 w-3.5" />
+                            Cetak Preview
+                          </Button>
+                        )}
+                        {canApprovePartner && vStatus !== 'Verified' && (
+                          <Button
+                            type="button"
+                            variant="accent"
+                            size="sm"
+                            onClick={() => void erp.verifySupplier(s.id, 'Verified')}
+                          >
+                            <ShieldCheck className="h-3.5 w-3.5" />
+                            Approve
+                          </Button>
+                        )}
+                        {canApprovePartner && vStatus !== 'Blacklisted' && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => void erp.verifySupplier(s.id, 'Blacklisted')}
+                            className="border-red-200 text-red-700 hover:bg-red-50"
+                          >
+                            <Ban className="h-3.5 w-3.5" />
+                            Blacklist
+                          </Button>
+                        )}
+                        {canWriteSupplier && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="flex-1"
+                            onClick={() => openSupplierForm(s)}
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                            Edit
+                          </Button>
+                        )}
+                        {canDeleteMaster && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() =>
+                              setConfirmDelete({
+                                title: 'Hapus Supplier?',
+                                description: 'Data supplier yang dipilih akan dihapus permanen.',
+                                detail: `${s.code} — ${s.name}`,
+                                onConfirm: async () => {
+                                  await erp.deleteSupplier(s.id);
+                                },
+                              })
+                            }
+                            className="text-red-600 hover:bg-red-50"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            Hapus
+                          </Button>
+                        )}
+                      </div>
                     </CardContent>
                   </Card>
                 );
               })
             )}
+            <TablePaginationBar
+              totalItems={supPagination.totalItems}
+              currentPage={supPagination.currentPage}
+              totalPages={supPagination.totalPages}
+              pageSize={supPagination.pageSize}
+              startIndex={supPagination.startIndex}
+              endIndex={supPagination.endIndex}
+              onPageChange={setSupPage}
+              onPageSizeChange={(size) => {
+                setSupPageSize(size);
+                setSupPage(1);
+              }}
+            />
           </div>
 
           {/* Desktop Suppliers Table */}
           <Card className="hidden md:block">
-            <div className="max-h-[500px] overflow-auto">
+            <div className="erp-table-scroll max-h-[540px] overflow-auto">
               <table className="w-full text-left text-xs">
                 <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 border-b border-slate-200 shadow-[0_1px_0_0_rgba(226,232,240,1)]">
                   <tr>
@@ -1044,23 +1182,21 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                     {!isWarehouseFieldView && <th className="py-3 px-3 font-semibold">Rekening Bank</th>}
                     {!isWarehouseFieldView && <th className="py-3 px-3 font-semibold">Syarat Bayar</th>}
                     {!isWarehouseFieldView && <th className="py-3 px-3 font-semibold">Status Verifikasi</th>}
-                    {(!isWarehouseFieldView || showSupplierActions) && (
-                      <th className="py-3 px-4 font-semibold text-right">Aksi</th>
-                    )}
+                    <th className="sticky-action-col py-3 px-4 font-semibold text-right">Aksi</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {filteredSuppliers.length === 0 ? (
+                  {supPagination.items.length === 0 ? (
                     <tr>
                       <td
-                        colSpan={isWarehouseFieldView ? 3 : 7}
+                        colSpan={isWarehouseFieldView ? 4 : 7}
                         className="py-8 text-center text-slate-500"
                       >
                         Belum ada data supplier.
                       </td>
                     </tr>
                   ) : (
-                    filteredSuppliers.map((s) => {
+                    supPagination.items.map((s) => {
                       const vStatus = getPartnerVerificationStatus(s);
                       const schemeLabel =
                         s.paymentScheme === 'CBD' || s.paymentScheme === 'COD'
@@ -1117,84 +1253,91 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                               <StatusLabel status={vStatus} tone={getVerificationTone(vStatus)} />
                             </td>
                           )}
-                          {(!isWarehouseFieldView || showSupplierActions) && (
-                            <td className="py-3 px-4 text-right space-x-1 whitespace-nowrap">
-                              {!isWarehouseFieldView && vStatus === 'Verified' && (
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  size="sm"
-                                  onClick={() =>
-                                    openPrintPreview(
-                                      buildSupplierRegistrationPrintDoc(s, state.settings),
-                                      () => exportSupplierRegistrationPdf(s, state.settings)
-                                    )
-                                  }
-                                  aria-label={`Cetak bukti registrasi supplier ${s.name}`}
-                                  className="border-emerald-200 text-emerald-800 hover:bg-emerald-50"
-                                >
-                                  <Printer className="h-3.5 w-3.5" />
-                                  Cetak Preview
-                                </Button>
-                              )}
-                              {canApprovePartner && vStatus !== 'Verified' && (
-                                <Button
-                                  type="button"
-                                  variant="accent"
-                                  size="sm"
-                                  onClick={() => void erp.verifySupplier(s.id, 'Verified')}
-                                  aria-label={`Approve supplier ${s.name}`}
-                                >
-                                  <ShieldCheck className="h-3.5 w-3.5" />
-                                  Approve
-                                </Button>
-                              )}
-                              {canApprovePartner && vStatus !== 'Blacklisted' && (
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  size="sm"
-                                  onClick={() => void erp.verifySupplier(s.id, 'Blacklisted')}
-                                  aria-label={`Blacklist supplier ${s.name}`}
-                                  className="border-red-200 text-red-700 hover:bg-red-50"
-                                >
-                                  <Ban className="h-3.5 w-3.5" />
-                                </Button>
-                              )}
-                              {canWriteSupplier && (
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="sm"
-                                  aria-label={`Edit supplier ${s.name}`}
-                                  onClick={() => openSupplierForm(s)}
-                                >
-                                  <Pencil className="h-3.5 w-3.5" />
-                                </Button>
-                              )}
-                              {canDeleteMaster && (
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="sm"
-                                  aria-label={`Hapus supplier ${s.name}`}
-                                  onClick={() =>
-                                    setConfirmDelete({
-                                      title: 'Hapus Supplier?',
-                                      description: 'Data supplier yang dipilih akan dihapus permanen.',
-                                      detail: `${s.code} — ${s.name}`,
-                                      onConfirm: async () => {
-                                        await erp.deleteSupplier(s.id);
-                                      },
-                                    })
-                                  }
-                                  className="text-red-600 hover:text-red-700 hover:bg-red-50"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </Button>
-                              )}
-                            </td>
-                          )}
+                          <td className="sticky-action-col py-3 px-4 text-right space-x-1 whitespace-nowrap">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              aria-label={`Detail supplier ${s.name}`}
+                              onClick={() => openDetailDrawer({ entityType: 'supplier', id: s.id })}
+                            >
+                              Detail
+                            </Button>
+                            {!isWarehouseFieldView && vStatus === 'Verified' && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() =>
+                                  openPrintPreview(
+                                    buildSupplierRegistrationPrintDoc(s, state.settings),
+                                    () => exportSupplierRegistrationPdf(s, state.settings)
+                                  )
+                                }
+                                aria-label={`Cetak bukti registrasi supplier ${s.name}`}
+                                className="border-emerald-200 text-emerald-800 hover:bg-emerald-50"
+                              >
+                                <Printer className="h-3.5 w-3.5" />
+                                Cetak Preview
+                              </Button>
+                            )}
+                            {canApprovePartner && vStatus !== 'Verified' && (
+                              <Button
+                                type="button"
+                                variant="accent"
+                                size="sm"
+                                onClick={() => void erp.verifySupplier(s.id, 'Verified')}
+                                aria-label={`Approve supplier ${s.name}`}
+                              >
+                                <ShieldCheck className="h-3.5 w-3.5" />
+                                Approve
+                              </Button>
+                            )}
+                            {canApprovePartner && vStatus !== 'Blacklisted' && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => void erp.verifySupplier(s.id, 'Blacklisted')}
+                                aria-label={`Blacklist supplier ${s.name}`}
+                                className="border-red-200 text-red-700 hover:bg-red-50"
+                              >
+                                <Ban className="h-3.5 w-3.5" />
+                              </Button>
+                            )}
+                            {canWriteSupplier && (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                aria-label={`Edit supplier ${s.name}`}
+                                onClick={() => openSupplierForm(s)}
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </Button>
+                            )}
+                            {canDeleteMaster && (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                aria-label={`Hapus supplier ${s.name}`}
+                                onClick={() =>
+                                  setConfirmDelete({
+                                    title: 'Hapus Supplier?',
+                                    description: 'Data supplier yang dipilih akan dihapus permanen.',
+                                    detail: `${s.code} — ${s.name}`,
+                                    onConfirm: async () => {
+                                      await erp.deleteSupplier(s.id);
+                                    },
+                                  })
+                                }
+                                className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </Button>
+                            )}
+                          </td>
                         </tr>
                       );
                     })
@@ -1202,6 +1345,19 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                 </tbody>
               </table>
             </div>
+            <TablePaginationBar
+              totalItems={supPagination.totalItems}
+              currentPage={supPagination.currentPage}
+              totalPages={supPagination.totalPages}
+              pageSize={supPagination.pageSize}
+              startIndex={supPagination.startIndex}
+              endIndex={supPagination.endIndex}
+              onPageChange={setSupPage}
+              onPageSizeChange={(size) => {
+                setSupPageSize(size);
+                setSupPage(1);
+              }}
+            />
           </Card>
         </TabsContent>
 
@@ -1426,7 +1582,7 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
               />
 
               {/* Mobile Customers Select All + Bounded Scroll Cards */}
-              {filteredCustomers.length > 0 && (
+              {cusPagination.items.length > 0 && (
                 <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs md:hidden">
                   <label className="inline-flex items-center gap-2 font-medium text-slate-700 cursor-pointer">
                     <SelectCheckbox
@@ -1435,7 +1591,7 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                       onChange={customerSelection.toggleAllVisible}
                       ariaLabel="Pilih semua buyer"
                     />
-                    <span>Pilih Semua ({filteredCustomers.length})</span>
+                    <span>Pilih Semua ({cusPagination.items.length})</span>
                   </label>
                   {customerSelection.selectedCount > 0 && (
                     <span className="font-semibold text-[#1B5E99]">
@@ -1445,15 +1601,15 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                 </div>
               )}
 
-              <div className="space-y-3 md:hidden max-h-[540px] overflow-y-auto pr-1">
-                {filteredCustomers.length === 0 ? (
+              <div className="space-y-3 md:hidden">
+                {cusPagination.items.length === 0 ? (
                   <Card>
                     <CardContent className="py-8 text-center text-xs text-slate-500">
                       Belum ada data buyer.
                     </CardContent>
                   </Card>
                 ) : (
-                  filteredCustomers.map((c) => {
+                  cusPagination.items.map((c) => {
                     const vStatus = getPartnerVerificationStatus(c);
                     const schemeLabel =
                       c.paymentScheme ||
@@ -1514,81 +1670,101 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                               </span>
                             </div>
                           </div>
-                          {(vStatus === 'Verified' || showBuyerActions) && (
-                            <div className="flex flex-wrap items-center gap-2 pt-1">
-                              {vStatus === 'Verified' && (
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  size="sm"
-                                  onClick={() =>
-                                    openPrintPreview(
-                                      buildBuyerRegistrationPrintDoc(c, state.settings),
-                                      () => exportBuyerRegistrationPdf(c, state.settings)
-                                    )
-                                  }
-                                  className="border-emerald-200 text-emerald-800 hover:bg-emerald-50"
-                                >
-                                  <Printer className="h-3.5 w-3.5" />
-                                  Cetak Preview
-                                </Button>
-                              )}
-                              {canApprovePartner && (
-                                <Button
-                                  type="button"
-                                  variant="accent"
-                                  size="sm"
-                                  onClick={() => openApproveBuyerModal(c)}
-                                >
-                                  <ShieldCheck className="h-3.5 w-3.5" />
-                                  {vStatus === 'Verified' ? 'Atur Limit' : 'Approve & Limit'}
-                                </Button>
-                              )}
-                              {canWriteBuyer && (
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  size="sm"
-                                  className="flex-1"
-                                  onClick={() => openCustomerForm(c)}
-                                >
-                                  <Pencil className="h-3.5 w-3.5" />
-                                  Edit
-                                </Button>
-                              )}
-                              {canDeleteMaster && (
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() =>
-                                    setConfirmDelete({
-                                      title: 'Hapus Buyer?',
-                                      description: 'Data buyer B2B yang dipilih akan dihapus permanen.',
-                                      detail: `${c.code} — ${c.name}`,
-                                      onConfirm: async () => {
-                                        await erp.deleteCustomer(c.id);
-                                      },
-                                    })
-                                  }
-                                  className="text-red-600 hover:bg-red-50"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                  Hapus
-                                </Button>
-                              )}
-                            </div>
-                          )}
+                          <div className="flex flex-wrap items-center gap-2 pt-1">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              aria-label={`Detail customer ${c.name}`}
+                              onClick={() => openDetailDrawer({ entityType: 'customer', id: c.id })}
+                            >
+                              Detail
+                            </Button>
+                            {vStatus === 'Verified' && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() =>
+                                  openPrintPreview(
+                                    buildBuyerRegistrationPrintDoc(c, state.settings),
+                                    () => exportBuyerRegistrationPdf(c, state.settings)
+                                  )
+                                }
+                                className="border-emerald-200 text-emerald-800 hover:bg-emerald-50"
+                              >
+                                <Printer className="h-3.5 w-3.5" />
+                                Cetak Preview
+                              </Button>
+                            )}
+                            {canApprovePartner && (
+                              <Button
+                                type="button"
+                                variant="accent"
+                                size="sm"
+                                onClick={() => openApproveBuyerModal(c)}
+                              >
+                                <ShieldCheck className="h-3.5 w-3.5" />
+                                {vStatus === 'Verified' ? 'Atur Limit' : 'Approve & Limit'}
+                              </Button>
+                            )}
+                            {canWriteBuyer && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="flex-1"
+                                onClick={() => openCustomerForm(c)}
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                                Edit
+                              </Button>
+                            )}
+                            {canDeleteMaster && (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                onClick={() =>
+                                  setConfirmDelete({
+                                    title: 'Hapus Buyer?',
+                                    description: 'Data buyer B2B yang dipilih akan dihapus permanen.',
+                                    detail: `${c.code} — ${c.name}`,
+                                    onConfirm: async () => {
+                                      await erp.deleteCustomer(c.id);
+                                    },
+                                  })
+                                }
+                                className="text-red-600 hover:bg-red-50"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                                Hapus
+                              </Button>
+                            )}
+                          </div>
                         </CardContent>
                       </Card>
                     );
                   })
                 )}
+                <TablePaginationBar
+                  totalItems={cusPagination.totalItems}
+                  currentPage={cusPagination.currentPage}
+                  totalPages={cusPagination.totalPages}
+                  pageSize={cusPagination.pageSize}
+                  startIndex={cusPagination.startIndex}
+                  endIndex={cusPagination.endIndex}
+                  onPageChange={setCusPage}
+                  onPageSizeChange={(size) => {
+                    setCusPageSize(size);
+                    setCusPage(1);
+                  }}
+                />
               </div>
 
               {/* Desktop Customers Table */}
               <Card className="hidden md:block">
-                <div className="max-h-[500px] overflow-auto">
+                <div className="erp-table-scroll max-h-[540px] overflow-auto">
                   <table className="w-full text-left text-xs">
                     <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 border-b border-slate-200 shadow-[0_1px_0_0_rgba(226,232,240,1)]">
                       <tr>
@@ -1605,18 +1781,18 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                         <th className="py-3 px-3 font-semibold">NPWP &amp; NIB</th>
                         <th className="py-3 px-3 font-semibold text-right">Skema &amp; Credit Limit</th>
                         <th className="py-3 px-3 font-semibold">Status</th>
-                        <th className="py-3 px-4 font-semibold text-right">Aksi</th>
+                        <th className="sticky-action-col py-3 px-4 font-semibold text-right">Aksi</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {filteredCustomers.length === 0 ? (
+                      {cusPagination.items.length === 0 ? (
                         <tr>
                           <td colSpan={7} className="py-8 text-center text-slate-500">
                             Belum ada data buyer.
                           </td>
                         </tr>
                       ) : (
-                        filteredCustomers.map((c) => {
+                        cusPagination.items.map((c) => {
                           const vStatus = getPartnerVerificationStatus(c);
                           const schemeLabel =
                             c.paymentScheme ||
@@ -1678,7 +1854,16 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                               <td className="py-3 px-3">
                                 <StatusLabel status={vStatus} tone={getVerificationTone(vStatus)} />
                               </td>
-                              <td className="py-3 px-4 text-right space-x-1 whitespace-nowrap">
+                              <td className="sticky-action-col py-3 px-4 text-right space-x-1 whitespace-nowrap">
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  aria-label={`Detail customer ${c.name}`}
+                                  onClick={() => openDetailDrawer({ entityType: 'customer', id: c.id })}
+                                >
+                                  Detail
+                                </Button>
                                 {vStatus === 'Verified' && (
                                   <Button
                                     type="button"
@@ -1749,6 +1934,19 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                     </tbody>
                   </table>
                 </div>
+                <TablePaginationBar
+                  totalItems={cusPagination.totalItems}
+                  currentPage={cusPagination.currentPage}
+                  totalPages={cusPagination.totalPages}
+                  pageSize={cusPagination.pageSize}
+                  startIndex={cusPagination.startIndex}
+                  endIndex={cusPagination.endIndex}
+                  onPageChange={setCusPage}
+                  onPageSizeChange={(size) => {
+                    setCusPageSize(size);
+                    setCusPage(1);
+                  }}
+                />
               </Card>
             </>
           )}
@@ -2290,7 +2488,17 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                     )}
 
                     {canManageUsers && (
-                      <div className="flex items-center gap-2 pt-1 border-t border-slate-100">
+                      <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-100">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          aria-label={`Kirim link atur password ${u.email}`}
+                          onClick={() => void erp.sendEmployeeInviteLink(u.email)}
+                        >
+                          <Mail className="h-3.5 w-3.5" />
+                          Kirim Link Atur Password
+                        </Button>
                         <Button
                           type="button"
                           variant="outline"
@@ -2332,7 +2540,7 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
 
           {/* Desktop User Table */}
           <Card className="hidden md:block">
-            <div className="max-h-[500px] overflow-auto">
+            <div className="erp-table-scroll max-h-[540px] overflow-auto">
               <table className="w-full text-left text-xs">
                 <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 border-b border-slate-200 shadow-[0_1px_0_0_rgba(226,232,240,1)]">
                   <tr>
@@ -2350,7 +2558,7 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                     <th className="py-3 px-3 font-semibold">Departemen</th>
                     <th className="py-3 px-3 font-semibold">Role</th>
                     <th className="py-3 px-3 font-semibold">Status</th>
-                    {canManageUsers && <th className="py-3 px-4 font-semibold text-right">Aksi</th>}
+                    {canManageUsers && <th className="sticky-action-col py-3 px-4 font-semibold text-right">Aksi</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -2427,7 +2635,18 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                           )}
                         </td>
                         {canManageUsers && (
-                          <td className="py-3 px-4 text-right space-x-1 whitespace-nowrap">
+                          <td className="sticky-action-col py-3 px-4 text-right space-x-1 whitespace-nowrap">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              aria-label={`Kirim link atur password ${u.email}`}
+                              title="Kirim Link Atur Password / Undangan"
+                              onClick={() => void erp.sendEmployeeInviteLink(u.email)}
+                            >
+                              <Mail className="h-3.5 w-3.5" />
+                              Link Password
+                            </Button>
                             <Button
                               type="button"
                               variant="ghost"
@@ -3644,6 +3863,156 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
               {isConfirmDeleting ? 'Menghapus...' : 'Ya, Hapus Permanen'}
             </Button>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* BULK CSV IMPORT MODAL (PRODUCTS / SUPPLIERS) */}
+      <Dialog
+        open={importKind !== null}
+        onOpenChange={(open) => {
+          if (!open) setImportKind(null);
+        }}
+      >
+        <DialogContent size="lg" structured>
+          <DialogHeader structured>
+            <DialogTitle>
+              {importKind === 'products'
+                ? 'Import Massal Katalog Produk (CSV)'
+                : 'Import Massal Supplier (CSV)'}
+            </DialogTitle>
+            <DialogDescription>
+              Unggah file CSV atau tempel baris CSV sesuai template kolom standar ERP untuk menambahkan banyak data sekaligus.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogBody className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="space-y-1 flex-1 min-w-[200px]">
+                <Label htmlFor="master-csv-file">Pilih File CSV (.csv)</Label>
+                <Input
+                  id="master-csv-file"
+                  type="file"
+                  accept=".csv,text/csv"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    setImportCsvText(await file.text());
+                  }}
+                />
+              </div>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    if (importKind === 'products') {
+                      exportTableToCsv(
+                        'Template_Import_Produk',
+                        ['SKU', 'Nama', 'Kategori', 'Satuan', 'Harga Beli', 'Harga Jual', 'Min Stok', 'Jasa'],
+                        [['PRD-NEW-01', 'Helm Proyek SNI Biru', 'Safety & PPE', 'PCS', 65000, 95000, 10, 'false']]
+                      );
+                    } else {
+                      exportTableToCsv(
+                        'Template_Import_Supplier',
+                        ['Kode', 'Nama', 'Kategori', 'NPWP', 'PIC', 'Telepon', 'Email', 'Skema', 'Term'],
+                        [['SUP-NEW-01', 'PT Mitra Logam Jaya', 'Safety/MRO', '01.234.567.8-012.000', 'Budi Santoso', '081234567890', 'sales@mitralogam.id', 'TOP', 30]]
+                      );
+                    }
+                  }}
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Download Template CSV
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    if (importKind === 'products') {
+                      setImportCsvText(
+                        'SKU,Nama,Kategori,Satuan,Harga Beli,Harga Jual,Min Stok,Jasa\nPRD-CSV-001,Sarung Tangan Safety Nitril,Safety & PPE,PASANG,18000,28500,20,false'
+                      );
+                    } else {
+                      setImportCsvText(
+                        'Kode,Nama,Kategori,NPWP,PIC,Telepon,Email,Skema,Term\nSUP-CSV-001,PT Baja Nusantara Industri,Raw Material,02.111.222.3-444.000,Hendra Wijaya,081398765432,vendor@bajanusantara.co.id,TOP,30'
+                      );
+                    }
+                  }}
+                >
+                  Muat Contoh CSV
+                </Button>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="master-csv-text">Isi CSV</Label>
+              <Textarea
+                id="master-csv-text"
+                rows={5}
+                value={importCsvText}
+                onChange={(e) => setImportCsvText(e.target.value)}
+                placeholder={
+                  importKind === 'products'
+                    ? 'SKU,Nama,Kategori,Satuan,Harga Beli,Harga Jual,Min Stok,Jasa'
+                    : 'Kode,Nama,Kategori,NPWP,PIC,Telepon,Email,Skema,Term'
+                }
+                className="font-mono text-xs"
+              />
+            </div>
+
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs space-y-1">
+              <div className="font-semibold text-[#0B1B3A]">
+                Pratinjau Import:{' '}
+                {importKind === 'products'
+                  ? `${importPreview.products.length} produk valid siap diimport`
+                  : `${importPreview.suppliers.length} supplier valid siap diimport`}
+              </div>
+              {importPreview.errors.length > 0 && (
+                <ul className="list-disc pl-4 text-red-700 space-y-0.5 text-[11px]">
+                  {importPreview.errors.slice(0, 4).map((err, i) => (
+                    <li key={i}>{err}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </DialogBody>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={importBusy}
+              onClick={() => setImportKind(null)}
+            >
+              Batal
+            </Button>
+            <Button
+              type="button"
+              variant="accent"
+              disabled={
+                importBusy ||
+                (importKind === 'products'
+                  ? importPreview.products.length === 0
+                  : importPreview.suppliers.length === 0)
+              }
+              onClick={async () => {
+                if (!importKind) return;
+                setImportBusy(true);
+                try {
+                  if (importKind === 'products') {
+                    await erp.bulkImportProducts(importPreview.products);
+                  } else {
+                    await erp.bulkImportSuppliers(importPreview.suppliers);
+                  }
+                  setImportKind(null);
+                  setImportCsvText('');
+                } finally {
+                  setImportBusy(false);
+                }
+              }}
+            >
+              {importBusy ? 'Mengimport...' : 'Import Sekarang'}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

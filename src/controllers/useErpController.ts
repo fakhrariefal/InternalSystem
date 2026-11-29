@@ -51,6 +51,12 @@ import {
   mapCustomerToPaymentTerm,
   mapSupplierToPaymentTerm,
 } from '../models/orderTerms';
+import {
+  computeAuditDiffEntries,
+  formatAuditDiffDetails,
+  type ProductImportRow,
+  type SupplierImportRow,
+} from '../models/erpUpgrades';
 import { canAccessModule, hasPermission } from '../models/rbac';
 import { createEmptyErpState, createInitialSeedState } from '../models/seedData';
 import { remapSeedStateForCompany } from '../models/seedRemapper';
@@ -108,6 +114,10 @@ import {
   makeUuid,
   markNotificationReadInSupabase,
   markSeedCompletedInSupabase,
+  postJournalAtomicRpc,
+  recordInvoicePaymentAtomicRpc,
+  recordStockMovementAtomicRpc,
+  requestPasswordReset,
   resetTotalDatabaseInSupabase,
   saveSupabaseRecord,
   seedInitialDataToSupabase,
@@ -513,6 +523,33 @@ export function useErpController() {
     }
   }, []);
 
+  const sendPasswordReset = useCallback(async (email: string): Promise<boolean> => {
+    const cleanEmail = normalizeUserEmail(email);
+    if (!isValidEmailFormat(cleanEmail)) {
+      const msg = 'Format email tidak valid untuk reset kata sandi.';
+      setAuthError(msg);
+      toast.error(msg);
+      return false;
+    }
+    setAuthBusy(true);
+    setAuthError(null);
+    setAuthInfo(null);
+    try {
+      await requestPasswordReset(cleanEmail);
+      const info = `Tautan atur ulang kata sandi telah dikirim ke ${cleanEmail}. Periksa kotak masuk atau folder spam Anda.`;
+      setAuthInfo(info);
+      toast.success(info);
+      return true;
+    } catch (err) {
+      const msg = formatSupabaseAuthErrorMessage(err);
+      setAuthError(msg);
+      toast.error(msg);
+      return false;
+    } finally {
+      setAuthBusy(false);
+    }
+  }, []);
+
   const enterPreviewMode = useCallback((role: UserRole = 'Direktur') => {
     const seed = createInitialSeedState();
     const matched = seed.users.find((u) => u.role === role) || seed.users[0];
@@ -787,12 +824,28 @@ export function useErpController() {
         }
         await saveSupabaseRecord('suppliers', supplier.id, payload, input.isNew, activeCompanyId);
       }
+      const supplierDiffs = !input.isNew
+        ? computeAuditDiffEntries(
+            existing as unknown as Record<string, unknown>,
+            supplier as unknown as Record<string, unknown>,
+            {
+              name: 'Nama',
+              vendorCategory: 'Kategori',
+              paymentScheme: 'Skema Bayar',
+              paymentTermDays: 'Termin (Hari)',
+              verificationStatus: 'Verifikasi',
+            }
+          )
+        : [];
       await recordAudit(
         'Master Data',
         input.isNew ? 'Registrasi Supplier' : 'Update Supplier',
         supplier.id,
         supplier.name,
-        `Kategori: ${supplier.vendorCategory || '-'}, Status: ${supplier.verificationStatus}`
+        formatAuditDiffDetails(
+          `Kategori: ${supplier.vendorCategory || '-'}, Status: ${supplier.verificationStatus}`,
+          supplierDiffs
+        )
       );
       toast.success(
         isAdmin
@@ -1085,12 +1138,27 @@ export function useErpController() {
         await saveSupabaseRecord('customers', customer.id, payload, input.isNew, activeCompanyId);
       }
 
+      const buyerDiffs = !input.isNew
+        ? computeAuditDiffEntries(
+            existing as unknown as Record<string, unknown>,
+            customer as unknown as Record<string, unknown>,
+            {
+              name: 'Nama',
+              paymentScheme: 'Skema Bayar',
+              creditLimit: 'Credit Limit',
+              verificationStatus: 'Verifikasi',
+            }
+          )
+        : [];
       await recordAudit(
         'Master Data',
         input.isNew ? 'Registrasi Buyer' : 'Update Buyer',
         customer.id,
         customer.name,
-        `Skema: ${paymentScheme}, Status: ${customer.verificationStatus}, Limit: ${customer.creditLimit}`
+        formatAuditDiffDetails(
+          `Skema: ${paymentScheme}, Status: ${customer.verificationStatus}, Limit: ${customer.creditLimit}`,
+          buyerDiffs
+        )
       );
       toast.success(
         isAdmin
@@ -1294,7 +1362,26 @@ export function useErpController() {
       if (authMode === 'supabase' && activeCompanyId) {
         await saveSupabaseRecord('products', product.id, { ...product }, input.isNew, activeCompanyId);
       }
-      await recordAudit('Master Data', input.isNew ? 'Tambah Produk' : 'Update Produk', product.id, product.sku);
+      const prodDiffs = !input.isNew
+        ? computeAuditDiffEntries(
+            existing as unknown as Record<string, unknown>,
+            product as unknown as Record<string, unknown>,
+            {
+              name: 'Nama Produk',
+              buyPrice: 'Harga Beli',
+              sellPrice: 'Harga Jual',
+              minStock: 'Stok Min',
+              active: 'Status Aktif',
+            }
+          )
+        : [];
+      await recordAudit(
+        'Master Data',
+        input.isNew ? 'Tambah Produk' : 'Update Produk',
+        product.id,
+        product.sku,
+        formatAuditDiffDetails(`Harga Beli: ${product.buyPrice}, Harga Jual: ${product.sellPrice}`, prodDiffs)
+      );
       toast.success(`Produk ${product.sku} tersimpan.`);
     },
     [activeCompanyId, authMode, currentUser, recordAudit, state.categories, state.products]
@@ -1497,6 +1584,7 @@ export function useErpController() {
         toast.error('Tidak dapat menonaktifkan atau menurunkan role akun Anda sendiri.');
         return;
       }
+      const prevUser = state.users.find((u) => u.uid === uid);
       setState((prev) => ({
         ...prev,
         users: prev.users.map((u) =>
@@ -1506,10 +1594,21 @@ export function useErpController() {
       if (authMode === 'supabase' && activeCompanyId) {
         await saveSupabaseRecord('users', uid, { role, active }, false, activeCompanyId);
       }
-      await recordAudit('System', 'Ubah Role User', uid, role, `Status aktif: ${active}`);
+      const userDiffs = computeAuditDiffEntries(
+        prevUser as unknown as Record<string, unknown>,
+        { role, active },
+        { role: 'Role', active: 'Status Aktif' }
+      );
+      await recordAudit(
+        'System',
+        'Ubah Role User',
+        uid,
+        prevUser?.email || role,
+        formatAuditDiffDetails(`Role: ${role}, Aktif: ${active}`, userDiffs)
+      );
       toast.success('Role & status pengguna diperbarui.');
     },
-    [activeCompanyId, authMode, currentUser, recordAudit]
+    [activeCompanyId, authMode, currentUser, recordAudit, state.users]
   );
 
   const saveUserAccount = useCallback(
@@ -1590,12 +1689,27 @@ export function useErpController() {
         }
       }
 
+      const accDiffs = !input.isNew
+        ? computeAuditDiffEntries(
+            existing as unknown as Record<string, unknown>,
+            userRecord as unknown as Record<string, unknown>,
+            {
+              displayName: 'Nama',
+              department: 'Departemen',
+              role: 'Role',
+              active: 'Status Aktif',
+            }
+          )
+        : [];
       await recordAudit(
         'System',
         input.isNew ? 'Tambah User' : 'Update User',
         targetUid,
         userRecord.email,
-        `Role: ${userRecord.role}, Status: ${userRecord.active ? 'Aktif' : 'Nonaktif'}`
+        formatAuditDiffDetails(
+          `Role: ${userRecord.role}, Status: ${userRecord.active ? 'Aktif' : 'Nonaktif'}`,
+          accDiffs
+        )
       );
       toast.success(
         input.isNew
@@ -1605,6 +1719,200 @@ export function useErpController() {
       return true;
     },
     [activeCompanyId, authMode, currentUser, recordAudit, state.users]
+  );
+
+  const sendEmployeeInviteLink = useCallback(
+    async (email: string): Promise<boolean> => {
+      if (!currentUser || !hasPermission(currentUser.role, 'master:users')) {
+        toast.error('Hanya Direktur yang dapat mengirim link undangan / atur password.');
+        return false;
+      }
+      const cleanEmail = normalizeUserEmail(email);
+      if (!isValidEmailFormat(cleanEmail)) {
+        toast.error('Format email karyawan tidak valid.');
+        return false;
+      }
+      if (authMode !== 'supabase') {
+        toast.info(`Mode Preview: Simulasi link atur password dikirim ke ${cleanEmail}.`);
+        return true;
+      }
+      try {
+        await requestPasswordReset(cleanEmail);
+        await recordAudit(
+          'System',
+          'Kirim Link Undangan / Atur Password',
+          cleanEmail,
+          cleanEmail,
+          'Link aktivasi & set password dikirim via Supabase Auth.'
+        );
+        toast.success(`Link atur password berhasil dikirim ke ${cleanEmail}.`);
+        return true;
+      } catch (err) {
+        toast.error(formatSupabaseAuthErrorMessage(err));
+        return false;
+      }
+    },
+    [authMode, currentUser, recordAudit]
+  );
+
+  const bulkImportProducts = useCallback(
+    async (rows: ProductImportRow[]): Promise<number> => {
+      if (!currentUser || !hasPermission(currentUser.role, 'master:write')) {
+        toast.error('Akses ditolak untuk import massal produk.');
+        return 0;
+      }
+      if (rows.length === 0) return 0;
+
+      const now = new Date().toISOString();
+      const createdCategories = [...state.categories];
+      const createdUoms = [...state.uoms];
+      const existingSkus = new Set(state.products.map((p) => p.sku.trim().toUpperCase()));
+      const newProducts: Product[] = [];
+
+      for (const row of rows) {
+        const cleanSku = sanitizeString(row.sku, BLUEPRINT_CONSTRAINTS.SKU_MAX_LENGTH).toUpperCase();
+        if (!cleanSku || existingSkus.has(cleanSku)) continue;
+        existingSkus.add(cleanSku);
+
+        let cat = createdCategories.find(
+          (c) => c.name.trim().toLowerCase() === row.categoryName.trim().toLowerCase()
+        );
+        if (!cat) {
+          cat = {
+            id: makeId('cat'),
+            code: sanitizeString(row.categoryName, 12).toUpperCase().replace(/[^A-Z0-9]/g, '') || 'CAT',
+            name: sanitizeString(row.categoryName, 80) || 'Umum',
+            createdAt: now,
+          };
+          createdCategories.push(cat);
+          if (authMode === 'supabase' && activeCompanyId) {
+            await createImmutableRecord('categories', cat.id, { ...cat }, activeCompanyId);
+          }
+        }
+
+        const uomCode = sanitizeString(row.uomCode, 16).toUpperCase() || 'PCS';
+        if (!createdUoms.some((u) => u.code.toUpperCase() === uomCode)) {
+          const newUom: Uom = { id: makeId('uom'), code: uomCode, name: uomCode, createdAt: now };
+          createdUoms.push(newUom);
+          if (authMode === 'supabase' && activeCompanyId) {
+            await createImmutableRecord('uoms', newUom.id, { ...newUom }, activeCompanyId);
+          }
+        }
+
+        const product: Product = {
+          id: makeId('prd'),
+          sku: cleanSku,
+          name: sanitizeString(row.name, BLUEPRINT_CONSTRAINTS.PRODUCT_NAME_MAX_LENGTH),
+          categoryId: cat.id,
+          categoryName: cat.name,
+          uomCode,
+          description: '',
+          imageUrl: '',
+          buyPrice: Math.max(0, Number(row.buyPrice) || 0),
+          sellPrice: Math.max(0, Number(row.sellPrice) || 0),
+          currency: 'IDR',
+          minStock: row.isService ? 0 : Math.max(0, Number(row.minStock) || 0),
+          maxStock: row.isService ? 0 : Math.max(100, Number(row.minStock) * 5 || 100),
+          trackSerialOrExpiry: false,
+          isService: Boolean(row.isService),
+          warehouseStocks: {},
+          active: true,
+          createdBy: currentUser.uid,
+          createdAt: now,
+          updatedAt: now,
+        };
+        newProducts.push(product);
+        if (authMode === 'supabase' && activeCompanyId) {
+          await saveSupabaseRecord('products', product.id, { ...product }, true, activeCompanyId);
+        }
+      }
+
+      if (newProducts.length > 0) {
+        setState((prev) => ({
+          ...prev,
+          categories: createdCategories,
+          uoms: createdUoms,
+          products: [...newProducts, ...prev.products],
+        }));
+        await recordAudit(
+          'Master Data',
+          'Import Massal Produk CSV',
+          'bulk_import_products',
+          `${newProducts.length} SKU`,
+          `Berhasil mengimpor ${newProducts.length} produk baru.`
+        );
+        toast.success(`${newProducts.length} produk baru berhasil diimpor.`);
+      } else {
+        toast.info('Semua SKU di file sudah terdaftar atau kosong.');
+      }
+      return newProducts.length;
+    },
+    [activeCompanyId, authMode, currentUser, recordAudit, state.categories, state.products, state.uoms]
+  );
+
+  const bulkImportSuppliers = useCallback(
+    async (rows: SupplierImportRow[]): Promise<number> => {
+      if (!currentUser || !hasPermission(currentUser.role, 'supplier:write')) {
+        toast.error('Akses ditolak untuk import massal supplier.');
+        return 0;
+      }
+      if (rows.length === 0) return 0;
+
+      const now = new Date().toISOString();
+      const isAdmin = hasPermission(currentUser.role, 'partner:approve');
+      const existingCodes = new Set(state.suppliers.map((s) => s.code.trim().toUpperCase()));
+      const newSuppliers: Supplier[] = [];
+
+      for (const row of rows) {
+        const cleanCode = sanitizeString(row.code, 32).toUpperCase();
+        if (!cleanCode || existingCodes.has(cleanCode)) continue;
+        existingCodes.add(cleanCode);
+
+        const sup: Supplier = {
+          id: makeId('sup'),
+          code: cleanCode,
+          name: sanitizeString(row.name, BLUEPRINT_CONSTRAINTS.NAME_MAX_LENGTH),
+          vendorCategory: sanitizeString(row.vendorCategory, 60) || 'Safety/MRO',
+          npwp: sanitizeString(row.npwp, 32),
+          taxStatus: 'PKP',
+          contactPerson: sanitizeString(row.contactPerson, 120),
+          phone: sanitizeString(row.phone, 40),
+          email: sanitizeString(row.email, 254),
+          paymentScheme: row.paymentScheme || 'TOP',
+          paymentTermDays: resolveSupplierTermDays(row.paymentScheme || 'TOP', row.paymentTermDays),
+          defaultCurrency: 'IDR',
+          verificationStatus: isAdmin ? 'Verified' : 'Pending',
+          ...(isAdmin ? { verifiedBy: currentUser.uid, verifiedAt: now } : {}),
+          active: true,
+          createdBy: currentUser.uid,
+          createdAt: now,
+          updatedAt: now,
+        };
+        newSuppliers.push(sup);
+        if (authMode === 'supabase' && activeCompanyId) {
+          await saveSupabaseRecord('suppliers', sup.id, { ...sup }, true, activeCompanyId);
+        }
+      }
+
+      if (newSuppliers.length > 0) {
+        setState((prev) => ({
+          ...prev,
+          suppliers: [...newSuppliers, ...prev.suppliers],
+        }));
+        await recordAudit(
+          'Master Data',
+          'Import Massal Supplier CSV',
+          'bulk_import_suppliers',
+          `${newSuppliers.length} Supplier`,
+          `Status: ${isAdmin ? 'Verified' : 'Pending'}`
+        );
+        toast.success(`${newSuppliers.length} supplier baru berhasil diimpor.`);
+      } else {
+        toast.info('Semua kode supplier di file sudah terdaftar.');
+      }
+      return newSuppliers.length;
+    },
+    [activeCompanyId, authMode, currentUser, recordAudit, state.suppliers]
   );
 
   const deleteUserAccount = useCallback(
@@ -2286,8 +2594,12 @@ export function useErpController() {
         stockMovements: [mov, ...prev.stockMovements],
       }));
       if (authMode === 'supabase' && activeCompanyId) {
-        await saveSupabaseRecord('products', prod.id, { warehouseStocks: updatedStocks }, false, activeCompanyId);
-        await createImmutableRecord('stockMovements', mov.id, { ...mov }, activeCompanyId);
+        await recordStockMovementAtomicRpc({
+          productId: prod.id,
+          warehouseStocks: updatedStocks,
+          movement: mov,
+          companyId: activeCompanyId,
+        });
       }
       await recordAudit('Inventory', `Goods Issue ${prod.sku}`, prod.id, prod.sku, `-${qty} ${prod.uomCode} dari ${wh.code}`);
       toast.success(`Goods Issue ${qty} ${prod.uomCode} ${prod.sku} berhasil.`);
@@ -2362,8 +2674,12 @@ export function useErpController() {
       }));
 
       if (authMode === 'supabase' && activeCompanyId) {
-        await saveSupabaseRecord('products', prod.id, { warehouseStocks: updatedStocks }, false, activeCompanyId);
-        await createImmutableRecord('stockMovements', mov.id, { ...mov }, activeCompanyId);
+        await recordStockMovementAtomicRpc({
+          productId: prod.id,
+          warehouseStocks: updatedStocks,
+          movement: mov,
+          companyId: activeCompanyId,
+        });
       }
       await recordAudit('Inventory', `Transfer ${prod.sku}`, prod.id, prod.sku, `${qty} ${prod.uomCode}: ${fromWh.code} -> ${toWh.code}`);
       toast.success(`Transfer ${qty} ${prod.uomCode} dari ${fromWh.code} ke ${toWh.code} berhasil.`);
@@ -2421,8 +2737,12 @@ export function useErpController() {
         stockMovements: [mov, ...prev.stockMovements],
       }));
       if (authMode === 'supabase' && activeCompanyId) {
-        await saveSupabaseRecord('products', prod.id, { warehouseStocks: updatedStocks }, false, activeCompanyId);
-        await createImmutableRecord('stockMovements', mov.id, { ...mov }, activeCompanyId);
+        await recordStockMovementAtomicRpc({
+          productId: prod.id,
+          warehouseStocks: updatedStocks,
+          movement: mov,
+          companyId: activeCompanyId,
+        });
       }
       await recordAudit('Inventory', `Stock Opname ${prod.sku}`, prod.id, prod.sku, `${wh.code}: ${beforeQty} -> ${afterQty}`);
       toast.success(`Stock Opname ${prod.sku} di ${wh.code} diperbarui.`);
@@ -3157,17 +3477,15 @@ export function useErpController() {
       }));
 
       if (authMode === 'supabase' && activeCompanyId) {
-        await saveSupabaseRecord(
-          'invoices',
+        await recordInvoicePaymentAtomicRpc({
           invoiceId,
-          { paidAmount: newPaid, balanceDue, status },
-          false,
-          activeCompanyId
-        );
-        await appendInvoicePayment(invoiceId, payment, activeCompanyId);
-        if (paymentJournal) {
-          await saveSupabaseRecord('journalEntries', paymentJournal.id, { ...paymentJournal }, true, activeCompanyId);
-        }
+          companyId: activeCompanyId,
+          payment,
+          nextPaidAmount: newPaid,
+          nextBalanceDue: balanceDue,
+          nextStatus: status,
+          journal: paymentJournal,
+        });
       }
       await recordAudit(
         'Accounting',
@@ -3343,7 +3661,7 @@ export function useErpController() {
 
       try {
         if (authMode === 'supabase' && activeCompanyId) {
-          await saveSupabaseRecord('journalEntries', jrnId, { ...entry }, true, activeCompanyId);
+          await postJournalAtomicRpc(entry, activeCompanyId);
         }
 
         await recordAudit('Accounting', `Buat Jurnal ${entryNumber}`, jrnId, entryNumber, cleanDesc);
@@ -5692,12 +6010,15 @@ export function useErpController() {
     loginWithEmail,
     registerWithEmail,
     loginWithGoogle,
+    sendPasswordReset,
+    sendEmployeeInviteLink,
     enterPreviewMode,
     switchPreviewRole,
     logout,
     saveSupplier,
     saveSupplierCategories,
     verifySupplier,
+    bulkImportSuppliers,
     saveCustomer,
     approveBuyerWithCreditLimit,
     saveCustomerContractPrices,
@@ -5705,6 +6026,7 @@ export function useErpController() {
     saveCategory,
     saveUom,
     saveProduct,
+    bulkImportProducts,
     deleteProduct,
     deleteSupplier,
     deleteCustomer,

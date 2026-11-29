@@ -1252,6 +1252,242 @@ export async function fetchAllErpData(
   };
 }
 
+export async function refreshErpTables(
+  companyId: string,
+  tables: ErpTableName[],
+  options?: { includeUsers?: boolean; currentUserUid?: string }
+): Promise<Partial<ErpState>> {
+  const tableSet = new Set<ErpTableName>(tables);
+  const partial: Partial<ErpState> = {};
+  const tasks: Promise<void>[] = [];
+
+  if (tableSet.has('companies')) {
+    tasks.push(
+      (async () => {
+        const res = await supabase.from('companies').select('*').eq('id', companyId).maybeSingle();
+        throwIfError(res.error, 'companies');
+        if (res.data) partial.settings = mapCompanyRow(res.data as Record<string, unknown>);
+      })()
+    );
+  }
+  if (tableSet.has('profiles')) {
+    tasks.push(
+      (async () => {
+        const res = options?.includeUsers
+          ? await supabase.from('profiles').select('*').eq('company_id', companyId).order('created_at', { ascending: false })
+          : await supabase.from('profiles').select('*').eq('id', options?.currentUserUid || '');
+        throwIfError(res.error, 'profiles');
+        partial.users = (res.data || []).map((r) => mapProfileRow(r as Record<string, unknown>));
+      })()
+    );
+  }
+  if (tableSet.has('warehouses')) {
+    tasks.push(
+      (async () => {
+        const res = await supabase.from('warehouses').select('*').eq('company_id', companyId).order('created_at', { ascending: true });
+        throwIfError(res.error, 'warehouses');
+        partial.warehouses = (res.data || []).map((r) => mapWarehouseRow(r as Record<string, unknown>));
+      })()
+    );
+  }
+  if (tableSet.has('categories')) {
+    tasks.push(
+      (async () => {
+        const res = await supabase.from('categories').select('*').eq('company_id', companyId).order('created_at', { ascending: true });
+        throwIfError(res.error, 'categories');
+        partial.categories = (res.data || []).map((r) => mapCategoryRow(r as Record<string, unknown>));
+      })()
+    );
+  }
+  if (tableSet.has('uoms')) {
+    tasks.push(
+      (async () => {
+        const res = await supabase.from('uoms').select('*').eq('company_id', companyId).order('created_at', { ascending: true });
+        throwIfError(res.error, 'uoms');
+        partial.uoms = (res.data || []).map((r) => mapUomRow(r as Record<string, unknown>));
+      })()
+    );
+  }
+  if (tableSet.has('suppliers')) {
+    tasks.push(
+      (async () => {
+        const res = await supabase.from('suppliers').select('*').eq('company_id', companyId).order('created_at', { ascending: false });
+        throwIfError(res.error, 'suppliers');
+        partial.suppliers = (res.data || []).map((r) => mapSupplierRow(r as Record<string, unknown>));
+      })()
+    );
+  }
+  if (tableSet.has('customers')) {
+    tasks.push(
+      (async () => {
+        const res = await supabase.from('customers').select('*').eq('company_id', companyId).order('created_at', { ascending: false });
+        throwIfError(res.error, 'customers');
+        partial.customers = (res.data || []).map((r) => mapCustomerRow(r as Record<string, unknown>));
+      })()
+    );
+  }
+  if (tableSet.has('products')) {
+    tasks.push(
+      (async () => {
+        const res = await supabase.from('products').select('*').eq('company_id', companyId).order('created_at', { ascending: false });
+        throwIfError(res.error, 'products');
+        partial.products = (res.data || []).map((r) => mapProductRow(r as Record<string, unknown>));
+      })()
+    );
+  }
+  if (tableSet.has('purchase_orders') || tableSet.has('purchase_order_logs')) {
+    tasks.push(
+      (async () => {
+        const [posRes, poLogsRes] = await Promise.all([
+          supabase.from('purchase_orders').select('*').eq('company_id', companyId).order('created_at', { ascending: false }),
+          supabase.from('purchase_order_logs').select('*').eq('company_id', companyId).order('timestamp', { ascending: true }),
+        ]);
+        throwIfError(posRes.error, 'purchase_orders');
+        throwIfError(poLogsRes.error, 'purchase_order_logs');
+        const logsByPo = new Map<string, OrderLog[]>();
+        for (const row of poLogsRes.data || []) {
+          const poId = str((row as Record<string, unknown>).purchase_order_id);
+          const list = logsByPo.get(poId) || [];
+          list.push(mapPoLogRow(row as Record<string, unknown>));
+          logsByPo.set(poId, list);
+        }
+        partial.purchaseOrders = (posRes.data || []).map((r) => mapPoRow(r as Record<string, unknown>, logsByPo));
+      })()
+    );
+  }
+  if (tableSet.has('sales_quotations')) {
+    tasks.push(
+      (async () => {
+        const res = await supabase.from('sales_quotations').select('*').eq('company_id', companyId).order('created_at', { ascending: false });
+        throwIfError(res.error, 'sales_quotations');
+        partial.salesQuotations = (res.data || []).map((r) => mapQuotationRow(r as Record<string, unknown>));
+      })()
+    );
+  }
+  if (tableSet.has('sales_orders')) {
+    tasks.push(
+      (async () => {
+        const res = await supabase.from('sales_orders').select('*').eq('company_id', companyId).order('created_at', { ascending: false });
+        throwIfError(res.error, 'sales_orders');
+        partial.salesOrders = (res.data || []).map((r) => mapSoRow(r as Record<string, unknown>));
+      })()
+    );
+  }
+  if (tableSet.has('vendor_rfqs')) {
+    tasks.push(
+      (async () => {
+        const res = await supabase.from('vendor_rfqs').select('*').eq('company_id', companyId).order('created_at', { ascending: false });
+        throwIfError(res.error, 'vendor_rfqs');
+        partial.vendorRfqs = (res.data || []).map((r) => mapRfqRow(r as Record<string, unknown>));
+      })()
+    );
+  }
+  if (tableSet.has('goods_returns')) {
+    tasks.push(
+      (async () => {
+        const res = await supabase.from('goods_returns').select('*').eq('company_id', companyId).order('created_at', { ascending: false });
+        throwIfError(res.error, 'goods_returns');
+        partial.goodsReturns = (res.data || []).map((r) => mapGoodsReturnRow(r as Record<string, unknown>));
+      })()
+    );
+  }
+  if (tableSet.has('inventory_batches')) {
+    tasks.push(
+      (async () => {
+        const res = await supabase.from('inventory_batches').select('*').eq('company_id', companyId).order('created_at', { ascending: false });
+        throwIfError(res.error, 'inventory_batches');
+        partial.inventoryBatches = (res.data || []).map((r) => mapBatchRow(r as Record<string, unknown>));
+      })()
+    );
+  }
+  if (tableSet.has('stock_movements')) {
+    tasks.push(
+      (async () => {
+        const res = await supabase.from('stock_movements').select('*').eq('company_id', companyId).order('created_at', { ascending: false });
+        throwIfError(res.error, 'stock_movements');
+        partial.stockMovements = (res.data || []).map((r) => mapStockMovementRow(r as Record<string, unknown>));
+      })()
+    );
+  }
+  if (tableSet.has('invoices') || tableSet.has('invoice_payments')) {
+    tasks.push(
+      (async () => {
+        const [invRes, payRes] = await Promise.all([
+          supabase.from('invoices').select('*').eq('company_id', companyId).order('created_at', { ascending: false }),
+          supabase.from('invoice_payments').select('*').eq('company_id', companyId).order('paid_at', { ascending: true }),
+        ]);
+        throwIfError(invRes.error, 'invoices');
+        throwIfError(payRes.error, 'invoice_payments');
+        const paymentsByInvoice = new Map<string, InvoicePayment[]>();
+        for (const row of payRes.data || []) {
+          const invId = str((row as Record<string, unknown>).invoice_id);
+          const list = paymentsByInvoice.get(invId) || [];
+          list.push(mapInvoicePaymentRow(row as Record<string, unknown>));
+          paymentsByInvoice.set(invId, list);
+        }
+        partial.invoices = (invRes.data || []).map((r) => mapInvoiceRow(r as Record<string, unknown>, paymentsByInvoice));
+      })()
+    );
+  }
+  if (tableSet.has('chart_of_accounts')) {
+    tasks.push(
+      (async () => {
+        const res = await supabase.from('chart_of_accounts').select('*').eq('company_id', companyId).order('code', { ascending: true });
+        throwIfError(res.error, 'chart_of_accounts');
+        partial.chartOfAccounts = (res.data || []).map((r) => mapCoaRow(r as Record<string, unknown>));
+      })()
+    );
+  }
+  if (tableSet.has('journal_entries')) {
+    tasks.push(
+      (async () => {
+        const res = await supabase.from('journal_entries').select('*').eq('company_id', companyId).order('created_at', { ascending: false });
+        throwIfError(res.error, 'journal_entries');
+        partial.journalEntries = (res.data || []).map((r) => mapJournalRow(r as Record<string, unknown>));
+      })()
+    );
+  }
+  if (tableSet.has('accounting_period_locks')) {
+    tasks.push(
+      (async () => {
+        const res = await supabase.from('accounting_period_locks').select('*').eq('company_id', companyId).order('period_key', { ascending: false });
+        throwIfError(res.error, 'accounting_period_locks');
+        partial.periodClosings = (res.data || []).map((r) => mapPeriodClosingRow(r as Record<string, unknown>));
+      })()
+    );
+  }
+  if (tableSet.has('monthly_budgets')) {
+    tasks.push(
+      (async () => {
+        const res = await supabase.from('monthly_budgets').select('*').eq('company_id', companyId).order('period_key', { ascending: false });
+        throwIfError(res.error, 'monthly_budgets');
+        partial.budgets = (res.data || []).map((r) => mapBudgetRow(r as Record<string, unknown>));
+      })()
+    );
+  }
+  if (tableSet.has('audit_logs')) {
+    tasks.push(
+      (async () => {
+        const res = await supabase.from('audit_logs').select('*').eq('company_id', companyId).order('created_at', { ascending: false }).limit(500);
+        throwIfError(res.error, 'audit_logs');
+        partial.auditLogs = (res.data || []).map((r) => mapAuditRow(r as Record<string, unknown>));
+      })()
+    );
+  }
+  if (tableSet.has('notifications')) {
+    tasks.push(
+      (async () => {
+        const res = await supabase.from('notifications').select('*').eq('company_id', companyId).order('created_at', { ascending: false }).limit(200);
+        throwIfError(res.error, 'notifications');
+        partial.notifications = (res.data || []).map((r) => mapNotificationRow(r as Record<string, unknown>));
+      })()
+    );
+  }
+
+  await Promise.all(tasks);
+  return partial;
+}
+
 export function subscribeErpCollections(
   companyId: string,
   onUpdate: (partial: Partial<ErpState>) => void,
@@ -1260,6 +1496,8 @@ export function subscribeErpCollections(
 ): () => void {
   let cancelled = false;
   let refreshTimer: number | null = null;
+  const pendingTables = new Set<ErpTableName>();
+  let forceFullSnapshot = false;
 
   const loadSnapshot = async () => {
     try {
@@ -1276,13 +1514,42 @@ export function subscribeErpCollections(
 
   void loadSnapshot();
 
-  const scheduleRefresh = () => {
+  const flushSelectiveRefresh = async () => {
     if (cancelled) return;
+    if (forceFullSnapshot || pendingTables.size === 0) {
+      pendingTables.clear();
+      forceFullSnapshot = false;
+      await loadSnapshot();
+      return;
+    }
+    const tablesToFetch = Array.from(pendingTables);
+    pendingTables.clear();
+    try {
+      const partial = await refreshErpTables(companyId, tablesToFetch, options);
+      if (!cancelled && Object.keys(partial).length > 0) {
+        onUpdate(partial);
+      }
+    } catch (err) {
+      if (!cancelled) {
+        onError(err instanceof Error ? err : new Error(String(err)));
+      }
+    }
+  };
+
+  const scheduleRefresh = (tableName?: string) => {
+    if (cancelled) return;
+    if (tableName && Object.values(COLLECTION_TO_TABLE).includes(tableName as ErpTableName)) {
+      pendingTables.add(tableName as ErpTableName);
+    } else if (tableName === 'purchase_order_logs' || tableName === 'invoice_payments') {
+      pendingTables.add(tableName as ErpTableName);
+    } else {
+      forceFullSnapshot = true;
+    }
     if (refreshTimer !== null) window.clearTimeout(refreshTimer);
     refreshTimer = window.setTimeout(() => {
       refreshTimer = null;
-      void loadSnapshot();
-    }, 350);
+      void flushSelectiveRefresh();
+    }, 320);
   };
 
   const channel = supabase
@@ -1293,14 +1560,14 @@ export function subscribeErpCollections(
       (payload) => {
         const record = (payload.new || payload.old) as Record<string, unknown> | undefined;
         if (!record) {
-          scheduleRefresh();
+          scheduleRefresh(payload.table);
           return;
         }
         if (
           record.company_id === companyId ||
           (payload.table === 'companies' && record.id === companyId)
         ) {
-          scheduleRefresh();
+          scheduleRefresh(payload.table);
         }
       }
     )
@@ -1311,6 +1578,120 @@ export function subscribeErpCollections(
     if (refreshTimer !== null) window.clearTimeout(refreshTimer);
     void supabase.removeChannel(channel);
   };
+}
+
+function isRpcMissingError(error: { code?: string; message: string } | null): boolean {
+  if (!error) return false;
+  return (
+    error.code === '42883' ||
+    error.code === 'PGRST202' ||
+    /could not find the function|does not exist/i.test(error.message)
+  );
+}
+
+export async function requestPasswordReset(email: string): Promise<void> {
+  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    redirectTo: window.location.origin,
+  });
+  throwIfError(error, 'auth.resetPasswordForEmail');
+}
+
+export async function postJournalAtomicRpc(
+  journal: JournalEntry,
+  companyId: string
+): Promise<void> {
+  const serialized = serializePayload('journal_entries', { ...journal }, companyId);
+  const { error } = await supabase.rpc('rpc_post_journal_atomic', {
+    p_journal: serialized,
+  });
+  if (error) {
+    if (isRpcMissingError(error)) {
+      await saveSupabaseRecord('journalEntries', journal.id, { ...journal }, true, companyId);
+      return;
+    }
+    throwIfError(error, 'rpc_post_journal_atomic');
+  }
+}
+
+export async function recordInvoicePaymentAtomicRpc(params: {
+  invoiceId: string;
+  companyId: string;
+  payment: InvoicePayment;
+  nextPaidAmount: number;
+  nextBalanceDue: number;
+  nextStatus: AccountingInvoice['status'];
+  journal?: JournalEntry | null;
+}): Promise<void> {
+  const payPayload = serializePayload(
+    'invoice_payments',
+    {
+      id: params.payment.id,
+      amount: params.payment.amount,
+      currency: params.payment.currency,
+      exchangeRate: params.payment.exchangeRate ?? 16250,
+      paymentMethod: params.payment.paymentMethod,
+      referenceNo: params.payment.referenceNo ?? '',
+      notes: params.payment.notes ?? '',
+      recordedBy: params.payment.recordedBy,
+      recordedByName: params.payment.recordedByName ?? '',
+      paidAt: params.payment.paidAt,
+    },
+    params.companyId
+  );
+  const journalPayload = params.journal
+    ? serializePayload('journal_entries', { ...params.journal }, params.companyId)
+    : null;
+
+  const { error } = await supabase.rpc('rpc_record_invoice_payment_atomic', {
+    p_invoice_id: params.invoiceId,
+    p_payment: payPayload,
+    p_journal: journalPayload,
+  });
+
+  if (error) {
+    if (isRpcMissingError(error)) {
+      await saveSupabaseRecord(
+        'invoices',
+        params.invoiceId,
+        {
+          paidAmount: params.nextPaidAmount,
+          balanceDue: params.nextBalanceDue,
+          status: params.nextStatus,
+        },
+        false,
+        params.companyId
+      );
+      await appendInvoicePayment(params.invoiceId, params.payment, params.companyId);
+      if (params.journal) {
+        await saveSupabaseRecord('journalEntries', params.journal.id, { ...params.journal }, true, params.companyId);
+      }
+      return;
+    }
+    throwIfError(error, 'rpc_record_invoice_payment_atomic');
+  }
+}
+
+export async function recordStockMovementAtomicRpc(params: {
+  productId: string;
+  warehouseStocks: Record<string, number>;
+  movement: StockMovement;
+  companyId: string;
+}): Promise<void> {
+  const movPayload = serializePayload('stock_movements', { ...params.movement }, params.companyId);
+  const { error } = await supabase.rpc('rpc_stock_movement_atomic', {
+    p_product_id: params.productId,
+    p_warehouse_stocks: params.warehouseStocks,
+    p_movement: movPayload,
+  });
+
+  if (error) {
+    if (isRpcMissingError(error)) {
+      await saveSupabaseRecord('products', params.productId, { warehouseStocks: params.warehouseStocks }, false, params.companyId);
+      await createImmutableRecord('stockMovements', params.movement.id, { ...params.movement }, params.companyId);
+      return;
+    }
+    throwIfError(error, 'rpc_stock_movement_atomic');
+  }
 }
 
 // ============================================================================

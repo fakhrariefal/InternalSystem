@@ -9,13 +9,21 @@ import {
   Pencil,
   Plus,
   Printer,
+  QrCode,
+  Search,
   ShieldAlert,
   Trash2,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
+import { BarcodeScannerModal } from '../components/BarcodeScannerModal';
 import { usePrintDocument } from '../components/PrintableDocumentModal';
 import { BulkActionBar, SelectCheckbox } from '../components/ui/BulkActions';
+import {
+  DensityToggleButton,
+  PeriodFilterChips,
+  TablePaginationBar,
+} from '../components/ui/DataTableEnhancements';
 import {
   Button,
   Card,
@@ -42,6 +50,13 @@ import {
 import type { ErpController } from '../controllers/useErpController';
 import { useBulkSelection } from '../hooks/useBulkSelection';
 import { useI18n } from '../lib/i18n';
+import { useUiPreferences } from '../lib/uiPreferences';
+import {
+  computeStockReservationMap,
+  filterByPeriodPreset,
+  paginateItems,
+  type TablePeriodPreset,
+} from '../models/erpUpgrades';
 import {
   computeBatchAlerts,
   getTotalProductStock,
@@ -71,14 +86,31 @@ export function InventoryView({ erp }: { erp: ErpController }) {
   const canReceive = hasPermission(currentUser?.role, 'po:receive');
   const canDeleteBatch = hasPermission(currentUser?.role, 'master:users');
 
+  const { openDetailDrawer } = useUiPreferences();
+  const [activeTab, setActiveTab] = useState('stock');
+
   // Physical stock products only (exclude Service / Non-Stok)
   const stockProducts = useMemo(
     () => state.products.filter((p) => !p.isService),
     [state.products]
   );
+  const reservedMap = useMemo(
+    () => computeStockReservationMap(state.salesOrders, state.products),
+    [state.products, state.salesOrders]
+  );
 
-  // Filter warehouse
+  // Filter warehouse, SKU search, period & pagination
   const [selectedWh, setSelectedWh] = useState<string>('ALL');
+  const [skuSearch, setSkuSearch] = useState('');
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [scannerMode, setScannerMode] = useState<'lookup' | 'gr' | 'gi' | 'opname'>('lookup');
+  const [movPeriod, setMovPeriod] = useState<TablePeriodPreset>('all');
+  const [stockPage, setStockPage] = useState(1);
+  const [stockPageSize, setStockPageSize] = useState(25);
+  const [movPage, setMovPage] = useState(1);
+  const [movPageSize, setMovPageSize] = useState(25);
+  const [batchPage, setBatchPage] = useState(1);
+  const [batchPageSize, setBatchPageSize] = useState(25);
   const [confirmDelete, setConfirmDelete] = useState<{
     title: string;
     description: string;
@@ -184,9 +216,99 @@ export function InventoryView({ erp }: { erp: ErpController }) {
     (w) => selectedWh === 'ALL' || w.id === selectedWh
   );
 
-  const stockIds = useMemo(() => stockProducts.map((p) => p.id), [stockProducts]);
+  const filteredStockProducts = useMemo(() => {
+    const q = skuSearch.trim().toLowerCase();
+    if (!q) return stockProducts;
+    return stockProducts.filter(
+      (p) =>
+        p.sku.toLowerCase().includes(q) ||
+        p.name.toLowerCase().includes(q) ||
+        (p.categoryName || '').toLowerCase().includes(q)
+    );
+  }, [skuSearch, stockProducts]);
+
+  const pagedStock = useMemo(
+    () => paginateItems(filteredStockProducts, stockPage, stockPageSize),
+    [filteredStockProducts, stockPage, stockPageSize]
+  );
+
+  const filteredMovements = useMemo(
+    () => state.stockMovements.filter((m) => filterByPeriodPreset(m.createdAt, movPeriod)),
+    [movPeriod, state.stockMovements]
+  );
+  const pagedMovements = useMemo(
+    () => paginateItems(filteredMovements, movPage, movPageSize),
+    [filteredMovements, movPage, movPageSize]
+  );
+
+  const pagedBatches = useMemo(
+    () => paginateItems(state.inventoryBatches, batchPage, batchPageSize),
+    [batchPage, batchPageSize, state.inventoryBatches]
+  );
+
+  useEffect(() => {
+    setStockPage(1);
+  }, [skuSearch, selectedWh]);
+
+  useEffect(() => {
+    setMovPage(1);
+  }, [movPeriod]);
+
+  const handleBarcodeDetected = (rawCode: string) => {
+    const cleaned = rawCode.trim().toLowerCase();
+    const matchedBatch = state.inventoryBatches.find(
+      (b) =>
+        (b.serialNumber && b.serialNumber.toLowerCase() === cleaned) ||
+        b.batchNumber.toLowerCase() === cleaned
+    );
+    const matchedProduct =
+      stockProducts.find((p) => p.sku.toLowerCase() === cleaned) ||
+      (matchedBatch ? stockProducts.find((p) => p.id === matchedBatch.productId) : undefined) ||
+      stockProducts.find(
+        (p) => p.sku.toLowerCase().includes(cleaned) || p.name.toLowerCase().includes(cleaned)
+      );
+
+    if (!matchedProduct) {
+      toast.error(`SKU / Batch "${rawCode}" tidak ditemukan di master produk.`);
+      return;
+    }
+
+    if (scannerMode === 'lookup') {
+      setSkuSearch(matchedProduct.sku);
+      toast.success(`Produk ditemukan: ${matchedProduct.sku} — ${matchedProduct.name}`);
+      return;
+    }
+
+    if (scannerMode === 'gr') {
+      if (activeGrPo && activeGrPo.items.some((it) => it.productId === matchedProduct.id)) {
+        const poItem = activeGrPo.items.find((it) => it.productId === matchedProduct.id)!;
+        const maxRem = Math.max(0, poItem.qty - poItem.fulfilledQty);
+        setGrQtys((prev) => {
+          const curr = Number(prev[matchedProduct.id] ?? 0) || 0;
+          return { ...prev, [matchedProduct.id]: String(Math.min(maxRem, curr + 1)) };
+        });
+        toast.success(`Qty terima ${matchedProduct.sku} ditambah (+1) pada ${activeGrPo.poNumber}.`);
+      } else {
+        toast.info(`${matchedProduct.sku} tidak tercantum pada PO aktif saat ini.`);
+      }
+      return;
+    }
+
+    if (scannerMode === 'gi') {
+      setGiProdId(matchedProduct.id);
+      toast.success(`Produk Goods Issue dipilih: ${matchedProduct.sku} — ${matchedProduct.name}`);
+      return;
+    }
+
+    if (scannerMode === 'opname') {
+      setOpProdId(matchedProduct.id);
+      toast.success(`Produk Stock Opname dipilih: ${matchedProduct.sku} — ${matchedProduct.name}`);
+    }
+  };
+
+  const stockIds = useMemo(() => filteredStockProducts.map((p) => p.id), [filteredStockProducts]);
   const stockSelection = useBulkSelection(stockIds);
-  const movementIds = useMemo(() => state.stockMovements.map((m) => m.id), [state.stockMovements]);
+  const movementIds = useMemo(() => filteredMovements.map((m) => m.id), [filteredMovements]);
   const movementSelection = useBulkSelection(movementIds);
   const batchIds = useMemo(() => state.inventoryBatches.map((b) => b.id), [state.inventoryBatches]);
   const batchSelection = useBulkSelection(batchIds);
@@ -277,7 +399,7 @@ export function InventoryView({ erp }: { erp: ErpController }) {
         </p>
       </div>
 
-      <Tabs defaultValue="stock">
+      <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList>
           <TabsTrigger value="stock">{tr('Stok Real-Time', 'Real-Time Stock')}</TabsTrigger>
           <TabsTrigger value="gr">Goods Receipt (PO)</TabsTrigger>
@@ -292,26 +414,56 @@ export function InventoryView({ erp }: { erp: ErpController }) {
 
         {/* REAL-TIME STOCK */}
         <TabsContent value="stock" className="space-y-3">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-white border border-slate-200 rounded-xl p-3.5">
-            <span className="text-sm font-semibold text-[#0B1B3A]">
-              Posisi Stok Multi-Gudang ({stockProducts.length} SKU Fisik)
-            </span>
-            <NativeSelect
-              aria-label="Filter gudang"
-              value={selectedWh}
-              onChange={(e) => setSelectedWh(e.target.value)}
-              className="w-full sm:w-64"
-            >
-              <option value="ALL">Semua Gudang ({state.warehouses.length})</option>
-              {state.warehouses.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.code} — {w.name}
-                </option>
-              ))}
-            </NativeSelect>
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 bg-white border border-slate-200 rounded-xl p-3.5">
+            <div className="space-y-0.5">
+              <span className="text-sm font-semibold text-[#0B1B3A] block">
+                Posisi Stok Multi-Gudang &amp; ATP ({filteredStockProducts.length} SKU Fisik)
+              </span>
+              <span className="text-[11px] text-slate-500 block">
+                Memisahkan stok fisik (On Hand), unit yang sudah dipesan SO aktif (Reserved), dan stok siap jual (ATP).
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative flex-1 sm:flex-none sm:w-52">
+                <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Input
+                  aria-label="Cari SKU atau nama produk"
+                  placeholder="Cari SKU / Produk..."
+                  value={skuSearch}
+                  onChange={(e) => setSkuSearch(e.target.value)}
+                  className="pl-8 h-9 text-xs"
+                />
+              </div>
+              <NativeSelect
+                aria-label="Filter gudang"
+                value={selectedWh}
+                onChange={(e) => setSelectedWh(e.target.value)}
+                className="w-full sm:w-52"
+              >
+                <option value="ALL">Semua Gudang ({state.warehouses.length})</option>
+                {state.warehouses.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.code} — {w.name}
+                  </option>
+                ))}
+              </NativeSelect>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setScannerMode('lookup');
+                  setScannerOpen(true);
+                }}
+              >
+                <QrCode className="h-3.5 w-3.5 text-[#1B5E99]" />
+                Scan Barcode / QR
+              </Button>
+              <DensityToggleButton />
+            </div>
           </div>
 
-          {stockProducts.length > 0 && (
+          {filteredStockProducts.length > 0 && (
             <div className="flex items-center justify-between gap-2 md:hidden px-1">
               <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
                 <SelectCheckbox
@@ -320,7 +472,7 @@ export function InventoryView({ erp }: { erp: ErpController }) {
                   onChange={stockSelection.toggleAllVisible}
                   ariaLabel="Pilih semua SKU stok"
                 />
-                <span>Pilih Semua ({stockProducts.length})</span>
+                <span>Pilih Semua ({filteredStockProducts.length})</span>
               </label>
             </div>
           )}
@@ -349,8 +501,10 @@ export function InventoryView({ erp }: { erp: ErpController }) {
 
           {/* Mobile Stock Cards */}
           <div className="space-y-3 md:hidden max-h-[540px] overflow-y-auto pr-1">
-            {stockProducts.map((p) => {
+            {pagedStock.items.map((p) => {
               const total = getTotalProductStock(p);
+              const reserved = reservedMap[p.id] ?? 0;
+              const atp = Math.max(0, total - reserved);
               const low = isLowStockProduct(p);
               return (
                 <Card key={`m_stk_${p.id}`} className={stockSelection.isSelected(p.id) ? 'border-[#1B5E99] bg-[#F4F8FC]' : ''}>
@@ -387,13 +541,36 @@ export function InventoryView({ erp }: { erp: ErpController }) {
                       ))}
                     </div>
 
+                    <div className="grid grid-cols-3 gap-2 rounded-lg border border-slate-200 bg-white p-2 text-[11px]">
+                      <div>
+                        <span className="text-slate-500 block">On Hand</span>
+                        <span className="font-mono font-semibold tabular-nums">{total}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-500 block">Direservasi SO</span>
+                        <span className="font-mono font-semibold text-amber-700 tabular-nums">{reserved}</span>
+                      </div>
+                      <div className="text-right">
+                        <span className="text-slate-500 block">Tersedia (ATP)</span>
+                        <span className="font-mono font-bold text-emerald-700 tabular-nums">
+                          {atp} {p.uomCode}
+                        </span>
+                      </div>
+                    </div>
+
                     <div className="flex items-center justify-between text-[11px] pt-1 border-t border-slate-100">
                       <span className="text-slate-500">
                         Min / Maks: <span className="font-mono">{p.minStock} / {p.maxStock}</span>
                       </span>
-                      <span className="font-semibold text-[#0B1B3A]">
-                        Total: <span className="font-mono text-sm tabular-nums">{total} {p.uomCode}</span>
-                      </span>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        aria-label={`Detail stok ${p.sku}`}
+                        onClick={() => openDetailDrawer({ entityType: 'product', id: p.id })}
+                      >
+                        Detail
+                      </Button>
                     </div>
                   </CardContent>
                 </Card>
@@ -401,9 +578,22 @@ export function InventoryView({ erp }: { erp: ErpController }) {
             })}
           </div>
 
+          <div className="md:hidden">
+            <TablePaginationBar
+              totalItems={pagedStock.totalItems}
+              currentPage={pagedStock.currentPage}
+              totalPages={pagedStock.totalPages}
+              pageSize={pagedStock.pageSize}
+              startIndex={pagedStock.startIndex}
+              endIndex={pagedStock.endIndex}
+              onPageChange={setStockPage}
+              onPageSizeChange={setStockPageSize}
+            />
+          </div>
+
           {/* Desktop Stock Table */}
           <Card className="hidden md:block">
-            <div className="max-h-[500px] overflow-auto">
+            <div className="max-h-[500px] overflow-auto erp-table-scroll">
               <table className="w-full text-left text-xs">
                 <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 border-b border-slate-200">
                   <tr>
@@ -421,14 +611,19 @@ export function InventoryView({ erp }: { erp: ErpController }) {
                         {w.code}
                       </th>
                     ))}
-                    <th className="py-3 px-3 font-semibold text-right">Total</th>
+                    <th className="py-3 px-3 font-semibold text-right">On Hand</th>
+                    <th className="py-3 px-3 font-semibold text-right">Direservasi</th>
+                    <th className="py-3 px-3 font-semibold text-right">ATP Tersedia</th>
                     <th className="py-3 px-3 font-semibold text-right">Min / Maks</th>
-                    <th className="py-3 px-4 font-semibold">Alert</th>
+                    <th className="py-3 px-3 font-semibold">Alert</th>
+                    <th className="py-3 px-4 font-semibold text-right sticky-action-col">Aksi</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {stockProducts.map((p) => {
+                  {pagedStock.items.map((p) => {
                     const total = getTotalProductStock(p);
+                    const reserved = reservedMap[p.id] ?? 0;
+                    const atp = Math.max(0, total - reserved);
                     const low = isLowStockProduct(p);
                     return (
                       <tr key={p.id} className={stockSelection.isSelected(p.id) ? 'bg-[#F0F6FC]' : 'hover:bg-slate-50/70'}>
@@ -453,20 +648,49 @@ export function InventoryView({ erp }: { erp: ErpController }) {
                         <td className="py-2.5 px-3 text-right font-mono tabular-nums font-semibold">
                           {total}
                         </td>
+                        <td className="py-2.5 px-3 text-right font-mono tabular-nums text-amber-700">
+                          {reserved}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono tabular-nums font-bold text-emerald-700">
+                          {atp}
+                        </td>
                         <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-500">
                           {p.minStock} / {p.maxStock}
                         </td>
-                        <td className="py-2.5 px-4">
+                        <td className="py-2.5 px-3">
                           <StatusLabel
                             status={low ? 'Low Stock' : 'Normal'}
                             tone={low ? 'danger' : 'success'}
                           />
+                        </td>
+                        <td className="py-2.5 px-4 text-right whitespace-nowrap sticky-action-col">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            aria-label={`Detail stok ${p.sku}`}
+                            onClick={() => openDetailDrawer({ entityType: 'product', id: p.id })}
+                          >
+                            Detail
+                          </Button>
                         </td>
                       </tr>
                     );
                   })}
                 </tbody>
               </table>
+            </div>
+            <div className="px-4 pb-4">
+              <TablePaginationBar
+                totalItems={pagedStock.totalItems}
+                currentPage={pagedStock.currentPage}
+                totalPages={pagedStock.totalPages}
+                pageSize={pagedStock.pageSize}
+                startIndex={pagedStock.startIndex}
+                endIndex={pagedStock.endIndex}
+                onPageChange={setStockPage}
+                onPageSizeChange={setStockPageSize}
+              />
             </div>
           </Card>
         </TabsContent>
@@ -488,22 +712,36 @@ export function InventoryView({ erp }: { erp: ErpController }) {
                 </p>
               ) : (
                 <>
-                  <div className="space-y-1 max-w-md">
-                    <Label htmlFor="inv-gr-po">Pilih Purchase Order</Label>
-                    <NativeSelect
-                      id="inv-gr-po"
-                      value={activeGrPo?.id || ''}
-                      onChange={(e) => {
-                        setGrPoId(e.target.value);
-                        setGrQtys({});
+                  <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+                    <div className="space-y-1 flex-1 max-w-md">
+                      <Label htmlFor="inv-gr-po">Pilih Purchase Order</Label>
+                      <NativeSelect
+                        id="inv-gr-po"
+                        value={activeGrPo?.id || ''}
+                        onChange={(e) => {
+                          setGrPoId(e.target.value);
+                          setGrQtys({});
+                        }}
+                      >
+                        {receivablePos.map((po) => (
+                          <option key={po.id} value={po.id}>
+                            {po.poNumber} — {po.supplierName} ({po.status})
+                          </option>
+                        ))}
+                      </NativeSelect>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setScannerMode('gr');
+                        setScannerOpen(true);
                       }}
                     >
-                      {receivablePos.map((po) => (
-                        <option key={po.id} value={po.id}>
-                          {po.poNumber} — {po.supplierName} ({po.status})
-                        </option>
-                      ))}
-                    </NativeSelect>
+                      <QrCode className="h-3.5 w-3.5 text-[#1B5E99]" />
+                      Scan SKU Penerimaan
+                    </Button>
                   </div>
 
                   {activeGrPo && (
@@ -655,8 +893,22 @@ export function InventoryView({ erp }: { erp: ErpController }) {
         {/* GOODS ISSUE */}
         <TabsContent value="gi">
           <Card>
-            <CardHeader>
+            <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
               <CardTitle>Goods Issue (Pengeluaran Barang Manual)</CardTitle>
+              {canInventory && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setScannerMode('gi');
+                    setScannerOpen(true);
+                  }}
+                >
+                  <QrCode className="h-3.5 w-3.5 text-[#1B5E99]" />
+                  Scan SKU Barang
+                </Button>
+              )}
             </CardHeader>
             <CardContent>
               {!canInventory ? (
@@ -822,8 +1074,22 @@ export function InventoryView({ erp }: { erp: ErpController }) {
         {/* STOCK OPNAME */}
         <TabsContent value="opname">
           <Card>
-            <CardHeader>
+            <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
               <CardTitle>Stock Opname &amp; Penyesuaian (Adjustment)</CardTitle>
+              {canInventory && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setScannerMode('opname');
+                    setScannerOpen(true);
+                  }}
+                >
+                  <QrCode className="h-3.5 w-3.5 text-[#1B5E99]" />
+                  Scan SKU Opname
+                </Button>
+              )}
             </CardHeader>
             <CardContent>
               {!canInventory ? (
@@ -905,7 +1171,12 @@ export function InventoryView({ erp }: { erp: ErpController }) {
 
         {/* STOCK MOVEMENTS HISTORY */}
         <TabsContent value="movements" className="space-y-3">
-          {state.stockMovements.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <PeriodFilterChips value={movPeriod} onChange={setMovPeriod} />
+            <DensityToggleButton />
+          </div>
+
+          {filteredMovements.length > 0 && (
             <div className="flex items-center justify-between gap-2 md:hidden px-1">
               <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
                 <SelectCheckbox
@@ -914,7 +1185,7 @@ export function InventoryView({ erp }: { erp: ErpController }) {
                   onChange={movementSelection.toggleAllVisible}
                   ariaLabel="Pilih semua riwayat mutasi stok"
                 />
-                <span>Pilih Semua ({state.stockMovements.length})</span>
+                <span>Pilih Semua ({filteredMovements.length})</span>
               </label>
             </div>
           )}
@@ -952,7 +1223,7 @@ export function InventoryView({ erp }: { erp: ErpController }) {
 
           {/* Mobile Movements Cards */}
           <div className="space-y-3 md:hidden max-h-[540px] overflow-y-auto pr-1">
-            {state.stockMovements.map((m) => {
+            {pagedMovements.items.map((m) => {
               const linkedSo =
                 m.type === 'GOODS_ISSUE'
                   ? state.salesOrders.find(
@@ -1062,9 +1333,22 @@ export function InventoryView({ erp }: { erp: ErpController }) {
             })}
           </div>
 
+          <div className="md:hidden">
+            <TablePaginationBar
+              totalItems={pagedMovements.totalItems}
+              currentPage={pagedMovements.currentPage}
+              totalPages={pagedMovements.totalPages}
+              pageSize={pagedMovements.pageSize}
+              startIndex={pagedMovements.startIndex}
+              endIndex={pagedMovements.endIndex}
+              onPageChange={setMovPage}
+              onPageSizeChange={setMovPageSize}
+            />
+          </div>
+
           {/* Desktop Movements Table */}
           <Card className="hidden md:block">
-            <div className="max-h-[500px] overflow-auto">
+            <div className="max-h-[500px] overflow-auto erp-table-scroll">
               <table className="w-full text-left text-xs">
                 <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 border-b border-slate-200">
                   <tr>
@@ -1083,18 +1367,18 @@ export function InventoryView({ erp }: { erp: ErpController }) {
                     <th className="py-3 px-3 font-semibold text-right">Perubahan</th>
                     <th className="py-3 px-3 font-semibold text-right">Stok Akhir</th>
                     <th className="py-3 px-3 font-semibold">Catatan</th>
-                    <th className="py-3 px-4 font-semibold text-right">Aksi &amp; Dokumen</th>
+                    <th className="py-3 px-4 font-semibold text-right sticky-action-col">Aksi &amp; Dokumen</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {state.stockMovements.length === 0 && (
+                  {pagedMovements.items.length === 0 && (
                     <tr>
                       <td colSpan={9} className="py-8 text-center text-slate-500">
                         Belum ada riwayat pergerakan stok gudang.
                       </td>
                     </tr>
                   )}
-                  {state.stockMovements.map((m) => {
+                  {pagedMovements.items.map((m) => {
                     const linkedSo =
                       m.type === 'GOODS_ISSUE'
                         ? state.salesOrders.find(
@@ -1142,7 +1426,7 @@ export function InventoryView({ erp }: { erp: ErpController }) {
                         </td>
                         <td className="py-2.5 px-3 text-right font-mono tabular-nums">{m.afterQty}</td>
                         <td className="py-2.5 px-3 text-slate-500">{m.notes || '-'}</td>
-                        <td className="py-2.5 px-4 text-right whitespace-nowrap space-x-1">
+                        <td className="py-2.5 px-4 text-right whitespace-nowrap space-x-1 sticky-action-col">
                           {linkedSo && (
                             <Button
                               type="button"
@@ -1190,6 +1474,18 @@ export function InventoryView({ erp }: { erp: ErpController }) {
                   })}
                 </tbody>
               </table>
+            </div>
+            <div className="px-4 pb-4">
+              <TablePaginationBar
+                totalItems={pagedMovements.totalItems}
+                currentPage={pagedMovements.currentPage}
+                totalPages={pagedMovements.totalPages}
+                pageSize={pagedMovements.pageSize}
+                startIndex={pagedMovements.startIndex}
+                endIndex={pagedMovements.endIndex}
+                onPageChange={setMovPage}
+                onPageSizeChange={setMovPageSize}
+              />
             </div>
           </Card>
         </TabsContent>
@@ -1302,14 +1598,14 @@ export function InventoryView({ erp }: { erp: ErpController }) {
 
           {/* Mobile Batch Cards */}
           <div className="space-y-3 md:hidden max-h-[540px] overflow-y-auto pr-1">
-            {state.inventoryBatches.length === 0 ? (
+            {pagedBatches.items.length === 0 ? (
               <Card>
                 <CardContent className="py-8 text-center text-xs text-slate-500">
                   Belum ada catatan batch atau nomor seri.
                 </CardContent>
               </Card>
             ) : (
-              state.inventoryBatches.map((bat) => {
+              pagedBatches.items.map((bat) => {
                 const isExpired = batchAlerts.expired.some((x) => x.id === bat.id);
                 const isSoon = batchAlerts.expiringSoon.some((x) => x.id === bat.id);
                 return (
@@ -1410,9 +1706,22 @@ export function InventoryView({ erp }: { erp: ErpController }) {
             )}
           </div>
 
+          <div className="md:hidden">
+            <TablePaginationBar
+              totalItems={pagedBatches.totalItems}
+              currentPage={pagedBatches.currentPage}
+              totalPages={pagedBatches.totalPages}
+              pageSize={pagedBatches.pageSize}
+              startIndex={pagedBatches.startIndex}
+              endIndex={pagedBatches.endIndex}
+              onPageChange={setBatchPage}
+              onPageSizeChange={setBatchPageSize}
+            />
+          </div>
+
           {/* Desktop Batch Table */}
           <Card className="hidden md:block">
-            <div className="max-h-[500px] overflow-auto">
+            <div className="max-h-[500px] overflow-auto erp-table-scroll">
               <table className="w-full text-left text-xs">
                 <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 border-b border-slate-200">
                   <tr>
@@ -1431,18 +1740,18 @@ export function InventoryView({ erp }: { erp: ErpController }) {
                     <th className="py-3 px-3 font-semibold">Tgl Expired</th>
                     <th className="py-3 px-3 font-semibold">Garansi s/d</th>
                     <th className="py-3 px-3 font-semibold">Status</th>
-                    <th className="py-3 px-4 font-semibold text-right">Aksi</th>
+                    <th className="py-3 px-4 font-semibold text-right sticky-action-col">Aksi</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {state.inventoryBatches.length === 0 ? (
+                  {pagedBatches.items.length === 0 ? (
                     <tr>
                       <td colSpan={9} className="py-8 text-center text-slate-500">
                         Belum ada data batch atau nomor seri.
                       </td>
                     </tr>
                   ) : (
-                    state.inventoryBatches.map((bat) => {
+                    pagedBatches.items.map((bat) => {
                       const isExpired = batchAlerts.expired.some((x) => x.id === bat.id);
                       const isSoon = batchAlerts.expiringSoon.some((x) => x.id === bat.id);
                       return (
@@ -1488,7 +1797,7 @@ export function InventoryView({ erp }: { erp: ErpController }) {
                               }
                             />
                           </td>
-                          <td className="py-2.5 px-4 text-right whitespace-nowrap space-x-1">
+                          <td className="py-2.5 px-4 text-right whitespace-nowrap space-x-1 sticky-action-col">
                             {canInventory && (
                               <Button
                                 type="button"
@@ -1528,6 +1837,18 @@ export function InventoryView({ erp }: { erp: ErpController }) {
                   )}
                 </tbody>
               </table>
+            </div>
+            <div className="px-4 pb-4">
+              <TablePaginationBar
+                totalItems={pagedBatches.totalItems}
+                currentPage={pagedBatches.currentPage}
+                totalPages={pagedBatches.totalPages}
+                pageSize={pagedBatches.pageSize}
+                startIndex={pagedBatches.startIndex}
+                endIndex={pagedBatches.endIndex}
+                onPageChange={setBatchPage}
+                onPageSizeChange={setBatchPageSize}
+              />
             </div>
           </Card>
         </TabsContent>
@@ -1730,6 +2051,12 @@ export function InventoryView({ erp }: { erp: ErpController }) {
           </div>
         </DialogContent>
       </Dialog>
+
+      <BarcodeScannerModal
+        open={scannerOpen}
+        onClose={() => setScannerOpen(false)}
+        onDetected={handleBarcodeDetected}
+      />
     </div>
   );
 }

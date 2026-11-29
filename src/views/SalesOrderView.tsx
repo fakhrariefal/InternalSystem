@@ -1,6 +1,7 @@
 import {
   AlertTriangle,
   CheckCircle2,
+  Copy,
   Download,
   MapPin,
   Plus,
@@ -12,11 +13,16 @@ import {
   Truck,
   Upload,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { OrderTermsFormSection } from '../components/OrderTermsFormSection';
 import { usePrintDocument } from '../components/PrintableDocumentModal';
 import { BulkActionBar, SelectCheckbox } from '../components/ui/BulkActions';
+import {
+  DensityToggleButton,
+  PeriodFilterChips,
+  TablePaginationBar,
+} from '../components/ui/DataTableEnhancements';
 import {
   Button,
   Card,
@@ -43,6 +49,13 @@ import {
 import type { ErpController } from '../controllers/useErpController';
 import { useBulkSelection } from '../hooks/useBulkSelection';
 import { useI18n } from '../lib/i18n';
+import { useUiPreferences } from '../lib/uiPreferences';
+import {
+  filterByPeriodPreset,
+  getProductStockBreakdown,
+  paginateItems,
+  type TablePeriodPreset,
+} from '../models/erpUpgrades';
 import {
   calculateOrderTotals,
   checkSoStockAvailability,
@@ -137,6 +150,14 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
     hasPermission(currentUser?.role, 'partner:approve');
   const rate = state.settings.defaultExchangeRateUsdIdr;
 
+  const { openDetailDrawer, cloneTarget, clearCloneDraft, triggerCloneDraft } = useUiPreferences();
+  const [activeTab, setActiveTab] = useState('orders');
+  const [soPeriod, setSoPeriod] = useState<TablePeriodPreset>('all');
+  const [soPage, setSoPage] = useState(1);
+  const [soPageSize, setSoPageSize] = useState(25);
+  const [qtPeriod, setQtPeriod] = useState<TablePeriodPreset>('all');
+  const [qtPage, setQtPage] = useState(1);
+  const [qtPageSize, setQtPageSize] = useState(25);
   const [createOpen, setCreateOpen] = useState(false);
   const [selectedSoId, setSelectedSoId] = useState<string | null>(null);
   const [confirmDeleteSo, setConfirmDeleteSo] = useState<SalesOrder | null>(null);
@@ -246,9 +267,104 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
   const [retReason, setRetReason] = useState('');
   const [retQtys, setRetQtys] = useState<Record<string, string>>({});
 
-  const soIds = useMemo(() => state.salesOrders.map((s) => s.id), [state.salesOrders]);
+  const filteredSos = useMemo(
+    () => state.salesOrders.filter((s) => filterByPeriodPreset(s.createdAt, soPeriod)),
+    [soPeriod, state.salesOrders]
+  );
+  const pagedSos = useMemo(
+    () => paginateItems(filteredSos, soPage, soPageSize),
+    [filteredSos, soPage, soPageSize]
+  );
+
+  const filteredQts = useMemo(
+    () => state.salesQuotations.filter((q) => filterByPeriodPreset(q.createdAt, qtPeriod)),
+    [qtPeriod, state.salesQuotations]
+  );
+  const pagedQts = useMemo(
+    () => paginateItems(filteredQts, qtPage, qtPageSize),
+    [filteredQts, qtPage, qtPageSize]
+  );
+
+  useEffect(() => {
+    setSoPage(1);
+  }, [soPeriod]);
+
+  useEffect(() => {
+    setQtPage(1);
+  }, [qtPeriod]);
+
+  useEffect(() => {
+    if (!cloneTarget || (cloneTarget.kind !== 'so' && cloneTarget.kind !== 'quotation')) return;
+    if (cloneTarget.kind === 'so') {
+      const src = state.salesOrders.find((s) => s.id === cloneTarget.sourceId);
+      clearCloneDraft();
+      if (!src) return;
+      setActiveTab('orders');
+      setCustomerId(src.customerId);
+      setWarehouseId(src.warehouseId);
+      setCurrency(src.currency);
+      const term = (src.paymentTerm || 'NET 14') as PaymentTermOption;
+      setSoPaymentTerm(term);
+      setSoPaymentTermCustom(src.paymentTermCustom || '');
+      setDueDate(computeDueDateFromPaymentTerm(term, src.paymentTermCustom));
+      setNotes(src.notes || '');
+      setSoSourceQuotationId('');
+      setSoSourceQuotationNumber('');
+      if (src.incoterm) setSoIncoterm(src.incoterm);
+      if (src.deliveryLocation) setSoDeliveryLocation(src.deliveryLocation);
+      if (src.termsAndConditions) setSoTerms(src.termsAndConditions);
+      setDraftItems(
+        src.items.map((it) => ({
+          productId: it.productId,
+          qty: it.qty,
+          unitPrice: it.unitPrice,
+          isService: it.isService,
+          isManualService: it.productId === '__MANUAL_SERVICE__' || (!it.productId && Boolean(it.isService)),
+          productName: it.productName,
+          sku: it.sku,
+          uomCode: it.uomCode,
+        }))
+      );
+      setCreateOpen(true);
+      toast.info(`Draft SO baru disalin dari ${src.soNumber}`);
+    } else {
+      const src = state.salesQuotations.find((q) => q.id === cloneTarget.sourceId);
+      clearCloneDraft();
+      if (!src) return;
+      setActiveTab('quotations');
+      setQtCustomerId(src.customerId);
+      setQtWarehouseId(src.warehouseId);
+      setQtCurrency(src.currency);
+      setQtValidUntil(new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10));
+      setQtNotes(src.notes || '');
+      if (src.paymentTerm) setQtPaymentTerm(src.paymentTerm as PaymentTermOption);
+      setQtPaymentTermCustom(src.paymentTermCustom || '');
+      if (src.incoterm) setQtIncoterm(src.incoterm);
+      if (src.deliveryLocation) setQtDeliveryLocation(src.deliveryLocation);
+      if (src.validityPeriod) setQtValidityPeriod(src.validityPeriod);
+      if (src.leadTime) setQtLeadTime(src.leadTime);
+      if (src.termsAndConditions) setQtTerms(src.termsAndConditions);
+      if (src.openingText) setQtOpeningText(src.openingText);
+      setQtItems(
+        src.items.map((it) => ({
+          productId: it.productId,
+          qty: it.qty,
+          unitPrice: it.unitPrice,
+          isService: it.isService,
+          isManualService: it.productId === '__MANUAL_SERVICE__' || (!it.productId && Boolean(it.isService)),
+          productName: it.productName,
+          sku: it.sku,
+          uomCode: it.uomCode,
+        }))
+      );
+      setQtOpen(true);
+      toast.info(`Draft Quotation baru disalin dari ${src.quotationNumber}`);
+    }
+  }, [clearCloneDraft, cloneTarget, state.salesOrders, state.salesQuotations]);
+
+  const soIds = useMemo(() => filteredSos.map((s) => s.id), [filteredSos]);
   const soSelection = useBulkSelection(soIds);
-  const qtIds = useMemo(() => state.salesQuotations.map((q) => q.id), [state.salesQuotations]);
+  const qtIds = useMemo(() => filteredQts.map((q) => q.id), [filteredQts]);
   const qtSelection = useBulkSelection(qtIds);
   const retIds = useMemo(() => salesReturns.map((r) => r.id), [salesReturns]);
   const retSelection = useBulkSelection(retIds);
@@ -594,7 +710,7 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
         </div>
       </div>
 
-      <Tabs defaultValue="orders">
+      <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList>
           <TabsTrigger value="orders">
             Daftar SO ({state.salesOrders.length})
@@ -611,7 +727,12 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
         </TabsList>
 
         <TabsContent value="orders" className="space-y-4">
-          {state.salesOrders.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <PeriodFilterChips value={soPeriod} onChange={setSoPeriod} />
+            <DensityToggleButton />
+          </div>
+
+          {filteredSos.length > 0 && (
             <div className="flex items-center justify-between gap-2 md:hidden px-1">
               <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
                 <SelectCheckbox
@@ -620,7 +741,7 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
                   onChange={soSelection.toggleAllVisible}
                   ariaLabel="Pilih semua Sales Order"
                 />
-                <span>Pilih Semua ({state.salesOrders.length})</span>
+                <span>Pilih Semua ({filteredSos.length})</span>
               </label>
             </div>
           )}
@@ -672,14 +793,14 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
 
       {/* Mobile SO Cards */}
       <div className="space-y-3 md:hidden max-h-[540px] overflow-y-auto pr-1">
-        {state.salesOrders.length === 0 ? (
+        {pagedSos.items.length === 0 ? (
           <Card>
             <CardContent className="py-8 text-center text-xs text-slate-500">
               Belum ada data Sales Order.
             </CardContent>
           </Card>
         ) : (
-          state.salesOrders.map((so) => {
+          pagedSos.items.map((so) => {
             const canShipSo =
               canDeliver && ['Confirmed', 'Partially Delivered'].includes(so.status);
             return (
@@ -744,6 +865,27 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
                       type="button"
                       variant="outline"
                       size="sm"
+                      aria-label={`Alur dokumen SO ${so.soNumber}`}
+                      onClick={() => openDetailDrawer({ entityType: 'sales_order', id: so.id })}
+                    >
+                      Alur
+                    </Button>
+                    {canCreate && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        aria-label={`Duplikat SO ${so.soNumber}`}
+                        onClick={() => triggerCloneDraft('so', so.id)}
+                      >
+                        <Copy className="h-3.5 w-3.5 text-[#1B5E99]" />
+                        Duplikat
+                      </Button>
+                    )}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
                       aria-label={`Preview SO ${so.soNumber}`}
                       onClick={() => {
                         const cust = state.customers.find((c) => c.id === so.customerId);
@@ -772,7 +914,7 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
                       }}
                     >
                       <Truck className="h-3.5 w-3.5 text-[#D9AA32]" />
-                      Preview SJ
+                      SJ
                     </Button>
                   </div>
                   {canDelete && (
@@ -796,9 +938,22 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
         )}
       </div>
 
+      <div className="md:hidden">
+        <TablePaginationBar
+          totalItems={pagedSos.totalItems}
+          currentPage={pagedSos.currentPage}
+          totalPages={pagedSos.totalPages}
+          pageSize={pagedSos.pageSize}
+          startIndex={pagedSos.startIndex}
+          endIndex={pagedSos.endIndex}
+          onPageChange={setSoPage}
+          onPageSizeChange={setSoPageSize}
+        />
+      </div>
+
       {/* Desktop SO Table */}
       <Card className="hidden md:block">
-        <div className="max-h-[500px] overflow-auto">
+        <div className="max-h-[500px] overflow-auto erp-table-scroll">
           <table className="w-full text-left text-xs">
             <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 border-b border-slate-200">
               <tr>
@@ -816,18 +971,18 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
                 <th className="py-3 px-3 font-semibold">Jatuh Tempo</th>
                 <th className="py-3 px-3 font-semibold text-right">Total</th>
                 <th className="py-3 px-3 font-semibold">Status</th>
-                <th className="py-3 px-4 font-semibold text-right">Aksi</th>
+                <th className="py-3 px-4 font-semibold text-right sticky-action-col">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {state.salesOrders.length === 0 ? (
+              {pagedSos.items.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="py-8 text-center text-slate-500">
                     Belum ada data Sales Order.
                   </td>
                 </tr>
               ) : (
-                state.salesOrders.map((so) => (
+                pagedSos.items.map((so) => (
                   <tr key={so.id} className={soSelection.isSelected(so.id) ? 'bg-[#F0F6FC]' : 'hover:bg-slate-50/70'}>
                     <td className="py-3 pl-4 pr-2">
                       <SelectCheckbox
@@ -853,7 +1008,28 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
                     <td className="py-3 px-3">
                       <StatusLabel status={so.status} tone={getSoTone(so.status)} />
                     </td>
-                    <td className="py-3 px-4 text-right space-x-1 whitespace-nowrap">
+                    <td className="py-3 px-4 text-right space-x-1 whitespace-nowrap sticky-action-col">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        aria-label={`Alur dokumen SO ${so.soNumber}`}
+                        onClick={() => openDetailDrawer({ entityType: 'sales_order', id: so.id })}
+                      >
+                        Alur
+                      </Button>
+                      {canCreate && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          aria-label={`Duplikat SO ${so.soNumber}`}
+                          onClick={() => triggerCloneDraft('so', so.id)}
+                        >
+                          <Copy className="h-3.5 w-3.5 text-[#1B5E99]" />
+                          Duplikat
+                        </Button>
+                      )}
                       <Button
                         type="button"
                         variant="outline"
@@ -869,7 +1045,7 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
                         }}
                       >
                         <Printer className="h-3.5 w-3.5 text-[#0B1B3A]" />
-                        Preview SO
+                        SO
                       </Button>
                       <Button
                         type="button"
@@ -886,7 +1062,7 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
                         }}
                       >
                         <Truck className="h-3.5 w-3.5 text-[#D9AA32]" />
-                        Preview SJ
+                        SJ
                       </Button>
                       <Button
                         type="button"
@@ -927,6 +1103,18 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
             </tbody>
           </table>
         </div>
+        <div className="px-4 pb-4">
+          <TablePaginationBar
+            totalItems={pagedSos.totalItems}
+            currentPage={pagedSos.currentPage}
+            totalPages={pagedSos.totalPages}
+            pageSize={pagedSos.pageSize}
+            startIndex={pagedSos.startIndex}
+            endIndex={pagedSos.endIndex}
+            onPageChange={setSoPage}
+            onPageSizeChange={setSoPageSize}
+          />
+        </div>
       </Card>
         </TabsContent>
 
@@ -955,7 +1143,12 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
             )}
           </div>
 
-          {state.salesQuotations.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <PeriodFilterChips value={qtPeriod} onChange={setQtPeriod} />
+            <DensityToggleButton />
+          </div>
+
+          {filteredQts.length > 0 && (
             <div className="flex items-center justify-between gap-2 md:hidden px-1">
               <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
                 <SelectCheckbox
@@ -964,7 +1157,7 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
                   onChange={qtSelection.toggleAllVisible}
                   ariaLabel="Pilih semua Sales Quotation"
                 />
-                <span>Pilih Semua ({state.salesQuotations.length})</span>
+                <span>Pilih Semua ({filteredQts.length})</span>
               </label>
             </div>
           )}
@@ -1027,14 +1220,14 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
           />
 
           <div className="space-y-3 md:hidden max-h-[540px] overflow-y-auto pr-1">
-            {state.salesQuotations.length === 0 ? (
+            {pagedQts.items.length === 0 ? (
               <Card>
                 <CardContent className="py-8 text-center text-xs text-slate-500">
                   Belum ada data penawaran harga (Quotation).
                 </CardContent>
               </Card>
             ) : (
-              state.salesQuotations.map((qt) => (
+              pagedQts.items.map((qt) => (
                 <Card key={`m_qt_${qt.id}`} className={qtSelection.isSelected(qt.id) ? 'border-[#1B5E99] bg-[#F4F8FC]' : ''}>
                   <CardContent className="p-4 space-y-2.5 text-xs">
                     <div className="flex items-start justify-between gap-2">
@@ -1079,6 +1272,27 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
                         type="button"
                         variant="outline"
                         size="sm"
+                        aria-label={`Alur quotation ${qt.quotationNumber}`}
+                        onClick={() => openDetailDrawer({ entityType: 'sales_quotation', id: qt.id })}
+                      >
+                        Alur
+                      </Button>
+                      {canQuotation && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          aria-label={`Duplikat quotation ${qt.quotationNumber}`}
+                          onClick={() => triggerCloneDraft('quotation', qt.id)}
+                        >
+                          <Copy className="h-3.5 w-3.5 text-[#1B5E99]" />
+                          Duplikat
+                        </Button>
+                      )}
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
                         aria-label={`Cetak Preview Quotation ${qt.quotationNumber}`}
                         onClick={() => {
                           const cust = state.customers.find((c) => c.id === qt.customerId);
@@ -1090,7 +1304,7 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
                         }}
                       >
                         <Printer className="h-3.5 w-3.5 text-[#0B1B3A]" />
-                        Cetak Preview
+                        Cetak
                       </Button>
                       {canQuotation && qt.status === 'Draft' && (
                         <Button
@@ -1151,8 +1365,21 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
             )}
           </div>
 
+          <div className="md:hidden">
+            <TablePaginationBar
+              totalItems={pagedQts.totalItems}
+              currentPage={pagedQts.currentPage}
+              totalPages={pagedQts.totalPages}
+              pageSize={pagedQts.pageSize}
+              startIndex={pagedQts.startIndex}
+              endIndex={pagedQts.endIndex}
+              onPageChange={setQtPage}
+              onPageSizeChange={setQtPageSize}
+            />
+          </div>
+
           <Card className="hidden md:block">
-            <div className="max-h-[500px] overflow-auto">
+            <div className="max-h-[500px] overflow-auto erp-table-scroll">
               <table className="w-full text-left text-xs">
                 <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 border-b border-slate-200">
                   <tr>
@@ -1170,18 +1397,18 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
                     <th className="py-3 px-3 font-semibold">Berlaku s/d</th>
                     <th className="py-3 px-3 font-semibold text-right">Total</th>
                     <th className="py-3 px-3 font-semibold">Status</th>
-                    <th className="py-3 px-4 font-semibold text-right">Aksi</th>
+                    <th className="py-3 px-4 font-semibold text-right sticky-action-col">Aksi</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {state.salesQuotations.length === 0 ? (
+                  {pagedQts.items.length === 0 ? (
                     <tr>
                       <td colSpan={8} className="py-8 text-center text-slate-500">
                         Belum ada data Quotation.
                       </td>
                     </tr>
                   ) : (
-                    state.salesQuotations.map((qt) => (
+                    pagedQts.items.map((qt) => (
                       <tr key={qt.id} className={qtSelection.isSelected(qt.id) ? 'bg-[#F0F6FC]' : 'hover:bg-slate-50/70'}>
                         <td className="py-2.5 pl-4 pr-2">
                           <SelectCheckbox
@@ -1220,7 +1447,28 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
                             }
                           />
                         </td>
-                        <td className="py-2.5 px-4 text-right whitespace-nowrap space-x-1">
+                        <td className="py-2.5 px-4 text-right whitespace-nowrap space-x-1 sticky-action-col">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            aria-label={`Alur quotation ${qt.quotationNumber}`}
+                            onClick={() => openDetailDrawer({ entityType: 'sales_quotation', id: qt.id })}
+                          >
+                            Alur
+                          </Button>
+                          {canQuotation && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              aria-label={`Duplikat quotation ${qt.quotationNumber}`}
+                              onClick={() => triggerCloneDraft('quotation', qt.id)}
+                            >
+                              <Copy className="h-3.5 w-3.5 text-[#1B5E99]" />
+                              Duplikat
+                            </Button>
+                          )}
                           <Button
                             type="button"
                             variant="outline"
@@ -1236,7 +1484,7 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
                             }}
                           >
                             <Printer className="h-3.5 w-3.5 text-[#0B1B3A]" />
-                            Cetak Preview
+                            Cetak
                           </Button>
                           {canQuotation && qt.status === 'Draft' && (
                             <Button
@@ -1295,6 +1543,18 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
                   )}
                 </tbody>
               </table>
+            </div>
+            <div className="px-4 pb-4">
+              <TablePaginationBar
+                totalItems={pagedQts.totalItems}
+                currentPage={pagedQts.currentPage}
+                totalPages={pagedQts.totalPages}
+                pageSize={pagedQts.pageSize}
+                startIndex={pagedQts.startIndex}
+                endIndex={pagedQts.endIndex}
+                onPageChange={setQtPage}
+                onPageSizeChange={setQtPageSize}
+              />
             </div>
           </Card>
         </TabsContent>
@@ -2049,6 +2309,8 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
                       const isManualSvc = Boolean(row.isManualService || (row.isService && !prod));
                       const isSvc = Boolean(row.isService || prod?.isService);
                       const avail = prod?.warehouseStocks[warehouseId] ?? 0;
+                      const breakdown =
+                        prod && !isSvc ? getProductStockBreakdown(prod.id, state) : null;
                       const lineTotal = (row.qty || 0) * (row.unitPrice || 0);
                       const contractCheck =
                         prod && !isSvc
@@ -2139,10 +2401,14 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
                               ) : (
                                 <span
                                   className={`font-mono ${
-                                    avail >= row.qty ? 'text-emerald-700' : 'text-red-600 font-semibold'
+                                    avail >= row.qty && (!breakdown || breakdown.available >= row.qty)
+                                      ? 'text-emerald-700'
+                                      : 'text-red-600 font-semibold'
                                   }`}
                                 >
-                                  Stok gudang: {avail} {prod?.uomCode || ''}
+                                  Gudang: {avail} {prod?.uomCode || ''}
+                                  {breakdown &&
+                                    ` · Direservasi SO: ${breakdown.reserved} · ATP Tersedia: ${breakdown.available}`}
                                 </span>
                               )}
                               {contractCheck.isContractPrice && (

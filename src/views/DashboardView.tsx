@@ -1,6 +1,8 @@
 import {
   AlertTriangle,
+  ArrowDownRight,
   ArrowRight,
+  ArrowUpRight,
   Boxes,
   Check,
   CheckCircle2,
@@ -56,9 +58,80 @@ import {
   type ExecutivePeriodFilter,
 } from '../models/erpLogic';
 import { buildTableReportPrintDoc } from '../models/printDocumentModel';
+import { computeTrendDeltaPercent } from '../models/erpUpgrades';
 import { canAccessModule, hasPermission } from '../models/rbac';
 import type { AppModule } from '../models/types';
 import { exportExecutiveBoardPdf } from '../services/exportService';
+
+function KpiSparkline({
+  values,
+  color = '#1B5E99',
+  width = 64,
+  height = 24,
+}: {
+  values: number[];
+  color?: string;
+  width?: number;
+  height?: number;
+}) {
+  if (values.length < 2) return null;
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = max - min || 1;
+  const points = values
+    .map((v, i) => {
+      const x = (i / (values.length - 1)) * (width - 4) + 2;
+      const y = height - 3 - ((v - min) / span) * (height - 6);
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(' ');
+  return (
+    <svg
+      width={width}
+      height={height}
+      viewBox={`0 0 ${width} ${height}`}
+      className="shrink-0 overflow-visible"
+      aria-hidden="true"
+    >
+      <polyline
+        fill="none"
+        stroke={color}
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        points={points}
+      />
+    </svg>
+  );
+}
+
+function TrendBadge({
+  trend,
+  label,
+}: {
+  trend: { percent: number | null; direction: 'up' | 'down' | 'flat' };
+  label: string;
+}) {
+  if (trend.percent === null) return null;
+  const isUp = trend.direction === 'up';
+  const isDown = trend.direction === 'down';
+  return (
+    <span
+      className={cn(
+        'inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-semibold font-mono tabular-nums whitespace-nowrap shrink-0',
+        isUp
+          ? 'bg-emerald-50 text-emerald-700'
+          : isDown
+          ? 'bg-red-50 text-red-700'
+          : 'bg-slate-100 text-slate-600'
+      )}
+    >
+      {isUp && <ArrowUpRight className="h-3 w-3" />}
+      {isDown && <ArrowDownRight className="h-3 w-3" />}
+      {trend.percent > 0 ? `+${trend.percent.toFixed(1)}%` : `${trend.percent.toFixed(1)}%`} {label}
+    </span>
+  );
+}
 
 const AGING_BUCKETS: AgingBucket[] = [
   'Belum Jatuh Tempo',
@@ -326,6 +399,28 @@ export function DashboardView({ erp }: { erp: ErpController }) {
     [chartMonths, selectedMonthKey]
   );
 
+  const kpiTrends = useMemo(() => {
+    const months = monthlyPerf.months;
+    const curr = months[months.length - 1];
+    const prev = months[months.length - 2];
+    const empty = { percent: null as number | null, direction: 'flat' as const };
+    if (!curr || !prev) {
+      return { rev: empty, gp: empty, ni: empty, so: empty };
+    }
+    return {
+      rev: computeTrendDeltaPercent(curr.revenueIdr, prev.revenueIdr),
+      gp: computeTrendDeltaPercent(curr.grossProfitIdr, prev.grossProfitIdr),
+      ni: computeTrendDeltaPercent(curr.netIncomeIdr, prev.netIncomeIdr),
+      so: computeTrendDeltaPercent(curr.soTotalIdr, prev.soTotalIdr),
+    };
+  }, [monthlyPerf.months]);
+
+  const activeTradeDetail = useMemo(() => {
+    if (!activeMonthDetail) return sixMonthSeries[sixMonthSeries.length - 1];
+    const idx = chartMonths.findIndex((m) => m.monthKey === activeMonthDetail.monthKey);
+    return idx >= 0 ? sixMonthSeries[idx] : sixMonthSeries[sixMonthSeries.length - 1];
+  }, [activeMonthDetail, chartMonths, sixMonthSeries]);
+
   const maxPnlVal = Math.max(
     1,
     ...chartMonths.flatMap((m) => [m.revenueIdr, Math.max(0, m.grossProfitIdr), Math.max(0, m.netIncomeIdr)])
@@ -476,7 +571,7 @@ export function DashboardView({ erp }: { erp: ErpController }) {
     <div className="space-y-5 sm:space-y-6">
       {/* Executive Header & Boardroom Controls */}
       <div className="flex flex-col gap-3.5">
-        <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-3.5">
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3.5">
           <div className="space-y-1">
             <h2 className="text-xl sm:text-2xl font-bold text-[#0B1B3A] tracking-tight">
               {tr('Ringkasan Eksekutif & Pemegang Saham', 'Executive & Shareholder Briefing')}
@@ -492,7 +587,7 @@ export function DashboardView({ erp }: { erp: ErpController }) {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap xl:flex-nowrap items-center gap-2 shrink-0">
             {/* Period Filter Segmented Control */}
             <div
               role="group"
@@ -512,7 +607,7 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                   type="button"
                   onClick={() => setPeriod(item.id)}
                   className={cn(
-                    'min-h-[34px] px-2.5 sm:px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer',
+                    'min-h-[32px] px-2.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer',
                     period === item.id
                       ? 'bg-[#0B1B3A] text-white'
                       : 'text-slate-600 hover:text-[#0B1B3A]'
@@ -726,11 +821,19 @@ export function DashboardView({ erp }: { erp: ErpController }) {
             </span>
             <TrendingUp className="h-4 w-4 text-[#1B5E99] shrink-0" />
           </div>
-          <div className="mt-2 text-xl sm:text-2xl font-bold text-[#0B1B3A] font-mono tabular-nums truncate">
-            {formatCompactIdr(incomeStatement.totalRevenueIdr, lang)}
+          <div className="mt-2 flex items-center justify-between gap-2">
+            <div className="text-xl font-bold text-[#0B1B3A] font-mono tabular-nums whitespace-nowrap">
+              {formatCompactIdr(incomeStatement.totalRevenueIdr, lang)}
+            </div>
+            <div className="shrink-0">
+              <KpiSparkline values={chartMonths.map((m) => m.revenueIdr)} color="#1B5E99" width={64} height={24} />
+            </div>
           </div>
-          <div className="mt-1 text-[11px] text-slate-500 font-mono tabular-nums truncate">
-            {formatCurrency(incomeStatement.totalRevenueIdr)}
+          <div className="mt-2 pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-1.5">
+            <span className="text-[11px] text-slate-500 font-mono tabular-nums whitespace-nowrap">
+              {formatCurrency(incomeStatement.totalRevenueIdr)}
+            </span>
+            <TrendBadge trend={kpiTrends.rev} label={tr('MoM', 'MoM')} />
           </div>
         </div>
 
@@ -757,15 +860,23 @@ export function DashboardView({ erp }: { erp: ErpController }) {
             <span className="text-xs font-semibold text-slate-600">
               {tr('Laba Kotor (Gross Profit)', 'Gross Profit')}
             </span>
-            <span className="text-xs font-bold font-mono tabular-nums text-[#1B5E99]">
+            <span className="text-xs font-bold font-mono tabular-nums text-[#1B5E99] shrink-0">
               {grossMarginPct.toFixed(1)}%
             </span>
           </div>
-          <div className="mt-2 text-xl sm:text-2xl font-bold text-[#0B1B3A] font-mono tabular-nums truncate">
-            {formatCompactIdr(incomeStatement.grossProfitIdr, lang)}
+          <div className="mt-2 flex items-center justify-between gap-2">
+            <div className="text-xl font-bold text-[#0B1B3A] font-mono tabular-nums whitespace-nowrap">
+              {formatCompactIdr(incomeStatement.grossProfitIdr, lang)}
+            </div>
+            <div className="shrink-0">
+              <KpiSparkline values={chartMonths.map((m) => m.grossProfitIdr)} color="#0B1B3A" width={64} height={24} />
+            </div>
           </div>
-          <div className="mt-1 text-[11px] text-slate-500 tabular-nums truncate">
-            {tr('HPP / COGS', 'COGS')}: {formatCompactIdr(incomeStatement.totalCogsIdr, lang)}
+          <div className="mt-2 pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-1.5">
+            <span className="text-[11px] text-slate-500 tabular-nums whitespace-nowrap">
+              {tr('HPP', 'COGS')}: {formatCompactIdr(incomeStatement.totalCogsIdr, lang)}
+            </span>
+            <TrendBadge trend={kpiTrends.gp} label={tr('MoM', 'MoM')} />
           </div>
         </div>
 
@@ -794,23 +905,36 @@ export function DashboardView({ erp }: { erp: ErpController }) {
             </span>
             <span
               className={cn(
-                'text-xs font-bold font-mono tabular-nums',
+                'text-xs font-bold font-mono tabular-nums shrink-0',
                 incomeStatement.netIncomeIdr >= 0 ? 'text-emerald-700' : 'text-red-700'
               )}
             >
               {netMarginPct.toFixed(1)}%
             </span>
           </div>
-          <div
-            className={cn(
-              'mt-2 text-xl sm:text-2xl font-bold font-mono tabular-nums truncate',
-              incomeStatement.netIncomeIdr >= 0 ? 'text-emerald-800' : 'text-red-700'
-            )}
-          >
-            {formatCompactIdr(incomeStatement.netIncomeIdr, lang)}
+          <div className="mt-2 flex items-center justify-between gap-2">
+            <div
+              className={cn(
+                'text-xl font-bold font-mono tabular-nums whitespace-nowrap',
+                incomeStatement.netIncomeIdr >= 0 ? 'text-emerald-800' : 'text-red-700'
+              )}
+            >
+              {formatCompactIdr(incomeStatement.netIncomeIdr, lang)}
+            </div>
+            <div className="shrink-0">
+              <KpiSparkline
+                values={chartMonths.map((m) => m.netIncomeIdr)}
+                color={incomeStatement.netIncomeIdr >= 0 ? '#047857' : '#B91C1C'}
+                width={64}
+                height={24}
+              />
+            </div>
           </div>
-          <div className="mt-1 text-[11px] text-slate-500 tabular-nums truncate">
-            {tr('Beban OpEx', 'OpEx')}: {formatCompactIdr(incomeStatement.totalExpensesIdr, lang)}
+          <div className="mt-2 pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-1.5">
+            <span className="text-[11px] text-slate-500 tabular-nums whitespace-nowrap">
+              {tr('OpEx', 'OpEx')}: {formatCompactIdr(incomeStatement.totalExpensesIdr, lang)}
+            </span>
+            <TrendBadge trend={kpiTrends.ni} label={tr('MoM', 'MoM')} />
           </div>
         </div>
 
@@ -839,11 +963,19 @@ export function DashboardView({ erp }: { erp: ErpController }) {
             </span>
             <Landmark className="h-4 w-4 text-[#B88918] shrink-0" />
           </div>
-          <div className="mt-2 text-xl sm:text-2xl font-bold text-[#0B1B3A] font-mono tabular-nums truncate">
-            {formatCompactIdr(cashAndBankIdr, lang)}
+          <div className="mt-2 flex items-center justify-between gap-2">
+            <div className="text-xl font-bold text-[#0B1B3A] font-mono tabular-nums whitespace-nowrap">
+              {formatCompactIdr(cashAndBankIdr, lang)}
+            </div>
+            <div className="shrink-0">
+              <KpiSparkline values={chartMonths.map((m) => m.soTotalIdr)} color="#D9AA32" width={64} height={24} />
+            </div>
           </div>
-          <div className="mt-1 text-[11px] text-slate-500 tabular-nums truncate">
-            {tr('Modal Kerja', 'Net WC')}: {formatCompactIdr(netWorkingCapitalIdr, lang)}
+          <div className="mt-2 pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-1.5">
+            <span className="text-[11px] text-slate-500 tabular-nums whitespace-nowrap">
+              {tr('Modal Kerja', 'Net WC')}: {formatCompactIdr(netWorkingCapitalIdr, lang)}
+            </span>
+            <TrendBadge trend={kpiTrends.so} label={tr('SO MoM', 'SO MoM')} />
           </div>
         </div>
       </div>
@@ -1022,34 +1154,72 @@ export function DashboardView({ erp }: { erp: ErpController }) {
           </CardHeader>
 
           <CardContent className="flex-1 flex flex-col justify-between gap-4 pt-2">
-            {/* Legend */}
-            <div className="flex flex-wrap items-center gap-4 text-xs">
-              {chartMode === 'pnl' ? (
-                <>
-                  <span className="flex items-center gap-1.5 font-medium text-[#0B1B3A]">
-                    <span className="h-2.5 w-2.5 rounded-xs bg-[#1B5E99] inline-block" />
-                    {tr('Pendapatan', 'Revenue')}
+            {/* Legend + Interactive Callout Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex flex-wrap items-center gap-4">
+                {chartMode === 'pnl' ? (
+                  <>
+                    <span className="flex items-center gap-1.5 font-medium text-[#0B1B3A]">
+                      <span className="h-2.5 w-2.5 rounded-xs bg-[#1B5E99] inline-block" />
+                      {tr('Pendapatan', 'Revenue')}
+                    </span>
+                    <span className="flex items-center gap-1.5 font-medium text-[#0B1B3A]">
+                      <span className="h-2.5 w-2.5 rounded-xs bg-[#0B1B3A] inline-block" />
+                      {tr('Laba Kotor', 'Gross Profit')}
+                    </span>
+                    <span className="flex items-center gap-1.5 font-medium text-[#0B1B3A]">
+                      <span className="h-2.5 w-2.5 rounded-xs bg-[#D9AA32] inline-block" />
+                      {tr('Laba Bersih', 'Net Income')}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span className="flex items-center gap-1.5 font-medium text-[#0B1B3A]">
+                      <span className="h-2.5 w-2.5 rounded-xs bg-[#1B5E99] inline-block" />
+                      {tr('Pembelian (PO)', 'Procurement (PO)')}
+                    </span>
+                    <span className="flex items-center gap-1.5 font-medium text-[#0B1B3A]">
+                      <span className="h-2.5 w-2.5 rounded-xs bg-[#D9AA32] inline-block" />
+                      {tr('Penjualan (SO)', 'Sales (SO)')}
+                    </span>
+                  </>
+                )}
+              </div>
+
+              {chartMode === 'pnl' && activeMonthDetail && (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="inline-flex flex-wrap items-center gap-2 rounded-lg border border-[#BFD9EF] bg-[#EBF3FA] px-2.5 py-1 text-[11px] font-mono tabular-nums text-[#0B1B3A]"
+                >
+                  <span className="font-sans font-bold text-[#154C7E]">
+                    {activeMonthDetail.displayLabel}:
                   </span>
-                  <span className="flex items-center gap-1.5 font-medium text-[#0B1B3A]">
-                    <span className="h-2.5 w-2.5 rounded-xs bg-[#0B1B3A] inline-block" />
-                    {tr('Laba Kotor', 'Gross Profit')}
+                  <span>Rev {formatCompactIdr(activeMonthDetail.revenueIdr, lang)}</span>
+                  <span className="text-slate-400">·</span>
+                  <span>GP {formatCompactIdr(activeMonthDetail.grossProfitIdr, lang)}</span>
+                  <span className="text-slate-400">·</span>
+                  <span className={activeMonthDetail.netIncomeIdr >= 0 ? 'text-emerald-700 font-semibold' : 'text-red-700 font-semibold'}>
+                    NI {formatCompactIdr(activeMonthDetail.netIncomeIdr, lang)}
                   </span>
-                  <span className="flex items-center gap-1.5 font-medium text-[#0B1B3A]">
-                    <span className="h-2.5 w-2.5 rounded-xs bg-[#D9AA32] inline-block" />
-                    {tr('Laba Bersih', 'Net Income')}
+                </div>
+              )}
+
+              {chartMode === 'trade' && activeTradeDetail && (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="inline-flex flex-wrap items-center gap-2 rounded-lg border border-[#BFD9EF] bg-[#EBF3FA] px-2.5 py-1 text-[11px] font-mono tabular-nums text-[#0B1B3A]"
+                >
+                  <span className="font-sans font-bold text-[#154C7E]">
+                    {activeTradeDetail.monthLabel}:
                   </span>
-                </>
-              ) : (
-                <>
-                  <span className="flex items-center gap-1.5 font-medium text-[#0B1B3A]">
-                    <span className="h-2.5 w-2.5 rounded-xs bg-[#1B5E99] inline-block" />
-                    {tr('Pembelian (PO)', 'Procurement (PO)')}
+                  <span>PO {formatCompactIdr(activeTradeDetail.pembelianIdr, lang)}</span>
+                  <span className="text-slate-400">·</span>
+                  <span className="font-semibold text-[#8F670D]">
+                    SO {formatCompactIdr(activeTradeDetail.penjualanIdr, lang)}
                   </span>
-                  <span className="flex items-center gap-1.5 font-medium text-[#0B1B3A]">
-                    <span className="h-2.5 w-2.5 rounded-xs bg-[#D9AA32] inline-block" />
-                    {tr('Penjualan (SO)', 'Sales (SO)')}
-                  </span>
-                </>
+                </div>
               )}
             </div>
 
@@ -1159,16 +1329,23 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                   </div>
 
                   <div className="relative pl-14 sm:pl-18 grid grid-cols-6 gap-1 sm:gap-3 items-end h-44 sm:h-52 pb-1 z-10">
-                    {sixMonthSeries.map((pt, idx) => {
+                      {sixMonthSeries.map((pt, idx) => {
                       const poHeight = Math.max(4, Math.round((pt.pembelianIdr / maxTradeVal) * 165));
                       const soHeight = Math.max(4, Math.round((pt.penjualanIdr / maxTradeVal) * 165));
                       const correspondingMonth = chartMonths[idx];
+                      const isSelected = Boolean(
+                        correspondingMonth && activeMonthDetail?.monthKey === correspondingMonth.monthKey
+                      );
                       return (
                         <button
                           key={pt.monthLabel}
                           type="button"
                           onClick={() => correspondingMonth && setSelectedMonthKey(correspondingMonth.monthKey)}
-                          className="flex flex-col items-center gap-2 h-full justify-end hover:bg-slate-100/60 rounded-t-lg px-1 cursor-pointer"
+                          onMouseEnter={() => correspondingMonth && setSelectedMonthKey(correspondingMonth.monthKey)}
+                          className={cn(
+                            'flex flex-col items-center gap-2 h-full justify-end rounded-t-lg px-1 cursor-pointer transition-colors',
+                            isSelected ? 'bg-[#EBF3FA]/80' : 'hover:bg-slate-100/60'
+                          )}
                           title={`${pt.monthLabel} — PO: ${formatCurrency(pt.pembelianIdr)} | SO: ${formatCurrency(pt.penjualanIdr)}`}
                         >
                           <div className="flex items-end gap-1 sm:gap-1.5 w-full justify-center">

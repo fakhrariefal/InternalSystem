@@ -2,6 +2,7 @@ import {
   AlertTriangle,
   Award,
   CheckCircle2,
+  Copy,
   Download,
   GitCompare,
   PackageCheck,
@@ -12,11 +13,16 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { OrderTermsFormSection } from '../components/OrderTermsFormSection';
 import { usePrintDocument } from '../components/PrintableDocumentModal';
 import { BulkActionBar, SelectCheckbox } from '../components/ui/BulkActions';
+import {
+  DensityToggleButton,
+  PeriodFilterChips,
+  TablePaginationBar,
+} from '../components/ui/DataTableEnhancements';
 import {
   Button,
   Card,
@@ -43,6 +49,12 @@ import {
 import type { ErpController } from '../controllers/useErpController';
 import { useBulkSelection } from '../hooks/useBulkSelection';
 import { useI18n } from '../lib/i18n';
+import { useUiPreferences } from '../lib/uiPreferences';
+import {
+  filterByPeriodPreset,
+  paginateItems,
+  type TablePeriodPreset,
+} from '../models/erpUpgrades';
 import {
   calculateOrderTotals,
   computeThreeWayMatchStatus,
@@ -146,8 +158,12 @@ export function PurchaseOrderView({ erp }: { erp: ErpController }) {
   const managerLimitIdr =
     state.settings.managerApprovalLimitIdr ?? DEFAULT_MANAGER_APPROVAL_LIMIT_IDR;
 
+  const { openDetailDrawer, cloneTarget, clearCloneDraft, triggerCloneDraft } = useUiPreferences();
   const [activeTab, setActiveTab] = useState('orders');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
+  const [periodPreset, setPeriodPreset] = useState<TablePeriodPreset>('all');
+  const [poPage, setPoPage] = useState(1);
+  const [poPageSize, setPoPageSize] = useState(25);
   const [createOpen, setCreateOpen] = useState(false);
   const [selectedPoId, setSelectedPoId] = useState<string | null>(null);
   const [confirmDeletePo, setConfirmDeletePo] = useState<PurchaseOrder | null>(null);
@@ -250,9 +266,57 @@ export function PurchaseOrderView({ erp }: { erp: ErpController }) {
     (p) => p.id === selectedPoId
   );
 
-  const filteredPos = state.purchaseOrders.filter((p) =>
-    statusFilter === 'ALL' ? true : p.status === statusFilter
+  const filteredPos = useMemo(
+    () =>
+      state.purchaseOrders.filter(
+        (p) =>
+          (statusFilter === 'ALL' ? true : p.status === statusFilter) &&
+          filterByPeriodPreset(p.createdAt, periodPreset)
+      ),
+    [periodPreset, state.purchaseOrders, statusFilter]
   );
+
+  const pagedPos = useMemo(
+    () => paginateItems(filteredPos, poPage, poPageSize),
+    [filteredPos, poPage, poPageSize]
+  );
+
+  useEffect(() => {
+    setPoPage(1);
+  }, [statusFilter, periodPreset]);
+
+  useEffect(() => {
+    if (!cloneTarget || cloneTarget.kind !== 'po') return;
+    const src = state.purchaseOrders.find((p) => p.id === cloneTarget.sourceId);
+    clearCloneDraft();
+    if (!src) return;
+    setActiveTab('orders');
+    setSupplierId(src.supplierId);
+    setWarehouseId(src.warehouseId);
+    setCurrency(src.currency);
+    setExpectedDate(new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10));
+    setNotes(src.notes || '');
+    setDocFile(null);
+    if (src.paymentTerm) setPoPaymentTerm(src.paymentTerm as PaymentTermOption);
+    setPoPaymentTermCustom(src.paymentTermCustom || '');
+    if (src.incoterm) setPoIncoterm(src.incoterm);
+    if (src.deliveryLocation) setPoDeliveryLocation(src.deliveryLocation);
+    if (src.termsAndConditions) setPoTerms(src.termsAndConditions);
+    setDraftItems(
+      src.items.map((it) => ({
+        productId: it.productId,
+        qty: it.qty,
+        unitPrice: it.unitPrice,
+        isService: it.isService,
+        isManualService: it.productId === '__MANUAL_SERVICE__' || (!it.productId && Boolean(it.isService)),
+        productName: it.productName,
+        sku: it.sku,
+        uomCode: it.uomCode,
+      }))
+    );
+    setCreateOpen(true);
+    toast.info(`Draft PO baru disalin dari ${src.poNumber}`);
+  }, [clearCloneDraft, cloneTarget, state.purchaseOrders]);
 
   const purchaseReturns = useMemo(
     () => state.goodsReturns.filter((r) => r.returnType === 'PURCHASE_RETURN'),
@@ -551,30 +615,36 @@ export function PurchaseOrderView({ erp }: { erp: ErpController }) {
         {/* TAB 1: PURCHASE ORDERS                                          */}
         {/* =============================================================== */}
         <TabsContent value="orders" className="space-y-4">
-          <div className="flex flex-nowrap overflow-x-auto no-scrollbar max-w-full sm:flex-wrap items-center gap-1.5 bg-[#EBF3FA]/70 border border-slate-200/80 p-1 rounded-lg sm:w-fit">
-            {[
-              'ALL',
-              'Draft',
-              'Submitted',
-              'Approved by Manager',
-              'Ordered',
-              'Partially Received',
-              'Fully Received',
-              'Closed',
-            ].map((st) => (
-              <button
-                key={st}
-                type="button"
-                onClick={() => setStatusFilter(st)}
-                className={`px-3 min-h-[38px] rounded-md text-xs font-medium transition-colors whitespace-nowrap cursor-pointer shrink-0 ${
-                  statusFilter === st
-                    ? 'bg-[#0B1B3A] text-white shadow-xs'
-                    : 'text-slate-600 hover:text-[#0B1B3A]'
-                }`}
-              >
-                {st === 'ALL' ? 'Semua Status' : st}
-              </button>
-            ))}
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+            <div className="flex flex-nowrap overflow-x-auto no-scrollbar max-w-full sm:flex-wrap items-center gap-1.5 bg-[#EBF3FA]/70 border border-slate-200/80 p-1 rounded-lg sm:w-fit">
+              {[
+                'ALL',
+                'Draft',
+                'Submitted',
+                'Approved by Manager',
+                'Ordered',
+                'Partially Received',
+                'Fully Received',
+                'Closed',
+              ].map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => setStatusFilter(st)}
+                  className={`px-3 min-h-[38px] rounded-md text-xs font-medium transition-colors whitespace-nowrap cursor-pointer shrink-0 ${
+                    statusFilter === st
+                      ? 'bg-[#0B1B3A] text-white shadow-xs'
+                      : 'text-slate-600 hover:text-[#0B1B3A]'
+                  }`}
+                >
+                  {st === 'ALL' ? 'Semua Status' : st}
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <PeriodFilterChips value={periodPreset} onChange={setPeriodPreset} />
+              <DensityToggleButton />
+            </div>
           </div>
 
           {filteredPos.length > 0 && (
@@ -638,14 +708,14 @@ export function PurchaseOrderView({ erp }: { erp: ErpController }) {
 
           {/* Mobile PO Cards */}
           <div className="space-y-3 md:hidden max-h-[540px] overflow-y-auto pr-1">
-            {filteredPos.length === 0 ? (
+            {pagedPos.items.length === 0 ? (
               <Card>
                 <CardContent className="py-8 text-center text-xs text-slate-500">
                   Belum ada data Purchase Order.
                 </CardContent>
               </Card>
             ) : (
-              filteredPos.map((po) => {
+              pagedPos.items.map((po) => {
                 const match = computeThreeWayMatchStatus(po, state.invoices, rate);
                 const poIdr = convertToIdr(po.totalAmount, po.currency, po.exchangeRate || rate);
                 const tier =
@@ -716,7 +786,28 @@ export function PurchaseOrderView({ erp }: { erp: ErpController }) {
                       </div>
 
                       <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            aria-label={`Alur dokumen PO ${po.poNumber}`}
+                            onClick={() => openDetailDrawer({ entityType: 'purchase_order', id: po.id })}
+                          >
+                            Alur
+                          </Button>
+                          {canCreate && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              aria-label={`Duplikat PO ${po.poNumber}`}
+                              onClick={() => triggerCloneDraft('po', po.id)}
+                            >
+                              <Copy className="h-3.5 w-3.5 text-[#1B5E99]" />
+                              Duplikat
+                            </Button>
+                          )}
                           <Button
                             type="button"
                             variant="outline"
@@ -732,16 +823,7 @@ export function PurchaseOrderView({ erp }: { erp: ErpController }) {
                             }}
                           >
                             <Printer className="h-3.5 w-3.5 text-[#0B1B3A]" />
-                            Cetak Preview
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => exportPurchaseOrderCsv(po)}
-                          >
-                            <Download className="h-3.5 w-3.5 text-slate-600" />
-                            CSV
+                            Cetak
                           </Button>
                         </div>
                         {canDelete && (
@@ -765,9 +847,22 @@ export function PurchaseOrderView({ erp }: { erp: ErpController }) {
             )}
           </div>
 
+          <div className="md:hidden">
+            <TablePaginationBar
+              totalItems={pagedPos.totalItems}
+              currentPage={pagedPos.currentPage}
+              totalPages={pagedPos.totalPages}
+              pageSize={pagedPos.pageSize}
+              startIndex={pagedPos.startIndex}
+              endIndex={pagedPos.endIndex}
+              onPageChange={setPoPage}
+              onPageSizeChange={setPoPageSize}
+            />
+          </div>
+
           {/* Desktop PO Table */}
           <Card className="hidden md:block">
-            <div className="max-h-[500px] overflow-auto">
+            <div className="max-h-[500px] overflow-auto erp-table-scroll">
               <table className="w-full text-left text-xs">
                 <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 border-b border-slate-200">
                   <tr>
@@ -786,18 +881,18 @@ export function PurchaseOrderView({ erp }: { erp: ErpController }) {
                     <th className="py-3 px-3 font-semibold text-right">Total</th>
                     <th className="py-3 px-3 font-semibold">3-Way Match</th>
                     <th className="py-3 px-3 font-semibold">Status &amp; Tier</th>
-                    <th className="py-3 px-4 font-semibold text-right">Aksi</th>
+                    <th className="py-3 px-4 font-semibold text-right sticky-action-col">Aksi</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {filteredPos.length === 0 ? (
+                  {pagedPos.items.length === 0 ? (
                     <tr>
                       <td colSpan={9} className="py-8 text-center text-slate-500">
                         Belum ada data Purchase Order.
                       </td>
                     </tr>
                   ) : (
-                    filteredPos.map((po) => {
+                    pagedPos.items.map((po) => {
                       const match = computeThreeWayMatchStatus(po, state.invoices, rate);
                       const poIdr = convertToIdr(
                         po.totalAmount,
@@ -838,7 +933,28 @@ export function PurchaseOrderView({ erp }: { erp: ErpController }) {
                           <td className="py-3 px-3">
                             <StatusLabel status={po.status} tone={getPoStatusTone(po.status)} />
                           </td>
-                          <td className="py-3 px-4 text-right space-x-1 whitespace-nowrap">
+                          <td className="py-3 px-4 text-right space-x-1 whitespace-nowrap sticky-action-col">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              aria-label={`Alur dokumen PO ${po.poNumber}`}
+                              onClick={() => openDetailDrawer({ entityType: 'purchase_order', id: po.id })}
+                            >
+                              Alur
+                            </Button>
+                            {canCreate && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                aria-label={`Duplikat PO ${po.poNumber}`}
+                                onClick={() => triggerCloneDraft('po', po.id)}
+                              >
+                                <Copy className="h-3.5 w-3.5 text-[#1B5E99]" />
+                                Duplikat
+                              </Button>
+                            )}
                             <Button
                               type="button"
                               variant="outline"
@@ -854,7 +970,7 @@ export function PurchaseOrderView({ erp }: { erp: ErpController }) {
                               }}
                             >
                               <Printer className="h-3.5 w-3.5 text-[#0B1B3A]" />
-                              Cetak Preview
+                              Cetak
                             </Button>
                             <Button
                               type="button"
@@ -907,6 +1023,18 @@ export function PurchaseOrderView({ erp }: { erp: ErpController }) {
                   )}
                 </tbody>
               </table>
+            </div>
+            <div className="px-4 pb-4">
+              <TablePaginationBar
+                totalItems={pagedPos.totalItems}
+                currentPage={pagedPos.currentPage}
+                totalPages={pagedPos.totalPages}
+                pageSize={pagedPos.pageSize}
+                startIndex={pagedPos.startIndex}
+                endIndex={pagedPos.endIndex}
+                onPageChange={setPoPage}
+                onPageSizeChange={setPoPageSize}
+              />
             </div>
           </Card>
         </TabsContent>

@@ -1,8 +1,9 @@
 import { Download, FileSpreadsheet, Printer } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { usePrintDocument } from '../components/PrintableDocumentModal';
 import { BulkActionBar, SelectCheckbox } from '../components/ui/BulkActions';
+import { DensityToggleButton, TablePaginationBar } from '../components/ui/DataTableEnhancements';
 import {
   Button,
   Card,
@@ -28,6 +29,7 @@ import {
   isCompanyPkp,
 } from '../models/erpLogic';
 import { buildTableReportPrintDoc } from '../models/printDocumentModel';
+import { paginateItems } from '../models/erpUpgrades';
 import {
   exportIncomeStatementPdf,
   exportMonthlyPerformancePdf,
@@ -57,6 +59,12 @@ export function ReportsView({ erp }: { erp: ErpController }) {
   const effectiveTaxRate = getEffectiveTaxRatePercent(state.settings);
   const [activeReport, setActiveReport] = useState<ReportKind>('valuation');
   const [vatMonth, setVatMonth] = useState<string>('ALL');
+  const [page, setPage] = useState<number>(1);
+  const [pageSize, setPageSize] = useState<number>(25);
+
+  useEffect(() => {
+    setPage(1);
+  }, [activeReport, vatMonth]);
 
   const incomeStatement = useMemo(
     () => computeIncomeStatement(state.chartOfAccounts, state.journalEntries),
@@ -280,6 +288,41 @@ export function ReportsView({ erp }: { erp: ErpController }) {
   ]);
 
   const rowSelection = useBulkSelection(activeRowIds);
+
+  const pagedReport = useMemo(() => {
+    switch (activeReport) {
+      case 'valuation':
+        return paginateItems(valuationRows, page, pageSize);
+      case 'movement':
+        return paginateItems(movementRows, page, pageSize);
+      case 'purchase':
+        return paginateItems(purchaseRows, page, pageSize);
+      case 'sales':
+        return paginateItems(salesRows, page, pageSize);
+      case 'aging':
+        return paginateItems(agingRows, page, pageSize);
+      case 'monthly_performance':
+        return paginateItems(monthlyPerformance.months, page, pageSize);
+      case 'vat_reconciliation':
+        return paginateItems(vatSummary.details, page, pageSize);
+      case 'budget_vs_actual':
+        return paginateItems(budgetRows, page, pageSize);
+      default:
+        return null;
+    }
+  }, [
+    activeReport,
+    agingRows,
+    budgetRows,
+    monthlyPerformance.months,
+    movementRows,
+    page,
+    pageSize,
+    purchaseRows,
+    salesRows,
+    valuationRows,
+    vatSummary.details,
+  ]);
 
   const exportSelectedReportRows = (mode: 'csv' | 'excel') => {
     const sel = rowSelection.selectedIds;
@@ -807,6 +850,7 @@ export function ReportsView({ erp }: { erp: ErpController }) {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <DensityToggleButton />
           <Button type="button" variant="outline" size="sm" onClick={handleExportCsv}>
             <Download className="h-4 w-4 shrink-0 text-slate-700" />
             CSV
@@ -968,7 +1012,7 @@ export function ReportsView({ erp }: { erp: ErpController }) {
         )}
         <div className="space-y-3 max-h-[540px] overflow-y-auto pr-1">
         {activeReport === 'valuation' &&
-          valuationRows.map((r) => (
+          (pagedReport?.items as typeof valuationRows | undefined || valuationRows).map((r) => (
             <Card key={`m_val_${r.SKU}`} className={rowSelection.isSelected(`val:${r.SKU}`) ? 'ring-2 ring-[#1B5E99]/40 bg-[#EFF5FB]/40' : ''}>
               <CardContent className="p-4 space-y-2 text-xs">
                 <div className="flex items-start justify-between gap-2">
@@ -1006,7 +1050,7 @@ export function ReportsView({ erp }: { erp: ErpController }) {
           ))}
 
         {activeReport === 'movement' &&
-          movementRows.map((r) => (
+          (pagedReport?.items as typeof movementRows | undefined || movementRows).map((r) => (
             <Card key={`m_rmov_${r.Nomor}`} className={rowSelection.isSelected(`mov:${r.Nomor}`) ? 'ring-2 ring-[#1B5E99]/40 bg-[#EFF5FB]/40' : ''}>
               <CardContent className="p-4 space-y-2 text-xs">
                 <div className="flex items-center justify-between">
@@ -1030,7 +1074,7 @@ export function ReportsView({ erp }: { erp: ErpController }) {
           ))}
 
         {activeReport === 'purchase' &&
-          purchaseRows.map((r) => (
+          (pagedReport?.items as typeof purchaseRows | undefined || purchaseRows).map((r) => (
             <Card key={`m_rpo_${r.NomorPO}`} className={rowSelection.isSelected(`po:${r.NomorPO}`) ? 'ring-2 ring-[#1B5E99]/40 bg-[#EFF5FB]/40' : ''}>
               <CardContent className="p-4 space-y-2 text-xs">
                 <div className="flex items-center justify-between">
@@ -1064,7 +1108,7 @@ export function ReportsView({ erp }: { erp: ErpController }) {
           ))}
 
         {activeReport === 'sales' &&
-          salesRows.map((r) => (
+          (pagedReport?.items as typeof salesRows | undefined || salesRows).map((r) => (
             <Card key={`m_rso_${r.NomorSO}`} className={rowSelection.isSelected(`so:${r.NomorSO}`) ? 'ring-2 ring-[#1B5E99]/40 bg-[#EFF5FB]/40' : ''}>
               <CardContent className="p-4 space-y-2 text-xs">
                 <div className="flex items-center justify-between">
@@ -1090,7 +1134,7 @@ export function ReportsView({ erp }: { erp: ErpController }) {
           ))}
 
         {activeReport === 'aging' &&
-          agingRows.map((r) => (
+          (pagedReport?.items as typeof agingRows | undefined || agingRows).map((r) => (
             <Card key={`m_rag_${r.Invoice}`} className={rowSelection.isSelected(`age:${r.Invoice}`) ? 'ring-2 ring-[#1B5E99]/40 bg-[#EFF5FB]/40' : ''}>
               <CardContent className="p-4 space-y-2 text-xs">
                 <div className="flex items-center justify-between">
@@ -1160,7 +1204,7 @@ export function ReportsView({ erp }: { erp: ErpController }) {
 
         {activeReport === 'monthly_performance' && (
           <div className="space-y-3">
-            {monthlyPerformance.months.map((m) => (
+            {(pagedReport?.items as typeof monthlyPerformance.months | undefined || monthlyPerformance.months).map((m) => (
               <Card key={`m_mp_${m.monthKey}`} className={rowSelection.isSelected(`mp:${m.monthKey}`) ? 'ring-2 ring-[#1B5E99]/40 bg-[#EFF5FB]/40' : ''}>
                 <CardContent className="p-4 space-y-2.5 text-xs">
                   <div className="flex items-center justify-between">
@@ -1210,7 +1254,7 @@ export function ReportsView({ erp }: { erp: ErpController }) {
 
         {activeReport === 'vat_reconciliation' && (
           <div className="space-y-3">
-            {vatSummary.details.map((d) => (
+            {(pagedReport?.items as typeof vatSummary.details | undefined || vatSummary.details).map((d) => (
               <Card key={`m_vat_${d.id}`} className={rowSelection.isSelected(`vat:${d.id}`) ? 'ring-2 ring-[#1B5E99]/40 bg-[#EFF5FB]/40' : ''}>
                 <CardContent className="p-4 space-y-2 text-xs">
                   <div className="flex items-center justify-between gap-2">
@@ -1266,7 +1310,7 @@ export function ReportsView({ erp }: { erp: ErpController }) {
                 </CardContent>
               </Card>
             ) : (
-              budgetRows.map((b) => (
+              (pagedReport?.items as typeof budgetRows | undefined || budgetRows).map((b) => (
                 <Card key={`m_bdg_${b.periodKey}`} className={rowSelection.isSelected(`bdg:${b.periodKey}`) ? 'ring-2 ring-[#1B5E99]/40 bg-[#EFF5FB]/40' : ''}>
                   <CardContent className="p-4 space-y-2 text-xs">
                     <div className="flex items-center justify-between">
@@ -1304,6 +1348,18 @@ export function ReportsView({ erp }: { erp: ErpController }) {
           </div>
         )}
         </div>
+        {pagedReport && (
+          <TablePaginationBar
+            totalItems={pagedReport.totalItems}
+            currentPage={pagedReport.currentPage}
+            totalPages={pagedReport.totalPages}
+            pageSize={pagedReport.pageSize}
+            startIndex={pagedReport.startIndex}
+            endIndex={pagedReport.endIndex}
+            onPageChange={setPage}
+            onPageSizeChange={setPageSize}
+          />
+        )}
       </div>
 
       {/* Desktop Report Table */}
@@ -1334,7 +1390,7 @@ export function ReportsView({ erp }: { erp: ErpController }) {
           )}
         </CardHeader>
         <CardContent className="p-0">
-          <div className="max-h-[520px] overflow-auto">
+          <div className="max-h-[520px] overflow-auto erp-table-scroll">
             {activeReport === 'valuation' && (
               <table className="w-full text-left text-xs">
                 <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 text-slate-600 shadow-[0_1px_0_0_rgba(226,232,240,1)]">
@@ -1356,7 +1412,7 @@ export function ReportsView({ erp }: { erp: ErpController }) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {valuationRows.map((r) => (
+                  {(pagedReport?.items as typeof valuationRows | undefined || valuationRows).map((r) => (
                     <tr key={r.SKU} className={rowSelection.isSelected(`val:${r.SKU}`) ? 'bg-[#EFF5FB]/70' : 'hover:bg-slate-50/70'}>
                       <td className="py-2.5 pl-4 pr-2">
                         <SelectCheckbox
@@ -1404,7 +1460,7 @@ export function ReportsView({ erp }: { erp: ErpController }) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {movementRows.map((r) => (
+                  {(pagedReport?.items as typeof movementRows | undefined || movementRows).map((r) => (
                     <tr key={r.Nomor} className={rowSelection.isSelected(`mov:${r.Nomor}`) ? 'bg-[#EFF5FB]/70' : 'hover:bg-slate-50/70'}>
                       <td className="py-2.5 pl-4 pr-2">
                         <SelectCheckbox
@@ -1445,7 +1501,7 @@ export function ReportsView({ erp }: { erp: ErpController }) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {purchaseRows.map((r) => (
+                  {(pagedReport?.items as typeof purchaseRows | undefined || purchaseRows).map((r) => (
                     <tr key={r.NomorPO} className={rowSelection.isSelected(`po:${r.NomorPO}`) ? 'bg-[#EFF5FB]/70' : 'hover:bg-slate-50/70'}>
                       <td className="py-2.5 pl-4 pr-2">
                         <SelectCheckbox
@@ -1489,7 +1545,7 @@ export function ReportsView({ erp }: { erp: ErpController }) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {salesRows.map((r) => (
+                  {(pagedReport?.items as typeof salesRows | undefined || salesRows).map((r) => (
                     <tr key={r.NomorSO} className={rowSelection.isSelected(`so:${r.NomorSO}`) ? 'bg-[#EFF5FB]/70' : 'hover:bg-slate-50/70'}>
                       <td className="py-2.5 pl-4 pr-2">
                         <SelectCheckbox
@@ -1532,7 +1588,7 @@ export function ReportsView({ erp }: { erp: ErpController }) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {agingRows.map((r) => (
+                  {(pagedReport?.items as typeof agingRows | undefined || agingRows).map((r) => (
                     <tr key={r.Invoice} className={rowSelection.isSelected(`age:${r.Invoice}`) ? 'bg-[#EFF5FB]/70' : 'hover:bg-slate-50/70'}>
                       <td className="py-2.5 pl-4 pr-2">
                         <SelectCheckbox
@@ -1621,7 +1677,7 @@ export function ReportsView({ erp }: { erp: ErpController }) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {monthlyPerformance.months.map((m) => (
+                  {(pagedReport?.items as typeof monthlyPerformance.months | undefined || monthlyPerformance.months).map((m) => (
                     <tr
                       key={m.monthKey}
                       className={rowSelection.isSelected(`mp:${m.monthKey}`) ? 'bg-[#EFF5FB]/70' : 'hover:bg-[#F4F7FB]'}
@@ -1730,7 +1786,7 @@ export function ReportsView({ erp }: { erp: ErpController }) {
                       </td>
                     </tr>
                   ) : (
-                    vatSummary.details.map((d) => (
+                    (pagedReport?.items as typeof vatSummary.details | undefined || vatSummary.details).map((d) => (
                       <tr
                         key={d.id}
                         className={rowSelection.isSelected(`vat:${d.id}`) ? 'bg-[#EFF5FB]/70' : 'hover:bg-[#F4F7FB]'}
@@ -1801,7 +1857,7 @@ export function ReportsView({ erp }: { erp: ErpController }) {
                       </td>
                     </tr>
                   ) : (
-                    budgetRows.map((b) => (
+                    (pagedReport?.items as typeof budgetRows | undefined || budgetRows).map((b) => (
                       <tr
                         key={b.periodKey}
                         className={rowSelection.isSelected(`bdg:${b.periodKey}`) ? 'bg-[#EFF5FB]/70' : 'hover:bg-[#F4F7FB]'}
@@ -1846,6 +1902,20 @@ export function ReportsView({ erp }: { erp: ErpController }) {
               </table>
             )}
           </div>
+          {pagedReport && (
+            <div className="px-4 pb-4">
+              <TablePaginationBar
+                totalItems={pagedReport.totalItems}
+                currentPage={pagedReport.currentPage}
+                totalPages={pagedReport.totalPages}
+                pageSize={pagedReport.pageSize}
+                startIndex={pagedReport.startIndex}
+                endIndex={pagedReport.endIndex}
+                onPageChange={setPage}
+                onPageSizeChange={setPageSize}
+              />
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>
