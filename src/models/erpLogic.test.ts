@@ -661,6 +661,12 @@ test('Supabase auth error formatter translates credentials, confirmation, and RL
     formatSupabaseAuthErrorMessage(new Error('new row violates row-level security policy')),
     /Row Level Security/
   );
+  assert.match(
+    formatSupabaseAuthErrorMessage(
+      new Error("[profiles.select] Could not find the table 'public.profiles' in the schema cache")
+    ),
+    /SQL Editor/
+  );
 });
 
 test('Empty database reset state starts completely clean across all operational and accounting collections', () => {

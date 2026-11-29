@@ -654,45 +654,52 @@ BEGIN
     RETURN OLD;
   END IF;
 
-  IF pg_trigger_depth() > 1 THEN
+  IF pg_trigger_depth() > 2 THEN
     RETURN NEW;
   END IF;
 
-  INSERT INTO public.company_members (
-    company_id,
-    user_id,
-    profile_id,
-    email,
-    display_name,
-    role,
-    department,
-    active,
-    photo_url,
-    created_at,
-    updated_at
-  ) VALUES (
-    NEW.company_id,
-    NEW.auth_user_id,
-    NEW.id,
-    lower(trim(NEW.email)),
-    NEW.display_name,
-    NEW.role,
-    COALESCE(NEW.department, 'Umum'),
-    NEW.active,
-    COALESCE(NEW.photo_url, ''),
-    COALESCE(NEW.created_at, NOW()),
-    COALESCE(NEW.updated_at, NOW())
-  )
-  ON CONFLICT (profile_id) DO UPDATE SET
-    company_id = EXCLUDED.company_id,
-    user_id = COALESCE(EXCLUDED.user_id, public.company_members.user_id),
-    email = EXCLUDED.email,
-    display_name = EXCLUDED.display_name,
-    role = EXCLUDED.role,
-    department = EXCLUDED.department,
-    active = EXCLUDED.active,
-    photo_url = EXCLUDED.photo_url,
-    updated_at = NOW();
+  UPDATE public.company_members
+  SET
+    company_id = NEW.company_id,
+    user_id = COALESCE(NEW.auth_user_id, user_id),
+    profile_id = NEW.id,
+    email = lower(trim(NEW.email)),
+    display_name = NEW.display_name,
+    role = NEW.role,
+    department = COALESCE(NEW.department, 'Umum'),
+    active = NEW.active,
+    photo_url = COALESCE(NEW.photo_url, ''),
+    updated_at = NOW()
+  WHERE profile_id = NEW.id
+     OR (company_id = NEW.company_id AND lower(email) = lower(trim(NEW.email)));
+
+  IF NOT FOUND THEN
+    INSERT INTO public.company_members (
+      company_id,
+      user_id,
+      profile_id,
+      email,
+      display_name,
+      role,
+      department,
+      active,
+      photo_url,
+      created_at,
+      updated_at
+    ) VALUES (
+      NEW.company_id,
+      NEW.auth_user_id,
+      NEW.id,
+      lower(trim(NEW.email)),
+      NEW.display_name,
+      NEW.role,
+      COALESCE(NEW.department, 'Umum'),
+      NEW.active,
+      COALESCE(NEW.photo_url, ''),
+      COALESCE(NEW.created_at, NOW()),
+      COALESCE(NEW.updated_at, NOW())
+    );
+  END IF;
 
   RETURN NEW;
 END;
@@ -714,11 +721,15 @@ CREATE TRIGGER trg_sync_profile_to_company_member
 --        otomatis dibuatkan company & dijadikan Direktur workspace tsb.
 -- ============================================================================
 
-CREATE OR REPLACE FUNCTION public.handle_new_user()
-RETURNS TRIGGER
+CREATE OR REPLACE FUNCTION public.provision_user_membership(
+  p_user_id UUID,
+  p_email TEXT,
+  p_raw_meta JSONB DEFAULT '{}'::jsonb
+)
+RETURNS UUID
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, auth
 AS $$
 DECLARE
   v_email TEXT;
@@ -727,36 +738,77 @@ DECLARE
   v_company_name TEXT;
   v_member_rec RECORD;
   v_profile_rec RECORD;
+  v_existing_profile RECORD;
   v_company_id UUID;
   v_profile_id UUID;
   v_has_any_members BOOLEAN;
 BEGIN
-  v_email := lower(trim(COALESCE(NEW.email, '')));
+  IF p_user_id IS NULL THEN
+    RETURN NULL;
+  END IF;
+
+  v_email := COALESCE(
+    NULLIF(lower(trim(COALESCE(p_email, ''))), ''),
+    p_user_id::text || '@user.local'
+  );
   v_display_name := NULLIF(
-    trim(COALESCE(NEW.raw_user_meta_data->>'display_name', NEW.raw_user_meta_data->>'full_name', '')),
+    trim(COALESCE(p_raw_meta->>'display_name', p_raw_meta->>'full_name', '')),
     ''
   );
   IF v_display_name IS NULL THEN
     v_display_name := COALESCE(NULLIF(split_part(v_email, '@', 1), ''), 'User Domestiq');
   END IF;
-  v_photo_url := COALESCE(NEW.raw_user_meta_data->>'avatar_url', NEW.raw_user_meta_data->>'picture', '');
+  v_photo_url := COALESCE(p_raw_meta->>'avatar_url', p_raw_meta->>'picture', '');
+
+  -- 0. Idempoten: jika profile untuk auth_user_id ini sudah ada, pastikan company_members ikut sinkron
+  SELECT id, company_id, email, display_name, role, department, active, photo_url
+  INTO v_existing_profile
+  FROM public.profiles
+  WHERE auth_user_id = p_user_id
+  LIMIT 1;
+
+  IF v_existing_profile.id IS NOT NULL THEN
+    UPDATE public.company_members
+    SET
+      user_id = COALESCE(user_id, p_user_id),
+      profile_id = v_existing_profile.id,
+      updated_at = NOW()
+    WHERE profile_id = v_existing_profile.id
+       OR (company_id = v_existing_profile.company_id AND lower(email) = lower(trim(v_existing_profile.email)));
+
+    IF NOT FOUND THEN
+      INSERT INTO public.company_members (
+        company_id, user_id, profile_id, email, display_name, role, department, active, photo_url
+      ) VALUES (
+        v_existing_profile.company_id,
+        p_user_id,
+        v_existing_profile.id,
+        lower(trim(v_existing_profile.email)),
+        v_existing_profile.display_name,
+        v_existing_profile.role,
+        COALESCE(v_existing_profile.department, 'Umum'),
+        v_existing_profile.active,
+        COALESCE(v_existing_profile.photo_url, '')
+      );
+    END IF;
+    RETURN v_existing_profile.id;
+  END IF;
 
   -- 1. Cocokkan email Google / Auth dengan data karyawan yang sudah didaftarkan di company_members
   SELECT id, company_id, profile_id, role, department, active, display_name, photo_url
   INTO v_member_rec
   FROM public.company_members
   WHERE lower(email) = v_email
-    AND (user_id IS NULL OR user_id = NEW.id)
+    AND (user_id IS NULL OR user_id = p_user_id)
   ORDER BY (user_id IS NULL) DESC, created_at DESC
   LIMIT 1;
 
   IF v_member_rec.id IS NOT NULL THEN
-    -- Pastikan row profile ada & terhubung ke auth_user_id
     IF v_member_rec.profile_id IS NOT NULL THEN
       UPDATE public.profiles
       SET
-        auth_user_id = NEW.id,
-        display_name = COALESCE(NULLIF(display_name, ''), v_display_name),
+        auth_user_id = p_user_id,
+        display_name = COALESCE(NULLIF(display_name, ''), left(v_display_name, 120)),
         photo_url = CASE WHEN COALESCE(photo_url, '') = '' THEN left(v_photo_url, 512) ELSE photo_url END,
         updated_at = NOW()
       WHERE id = v_member_rec.profile_id
@@ -772,7 +824,7 @@ BEGIN
         active,
         photo_url
       ) VALUES (
-        NEW.id,
+        p_user_id,
         v_member_rec.company_id,
         v_email,
         COALESCE(NULLIF(v_member_rec.display_name, ''), left(v_display_name, 120)),
@@ -788,14 +840,14 @@ BEGIN
 
     UPDATE public.company_members
     SET
-      user_id = NEW.id,
+      user_id = p_user_id,
       profile_id = COALESCE(profile_id, v_profile_id),
       display_name = COALESCE(NULLIF(display_name, ''), left(v_display_name, 120)),
       photo_url = CASE WHEN COALESCE(photo_url, '') = '' THEN left(v_photo_url, 512) ELSE photo_url END,
       updated_at = NOW()
     WHERE id = v_member_rec.id;
 
-    RETURN NEW;
+    RETURN v_profile_id;
   END IF;
 
   -- 2. Fallback cek jika pernah dibuatkan undangan di tabel profiles sebelum company_members ada
@@ -809,12 +861,37 @@ BEGIN
   IF v_profile_rec.id IS NOT NULL THEN
     UPDATE public.profiles
     SET
-      auth_user_id = NEW.id,
+      auth_user_id = p_user_id,
       display_name = COALESCE(NULLIF(display_name, ''), left(v_display_name, 120)),
       photo_url = CASE WHEN COALESCE(photo_url, '') = '' THEN left(v_photo_url, 512) ELSE photo_url END,
       updated_at = NOW()
     WHERE id = v_profile_rec.id;
-    RETURN NEW;
+
+    UPDATE public.company_members
+    SET
+      user_id = p_user_id,
+      profile_id = v_profile_rec.id,
+      updated_at = NOW()
+    WHERE profile_id = v_profile_rec.id
+       OR (company_id = v_profile_rec.company_id AND lower(email) = v_email);
+
+    IF NOT FOUND THEN
+      INSERT INTO public.company_members (
+        company_id, user_id, profile_id, email, display_name, role, department, active, photo_url
+      ) VALUES (
+        v_profile_rec.company_id,
+        p_user_id,
+        v_profile_rec.id,
+        v_email,
+        COALESCE(NULLIF(v_profile_rec.display_name, ''), left(v_display_name, 120)),
+        v_profile_rec.role,
+        COALESCE(v_profile_rec.department, 'Umum'),
+        v_profile_rec.active,
+        CASE WHEN COALESCE(v_profile_rec.photo_url, '') = '' THEN left(v_photo_url, 512) ELSE v_profile_rec.photo_url END
+      );
+    END IF;
+
+    RETURN v_profile_rec.id;
   END IF;
 
   -- 3. Cek apakah tabel company_members & profiles masih kosong sama sekali
@@ -823,7 +900,7 @@ BEGIN
     OR EXISTS (SELECT 1 FROM public.profiles LIMIT 1)
   ) INTO v_has_any_members;
 
-  v_company_name := NULLIF(trim(COALESCE(NEW.raw_user_meta_data->>'company_name', '')), '');
+  v_company_name := NULLIF(trim(COALESCE(p_raw_meta->>'company_name', '')), '');
   IF v_company_name IS NULL THEN
     v_company_name := 'PT Domestiq Hub Indonesia';
   END IF;
@@ -871,7 +948,7 @@ BEGIN
     active,
     photo_url
   ) VALUES (
-    NEW.id,
+    p_user_id,
     v_company_id,
     v_email,
     left(v_display_name, 120),
@@ -880,9 +957,50 @@ BEGIN
     TRUE,
     left(v_photo_url, 512)
   )
-  ON CONFLICT (auth_user_id) DO NOTHING
+  ON CONFLICT (auth_user_id) DO UPDATE SET
+    updated_at = NOW()
   RETURNING id INTO v_profile_id;
 
+  IF v_profile_id IS NOT NULL THEN
+    UPDATE public.company_members
+    SET
+      user_id = p_user_id,
+      profile_id = v_profile_id,
+      updated_at = NOW()
+    WHERE profile_id = v_profile_id
+       OR (company_id = v_company_id AND lower(email) = v_email);
+
+    IF NOT FOUND THEN
+      INSERT INTO public.company_members (
+        company_id, user_id, profile_id, email, display_name, role, department, active, photo_url
+      ) VALUES (
+        v_company_id,
+        p_user_id,
+        v_profile_id,
+        v_email,
+        left(v_display_name, 120),
+        'Direktur',
+        'Direksi & Sistem',
+        TRUE,
+        left(v_photo_url, 512)
+      );
+    END IF;
+  END IF;
+
+  RETURN v_profile_id;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.provision_user_membership(UUID, TEXT, JSONB) FROM PUBLIC;
+
+CREATE OR REPLACE FUNCTION public.handle_new_user()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+BEGIN
+  PERFORM public.provision_user_membership(NEW.id, NEW.email, NEW.raw_user_meta_data);
   RETURN NEW;
 END;
 $$;
@@ -892,6 +1010,60 @@ CREATE TRIGGER on_auth_user_created
   AFTER INSERT ON auth.users
   FOR EACH ROW
   EXECUTE FUNCTION public.handle_new_user();
+
+-- RPC aman untuk user yang terlanjur login sebelum tabel/trigger dibuat
+CREATE OR REPLACE FUNCTION public.bootstrap_current_user()
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+DECLARE
+  v_uid UUID;
+  v_user RECORD;
+  v_profile_id UUID;
+BEGIN
+  v_uid := auth.uid();
+  IF v_uid IS NULL THEN
+    RAISE EXCEPTION 'Authentication required';
+  END IF;
+
+  SELECT id, email, raw_user_meta_data
+  INTO v_user
+  FROM auth.users
+  WHERE id = v_uid
+  LIMIT 1;
+
+  IF v_user.id IS NULL THEN
+    RAISE EXCEPTION 'Auth user record not found';
+  END IF;
+
+  v_profile_id := public.provision_user_membership(
+    v_user.id,
+    v_user.email,
+    COALESCE(v_user.raw_user_meta_data, '{}'::jsonb)
+  );
+
+  RETURN jsonb_build_object('profile_id', v_profile_id);
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.bootstrap_current_user() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.bootstrap_current_user() TO authenticated;
+
+-- Backfill otomatis user yang sudah sempat login ke auth.users sebelum migrasi ini dijalankan
+DO $$
+DECLARE
+  u RECORD;
+BEGIN
+  FOR u IN
+    SELECT id, email, raw_user_meta_data
+    FROM auth.users
+    ORDER BY created_at ASC
+  LOOP
+    PERFORM public.provision_user_membership(u.id, u.email, COALESCE(u.raw_user_meta_data, '{}'::jsonb));
+  END LOOP;
+END $$;
 
 -- ============================================================================
 -- 11. ENABLE ROW LEVEL SECURITY (RLS) & ROLE-BASED POLICIES DI SEMUA TABEL
@@ -1132,3 +1304,6 @@ DROP POLICY IF EXISTS erp_docs_delete ON storage.objects;
 CREATE POLICY erp_docs_delete ON storage.objects
   FOR DELETE TO authenticated
   USING (bucket_id = 'erp-documents');
+
+-- Segarkan schema cache PostgREST agar tabel langsung terbaca tanpa delay
+NOTIFY pgrst, 'reload schema';

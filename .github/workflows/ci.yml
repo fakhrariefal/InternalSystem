@@ -28,6 +28,15 @@ jobs:
           npm run lint
           npm test
 
+      - name: Push Supabase Migrations (if secrets configured)
+        if: ${{ secrets.SUPABASE_ACCESS_TOKEN != '' && secrets.SUPABASE_DB_PASSWORD != '' }}
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: |
+          npx --yes supabase@latest link --project-ref yllwvnrrlmjnoktbvdlt
+          npx --yes supabase@latest db push --include-all
+
       - name: Build Production Bundle
         run: npm run build
         env:

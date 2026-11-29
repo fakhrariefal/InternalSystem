@@ -1940,6 +1940,14 @@ export function formatSupabaseAuthErrorMessage(err: unknown): string {
   if (lower.includes('rate limit') || lower.includes('too many requests')) {
     return 'Terlalu banyak percobaan otentikasi. Tunggu beberapa saat lalu coba lagi.';
   }
+  if (
+    lower.includes('could not find the table') ||
+    lower.includes('schema cache') ||
+    lower.includes('pgrst205') ||
+    (lower.includes('relation') && lower.includes('does not exist'))
+  ) {
+    return 'Tabel database ERP belum dibuat di Supabase (schema cache kosong). Jalankan file supabase/migrations/20261128000001_init_erp_schema.sql satu kali di Supabase Dashboard → SQL Editor, lalu muat ulang halaman ini.';
+  }
   if (lower.includes('row-level security') || lower.includes('permission denied')) {
     return 'Akses data ditolak oleh Row Level Security (RLS) Supabase. Pastikan profil & role Anda aktif.';
   }

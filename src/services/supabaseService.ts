@@ -1044,10 +1044,21 @@ export async function ensureAuthenticatedUserProfile(user: SupabaseUser): Promis
 
   if (!profileRow && !memberRow) {
     // Micro-wait in case on_auth_user_created trigger just ran concurrently
-    await new Promise((r) => setTimeout(r, 400));
+    await new Promise((r) => setTimeout(r, 350));
     const retry = await fetchProfileAndMember();
     profileRow = retry.profileRow;
     memberRow = retry.memberRow;
+  }
+
+  if (!profileRow && !memberRow) {
+    // Fallback untuk akun yang terlanjur login sebelum tabel/trigger dibuat
+    const { error: bootstrapError } = await supabase.rpc('bootstrap_current_user');
+    if (bootstrapError) {
+      throwIfError(bootstrapError, 'bootstrap_current_user');
+    }
+    const afterBootstrap = await fetchProfileAndMember();
+    profileRow = afterBootstrap.profileRow;
+    memberRow = afterBootstrap.memberRow;
   }
 
   if (!profileRow && !memberRow) {
