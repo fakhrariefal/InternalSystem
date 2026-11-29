@@ -32,10 +32,11 @@ jobs:
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          SUPABASE_YES: true
         run: |
           if [ -n "$SUPABASE_ACCESS_TOKEN" ] && [ -n "$SUPABASE_DB_PASSWORD" ]; then
             npx --yes supabase@latest link --project-ref yllwvnrrlmjnoktbvdlt
-            npx --yes supabase@latest db push --include-all
+            npx --yes supabase@latest db push --remote --yes --include-all
           else
             echo "Skipping automated supabase db push (SUPABASE_ACCESS_TOKEN / SUPABASE_DB_PASSWORD not configured)."
           fi
