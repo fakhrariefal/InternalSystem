@@ -627,7 +627,11 @@ export function useErpController() {
         auditLogs: [entry, ...prev.auditLogs],
       }));
       if (authMode === 'supabase' && activeCompanyId) {
-        await createImmutableRecord('auditLogs', entry.id, { ...entry }, activeCompanyId);
+        try {
+          await createImmutableRecord('auditLogs', entry.id, { ...entry }, activeCompanyId);
+        } catch (err) {
+          console.warn('[Audit log insert warning]', err);
+        }
       }
     },
     [activeCompanyId, authMode, currentUser]
@@ -817,6 +821,7 @@ export function useErpController() {
         updatedAt: now,
       };
 
+      const prevSnapshot = state.suppliers;
       setState((prev) => ({
         ...prev,
         suppliers: input.isNew
@@ -825,13 +830,19 @@ export function useErpController() {
       }));
 
       if (authMode === 'supabase' && activeCompanyId) {
-        const payload: Record<string, unknown> = { ...supplier };
-        if (!isAdmin && !input.isNew) {
-          delete payload.verificationStatus;
-          delete payload.verifiedBy;
-          delete payload.verifiedAt;
+        try {
+          const payload: Record<string, unknown> = { ...supplier };
+          if (!isAdmin && !input.isNew) {
+            delete payload.verificationStatus;
+            delete payload.verifiedBy;
+            delete payload.verifiedAt;
+          }
+          await saveSupabaseRecord('suppliers', supplier.id, payload, input.isNew, activeCompanyId);
+        } catch (err) {
+          setState((prev) => ({ ...prev, suppliers: prevSnapshot }));
+          toast.error(`Gagal menyimpan supplier: ${err instanceof Error ? err.message : 'Kesalahan database'}`);
+          return false;
         }
-        await saveSupabaseRecord('suppliers', supplier.id, payload, input.isNew, activeCompanyId);
       }
       const supplierDiffs = !input.isNew
         ? computeAuditDiffEntries(
@@ -979,6 +990,7 @@ export function useErpController() {
       if (!target) return false;
       const now = new Date().toISOString();
       const active = status !== 'Blacklisted';
+      const prevSnapshot = state.suppliers;
       setState((prev) => ({
         ...prev,
         suppliers: prev.suppliers.map((s) =>
@@ -995,18 +1007,24 @@ export function useErpController() {
         ),
       }));
       if (authMode === 'supabase' && activeCompanyId) {
-        await saveSupabaseRecord(
-          'suppliers',
-          supplierId,
-          {
-            verificationStatus: status,
-            verifiedBy: currentUser.uid,
-            verifiedAt: now,
-            active,
-          },
-          false,
-          activeCompanyId
-        );
+        try {
+          await saveSupabaseRecord(
+            'suppliers',
+            supplierId,
+            {
+              verificationStatus: status,
+              verifiedBy: currentUser.uid,
+              verifiedAt: now,
+              active,
+            },
+            false,
+            activeCompanyId
+          );
+        } catch (err) {
+          setState((prev) => ({ ...prev, suppliers: prevSnapshot }));
+          toast.error(`Gagal verifikasi supplier: ${err instanceof Error ? err.message : 'Kesalahan database'}`);
+          return false;
+        }
       }
       await recordAudit('Master Data', `Verifikasi Supplier -> ${status}`, supplierId, target.name);
       toast.success(`Status Supplier ${target.name} diperbarui menjadi ${status}.`);
@@ -1129,6 +1147,7 @@ export function useErpController() {
         updatedAt: now,
       };
 
+      const prevSnapshot = state.customers;
       setState((prev) => ({
         ...prev,
         customers: input.isNew
@@ -1137,14 +1156,20 @@ export function useErpController() {
       }));
 
       if (authMode === 'supabase' && activeCompanyId) {
-        const payload: Record<string, unknown> = { ...customer };
-        if (!isAdmin && !input.isNew) {
-          delete payload.creditLimit;
-          delete payload.verificationStatus;
-          delete payload.verifiedBy;
-          delete payload.verifiedAt;
+        try {
+          const payload: Record<string, unknown> = { ...customer };
+          if (!isAdmin && !input.isNew) {
+            delete payload.creditLimit;
+            delete payload.verificationStatus;
+            delete payload.verifiedBy;
+            delete payload.verifiedAt;
+          }
+          await saveSupabaseRecord('customers', customer.id, payload, input.isNew, activeCompanyId);
+        } catch (err) {
+          setState((prev) => ({ ...prev, customers: prevSnapshot }));
+          toast.error(`Gagal menyimpan Buyer: ${err instanceof Error ? err.message : 'Kesalahan database'}`);
+          return false;
         }
-        await saveSupabaseRecord('customers', customer.id, payload, input.isNew, activeCompanyId);
       }
 
       const buyerDiffs = !input.isNew
@@ -1197,6 +1222,7 @@ export function useErpController() {
       }
       const now = new Date().toISOString();
       const active = input.verificationStatus !== 'Blacklisted';
+      const prevSnapshot = state.customers;
       setState((prev) => ({
         ...prev,
         customers: prev.customers.map((c) =>
@@ -1214,19 +1240,25 @@ export function useErpController() {
         ),
       }));
       if (authMode === 'supabase' && activeCompanyId) {
-        await saveSupabaseRecord(
-          'customers',
-          customerId,
-          {
-            creditLimit: limit,
-            verificationStatus: input.verificationStatus,
-            verifiedBy: currentUser.uid,
-            verifiedAt: now,
-            active,
-          },
-          false,
-          activeCompanyId
-        );
+        try {
+          await saveSupabaseRecord(
+            'customers',
+            customerId,
+            {
+              creditLimit: limit,
+              verificationStatus: input.verificationStatus,
+              verifiedBy: currentUser.uid,
+              verifiedAt: now,
+              active,
+            },
+            false,
+            activeCompanyId
+          );
+        } catch (err) {
+          setState((prev) => ({ ...prev, customers: prevSnapshot }));
+          toast.error(`Gagal menyetujui Buyer: ${err instanceof Error ? err.message : 'Kesalahan database'}`);
+          return false;
+        }
       }
       await recordAudit(
         'Master Data',
@@ -1242,10 +1274,10 @@ export function useErpController() {
   );
 
   const saveWarehouse = useCallback(
-    async (input: Omit<Warehouse, 'createdAt' | 'updatedAt'> & { isNew: boolean }) => {
+    async (input: Omit<Warehouse, 'createdAt' | 'updatedAt'> & { isNew: boolean }): Promise<boolean> => {
       if (!currentUser || !hasPermission(currentUser.role, 'master:write')) {
         toast.error('Akses ditolak.');
-        return;
+        return false;
       }
       const now = new Date().toISOString();
       const wh: Warehouse = {
@@ -1259,6 +1291,7 @@ export function useErpController() {
         createdAt: now,
         updatedAt: now,
       };
+      const prevSnapshot = state.warehouses;
       setState((prev) => ({
         ...prev,
         warehouses: input.isNew
@@ -1266,19 +1299,26 @@ export function useErpController() {
           : prev.warehouses.map((w) => (w.id === wh.id ? { ...w, ...wh, createdAt: w.createdAt } : w)),
       }));
       if (authMode === 'supabase' && activeCompanyId) {
-        await saveSupabaseRecord('warehouses', wh.id, { ...wh }, input.isNew, activeCompanyId);
+        try {
+          await saveSupabaseRecord('warehouses', wh.id, { ...wh }, input.isNew, activeCompanyId);
+        } catch (err) {
+          setState((prev) => ({ ...prev, warehouses: prevSnapshot }));
+          toast.error(`Gagal menyimpan gudang: ${err instanceof Error ? err.message : 'Kesalahan database'}`);
+          return false;
+        }
       }
       await recordAudit('Master Data', input.isNew ? 'Tambah Gudang' : 'Update Gudang', wh.id, wh.name);
       toast.success(`Gudang ${wh.name} tersimpan.`);
+      return true;
     },
-    [activeCompanyId, authMode, currentUser, recordAudit]
+    [activeCompanyId, authMode, currentUser, recordAudit, state.warehouses]
   );
 
   const saveCategory = useCallback(
-    async (input: { code: string; name: string; description?: string }) => {
+    async (input: { code: string; name: string; description?: string }): Promise<boolean> => {
       if (!currentUser || !hasPermission(currentUser.role, 'master:write')) {
         toast.error('Akses ditolak.');
-        return;
+        return false;
       }
       const cat: Category = {
         id: makeId('cat'),
@@ -1287,20 +1327,28 @@ export function useErpController() {
         description: sanitizeString(input.description, 240),
         createdAt: new Date().toISOString(),
       };
+      const prevSnapshot = state.categories;
       setState((prev) => ({ ...prev, categories: [...prev.categories, cat] }));
       if (authMode === 'supabase' && activeCompanyId) {
-        await createImmutableRecord('categories', cat.id, { ...cat }, activeCompanyId);
+        try {
+          await createImmutableRecord('categories', cat.id, { ...cat }, activeCompanyId);
+        } catch (err) {
+          setState((prev) => ({ ...prev, categories: prevSnapshot }));
+          toast.error(`Gagal menyimpan kategori: ${err instanceof Error ? err.message : 'Kesalahan database'}`);
+          return false;
+        }
       }
       toast.success(`Kategori ${cat.name} ditambahkan.`);
+      return true;
     },
-    [activeCompanyId, authMode, currentUser]
+    [activeCompanyId, authMode, currentUser, state.categories]
   );
 
   const saveUom = useCallback(
-    async (input: { code: string; name: string }) => {
+    async (input: { code: string; name: string }): Promise<boolean> => {
       if (!currentUser || !hasPermission(currentUser.role, 'master:write')) {
         toast.error('Akses ditolak.');
-        return;
+        return false;
       }
       const uom: Uom = {
         id: makeId('uom'),
@@ -1308,13 +1356,21 @@ export function useErpController() {
         name: sanitizeString(input.name, 64),
         createdAt: new Date().toISOString(),
       };
+      const prevSnapshot = state.uoms;
       setState((prev) => ({ ...prev, uoms: [...prev.uoms, uom] }));
       if (authMode === 'supabase' && activeCompanyId) {
-        await createImmutableRecord('uoms', uom.id, { ...uom }, activeCompanyId);
+        try {
+          await createImmutableRecord('uoms', uom.id, { ...uom }, activeCompanyId);
+        } catch (err) {
+          setState((prev) => ({ ...prev, uoms: prevSnapshot }));
+          toast.error(`Gagal menyimpan satuan: ${err instanceof Error ? err.message : 'Kesalahan database'}`);
+          return false;
+        }
       }
       toast.success(`Satuan ${uom.code} ditambahkan.`);
+      return true;
     },
-    [activeCompanyId, authMode, currentUser]
+    [activeCompanyId, authMode, currentUser, state.uoms]
   );
 
   const saveProduct = useCallback(
@@ -1323,17 +1379,22 @@ export function useErpController() {
         isNew: boolean;
         photoFile?: File | null;
       }
-    ) => {
+    ): Promise<boolean> => {
       if (!currentUser || !hasPermission(currentUser.role, 'master:write')) {
         toast.error('Akses ditolak.');
-        return;
+        return false;
       }
       let imageUrl = input.imageUrl || '';
       if (input.photoFile) {
-        if (authMode === 'supabase') {
-          imageUrl = await uploadFileToStorage('products', input.photoFile, activeCompanyId);
-        } else {
-          imageUrl = URL.createObjectURL(input.photoFile);
+        try {
+          if (authMode === 'supabase') {
+            imageUrl = await uploadFileToStorage('products', input.photoFile, activeCompanyId);
+          } else {
+            imageUrl = URL.createObjectURL(input.photoFile);
+          }
+        } catch (err) {
+          toast.error(`Gagal mengunggah foto produk: ${err instanceof Error ? err.message : 'Kesalahan storage'}`);
+          return false;
         }
       }
       const cat = state.categories.find((c) => c.id === input.categoryId);
@@ -1362,6 +1423,7 @@ export function useErpController() {
         createdAt: existing?.createdAt || now,
         updatedAt: now,
       };
+      const prevSnapshot = state.products;
       setState((prev) => ({
         ...prev,
         products: input.isNew
@@ -1369,7 +1431,13 @@ export function useErpController() {
           : prev.products.map((p) => (p.id === product.id ? { ...p, ...product, createdAt: p.createdAt } : p)),
       }));
       if (authMode === 'supabase' && activeCompanyId) {
-        await saveSupabaseRecord('products', product.id, { ...product }, input.isNew, activeCompanyId);
+        try {
+          await saveSupabaseRecord('products', product.id, { ...product }, input.isNew, activeCompanyId);
+        } catch (err) {
+          setState((prev) => ({ ...prev, products: prevSnapshot }));
+          toast.error(`Gagal menyimpan produk: ${err instanceof Error ? err.message : 'Kesalahan database'}`);
+          return false;
+        }
       }
       const prodDiffs = !input.isNew
         ? computeAuditDiffEntries(
@@ -1392,6 +1460,7 @@ export function useErpController() {
         formatAuditDiffDetails(`Harga Beli: ${product.buyPrice}, Harga Jual: ${product.sellPrice}`, prodDiffs)
       );
       toast.success(`Produk ${product.sku} tersimpan.`);
+      return true;
     },
     [activeCompanyId, authMode, currentUser, recordAudit, state.categories, state.products]
   );
@@ -1404,12 +1473,19 @@ export function useErpController() {
       }
       const target = state.products.find((p) => p.id === id);
       if (!target) return;
+      const prevSnap = state.products;
       setState((prev) => ({
         ...prev,
         products: prev.products.filter((p) => p.id !== id),
       }));
       if (authMode === 'supabase' && activeCompanyId) {
-        await deleteSupabaseRecord('products', id, activeCompanyId);
+        try {
+          await deleteSupabaseRecord('products', id, activeCompanyId);
+        } catch (err) {
+          setState((prev) => ({ ...prev, products: prevSnap }));
+          toast.error(`Gagal menghapus produk: ${err instanceof Error ? err.message : 'Kesalahan database'}`);
+          return;
+        }
       }
       await ensureSeedLocked();
       await recordAudit('Master Data', 'Hapus Produk', id, target.name, target.sku);
@@ -1426,12 +1502,19 @@ export function useErpController() {
       }
       const target = state.suppliers.find((s) => s.id === id);
       if (!target) return;
+      const prevSnap = state.suppliers;
       setState((prev) => ({
         ...prev,
         suppliers: prev.suppliers.filter((s) => s.id !== id),
       }));
       if (authMode === 'supabase' && activeCompanyId) {
-        await deleteSupabaseRecord('suppliers', id, activeCompanyId);
+        try {
+          await deleteSupabaseRecord('suppliers', id, activeCompanyId);
+        } catch (err) {
+          setState((prev) => ({ ...prev, suppliers: prevSnap }));
+          toast.error(`Gagal menghapus supplier: ${err instanceof Error ? err.message : 'Kesalahan database'}`);
+          return;
+        }
       }
       await ensureSeedLocked();
       await recordAudit('Master Data', 'Hapus Supplier', id, target.name, target.code);
@@ -1448,12 +1531,19 @@ export function useErpController() {
       }
       const target = state.customers.find((c) => c.id === id);
       if (!target) return;
+      const prevSnap = state.customers;
       setState((prev) => ({
         ...prev,
         customers: prev.customers.filter((c) => c.id !== id),
       }));
       if (authMode === 'supabase' && activeCompanyId) {
-        await deleteSupabaseRecord('customers', id, activeCompanyId);
+        try {
+          await deleteSupabaseRecord('customers', id, activeCompanyId);
+        } catch (err) {
+          setState((prev) => ({ ...prev, customers: prevSnap }));
+          toast.error(`Gagal menghapus customer: ${err instanceof Error ? err.message : 'Kesalahan database'}`);
+          return;
+        }
       }
       await ensureSeedLocked();
       await recordAudit('Master Data', 'Hapus Customer', id, target.name, target.code);
@@ -1470,12 +1560,19 @@ export function useErpController() {
       }
       const target = state.warehouses.find((w) => w.id === id);
       if (!target) return;
+      const prevSnap = state.warehouses;
       setState((prev) => ({
         ...prev,
         warehouses: prev.warehouses.filter((w) => w.id !== id),
       }));
       if (authMode === 'supabase' && activeCompanyId) {
-        await deleteSupabaseRecord('warehouses', id, activeCompanyId);
+        try {
+          await deleteSupabaseRecord('warehouses', id, activeCompanyId);
+        } catch (err) {
+          setState((prev) => ({ ...prev, warehouses: prevSnap }));
+          toast.error(`Gagal menghapus gudang: ${err instanceof Error ? err.message : 'Kesalahan database'}`);
+          return;
+        }
       }
       await ensureSeedLocked();
       await recordAudit('Master Data', 'Hapus Gudang', id, target.name, target.code);
@@ -1492,12 +1589,19 @@ export function useErpController() {
       }
       const target = state.categories.find((c) => c.id === id);
       if (!target) return;
+      const prevSnap = state.categories;
       setState((prev) => ({
         ...prev,
         categories: prev.categories.filter((c) => c.id !== id),
       }));
       if (authMode === 'supabase' && activeCompanyId) {
-        await deleteSupabaseRecord('categories', id, activeCompanyId);
+        try {
+          await deleteSupabaseRecord('categories', id, activeCompanyId);
+        } catch (err) {
+          setState((prev) => ({ ...prev, categories: prevSnap }));
+          toast.error(`Gagal menghapus kategori: ${err instanceof Error ? err.message : 'Kesalahan database'}`);
+          return;
+        }
       }
       await ensureSeedLocked();
       await recordAudit('Master Data', 'Hapus Kategori', id, target.name, target.code);
@@ -1514,12 +1618,19 @@ export function useErpController() {
       }
       const target = state.uoms.find((u) => u.id === id);
       if (!target) return;
+      const prevSnap = state.uoms;
       setState((prev) => ({
         ...prev,
         uoms: prev.uoms.filter((u) => u.id !== id),
       }));
       if (authMode === 'supabase' && activeCompanyId) {
-        await deleteSupabaseRecord('uoms', id, activeCompanyId);
+        try {
+          await deleteSupabaseRecord('uoms', id, activeCompanyId);
+        } catch (err) {
+          setState((prev) => ({ ...prev, uoms: prevSnap }));
+          toast.error(`Gagal menghapus satuan: ${err instanceof Error ? err.message : 'Kesalahan database'}`);
+          return;
+        }
       }
       await ensureSeedLocked();
       await recordAudit('Master Data', 'Hapus Satuan', id, target.code, target.name);
@@ -1550,6 +1661,7 @@ export function useErpController() {
     const catSet = new Set(targets.categoryIds);
     const uomSet = new Set(targets.uomIds);
 
+    const prevSnapshot = state;
     setState((prev) => ({
       ...prev,
       products: prev.products.filter((p) => !prdSet.has(p.id)),
@@ -1561,15 +1673,21 @@ export function useErpController() {
     }));
 
     if (authMode === 'supabase' && activeCompanyId) {
-      const entries: Array<{ col: LogicalCollectionKey; id: string }> = [
-        ...targets.productIds.map((id) => ({ col: 'products' as const, id })),
-        ...targets.supplierIds.map((id) => ({ col: 'suppliers' as const, id })),
-        ...targets.customerIds.map((id) => ({ col: 'customers' as const, id })),
-        ...targets.warehouseIds.map((id) => ({ col: 'warehouses' as const, id })),
-        ...targets.categoryIds.map((id) => ({ col: 'categories' as const, id })),
-        ...targets.uomIds.map((id) => ({ col: 'uoms' as const, id })),
-      ];
-      await deleteSupabaseMixedEntries(entries, activeCompanyId);
+      try {
+        const entries: Array<{ col: LogicalCollectionKey; id: string }> = [
+          ...targets.productIds.map((id) => ({ col: 'products' as const, id })),
+          ...targets.supplierIds.map((id) => ({ col: 'suppliers' as const, id })),
+          ...targets.customerIds.map((id) => ({ col: 'customers' as const, id })),
+          ...targets.warehouseIds.map((id) => ({ col: 'warehouses' as const, id })),
+          ...targets.categoryIds.map((id) => ({ col: 'categories' as const, id })),
+          ...targets.uomIds.map((id) => ({ col: 'uoms' as const, id })),
+        ];
+        await deleteSupabaseMixedEntries(entries, activeCompanyId);
+      } catch (err) {
+        setState(prevSnapshot);
+        toast.error(`Gagal menghapus data dummy master: ${err instanceof Error ? err.message : 'Kesalahan database'}`);
+        return;
+      }
     }
 
     await ensureSeedLocked();
@@ -1594,6 +1712,7 @@ export function useErpController() {
         return;
       }
       const prevUser = state.users.find((u) => u.uid === uid);
+      const prevSnapshot = state.users;
       setState((prev) => ({
         ...prev,
         users: prev.users.map((u) =>
@@ -1601,7 +1720,13 @@ export function useErpController() {
         ),
       }));
       if (authMode === 'supabase' && activeCompanyId) {
-        await saveSupabaseRecord('users', uid, { role, active }, false, activeCompanyId);
+        try {
+          await saveSupabaseRecord('users', uid, { role, active }, false, activeCompanyId);
+        } catch (err) {
+          setState((prev) => ({ ...prev, users: prevSnapshot }));
+          toast.error(`Gagal memperbarui role user: ${err instanceof Error ? err.message : 'Kesalahan database'}`);
+          return;
+        }
       }
       const userDiffs = computeAuditDiffEntries(
         prevUser as unknown as Record<string, unknown>,
@@ -1672,6 +1797,7 @@ export function useErpController() {
         updatedAt: now,
       };
 
+      const prevSnapshot = state.users;
       setState((prev) => ({
         ...prev,
         users: input.isNew
@@ -1680,21 +1806,27 @@ export function useErpController() {
       }));
 
       if (authMode === 'supabase' && activeCompanyId) {
-        if (input.isNew) {
-          await saveSupabaseRecord('users', targetUid, { ...userRecord }, true, activeCompanyId);
-        } else {
-          await saveSupabaseRecord(
-            'users',
-            targetUid,
-            {
-              displayName: userRecord.displayName,
-              department: userRecord.department,
-              role: userRecord.role,
-              active: userRecord.active,
-            },
-            false,
-            activeCompanyId
-          );
+        try {
+          if (input.isNew) {
+            await saveSupabaseRecord('users', targetUid, { ...userRecord }, true, activeCompanyId);
+          } else {
+            await saveSupabaseRecord(
+              'users',
+              targetUid,
+              {
+                displayName: userRecord.displayName,
+                department: userRecord.department,
+                role: userRecord.role,
+                active: userRecord.active,
+              },
+              false,
+              activeCompanyId
+            );
+          }
+        } catch (err) {
+          setState((prev) => ({ ...prev, users: prevSnapshot }));
+          toast.error(`Gagal menyimpan akun user: ${err instanceof Error ? err.message : 'Kesalahan database'}`);
+          return false;
         }
       }
 
@@ -1778,62 +1910,75 @@ export function useErpController() {
       const existingSkus = new Set(state.products.map((p) => p.sku.trim().toUpperCase()));
       const newProducts: Product[] = [];
 
-      for (const row of rows) {
-        const cleanSku = sanitizeString(row.sku, BLUEPRINT_CONSTRAINTS.SKU_MAX_LENGTH).toUpperCase();
-        if (!cleanSku || existingSkus.has(cleanSku)) continue;
-        existingSkus.add(cleanSku);
+      try {
+        for (const row of rows) {
+          const cleanSku = sanitizeString(row.sku, BLUEPRINT_CONSTRAINTS.SKU_MAX_LENGTH).toUpperCase();
+          if (!cleanSku || existingSkus.has(cleanSku)) continue;
+          existingSkus.add(cleanSku);
 
-        let cat = createdCategories.find(
-          (c) => c.name.trim().toLowerCase() === row.categoryName.trim().toLowerCase()
-        );
-        if (!cat) {
-          cat = {
-            id: makeId('cat'),
-            code: sanitizeString(row.categoryName, 12).toUpperCase().replace(/[^A-Z0-9]/g, '') || 'CAT',
-            name: sanitizeString(row.categoryName, 80) || 'Umum',
+          let cat = createdCategories.find(
+            (c) => c.name.trim().toLowerCase() === row.categoryName.trim().toLowerCase()
+          );
+          if (!cat) {
+            cat = {
+              id: makeId('cat'),
+              code: sanitizeString(row.categoryName, 12).toUpperCase().replace(/[^A-Z0-9]/g, '') || 'CAT',
+              name: sanitizeString(row.categoryName, 80) || 'Umum',
+              createdAt: now,
+            };
+            if (authMode === 'supabase' && activeCompanyId) {
+              await createImmutableRecord('categories', cat.id, { ...cat }, activeCompanyId);
+            }
+            createdCategories.push(cat);
+          }
+
+          const uomCode = sanitizeString(row.uomCode, 16).toUpperCase() || 'PCS';
+          if (!createdUoms.some((u) => u.code.toUpperCase() === uomCode)) {
+            const newUom: Uom = { id: makeId('uom'), code: uomCode, name: uomCode, createdAt: now };
+            if (authMode === 'supabase' && activeCompanyId) {
+              await createImmutableRecord('uoms', newUom.id, { ...newUom }, activeCompanyId);
+            }
+            createdUoms.push(newUom);
+          }
+
+          const product: Product = {
+            id: makeId('prd'),
+            sku: cleanSku,
+            name: sanitizeString(row.name, BLUEPRINT_CONSTRAINTS.PRODUCT_NAME_MAX_LENGTH),
+            categoryId: cat.id,
+            categoryName: cat.name,
+            uomCode,
+            description: '',
+            imageUrl: '',
+            buyPrice: Math.max(0, Number(row.buyPrice) || 0),
+            sellPrice: Math.max(0, Number(row.sellPrice) || 0),
+            currency: 'IDR',
+            minStock: row.isService ? 0 : Math.max(0, Number(row.minStock) || 0),
+            maxStock: row.isService ? 0 : Math.max(100, Number(row.minStock) * 5 || 100),
+            trackSerialOrExpiry: false,
+            isService: Boolean(row.isService),
+            warehouseStocks: {},
+            active: true,
+            createdBy: currentUser.uid,
             createdAt: now,
+            updatedAt: now,
           };
-          createdCategories.push(cat);
           if (authMode === 'supabase' && activeCompanyId) {
-            await createImmutableRecord('categories', cat.id, { ...cat }, activeCompanyId);
+            await saveSupabaseRecord('products', product.id, { ...product }, true, activeCompanyId);
           }
+          newProducts.push(product);
         }
-
-        const uomCode = sanitizeString(row.uomCode, 16).toUpperCase() || 'PCS';
-        if (!createdUoms.some((u) => u.code.toUpperCase() === uomCode)) {
-          const newUom: Uom = { id: makeId('uom'), code: uomCode, name: uomCode, createdAt: now };
-          createdUoms.push(newUom);
-          if (authMode === 'supabase' && activeCompanyId) {
-            await createImmutableRecord('uoms', newUom.id, { ...newUom }, activeCompanyId);
-          }
+      } catch (err) {
+        if (newProducts.length > 0) {
+          setState((prev) => ({
+            ...prev,
+            categories: createdCategories,
+            uoms: createdUoms,
+            products: [...newProducts, ...prev.products],
+          }));
         }
-
-        const product: Product = {
-          id: makeId('prd'),
-          sku: cleanSku,
-          name: sanitizeString(row.name, BLUEPRINT_CONSTRAINTS.PRODUCT_NAME_MAX_LENGTH),
-          categoryId: cat.id,
-          categoryName: cat.name,
-          uomCode,
-          description: '',
-          imageUrl: '',
-          buyPrice: Math.max(0, Number(row.buyPrice) || 0),
-          sellPrice: Math.max(0, Number(row.sellPrice) || 0),
-          currency: 'IDR',
-          minStock: row.isService ? 0 : Math.max(0, Number(row.minStock) || 0),
-          maxStock: row.isService ? 0 : Math.max(100, Number(row.minStock) * 5 || 100),
-          trackSerialOrExpiry: false,
-          isService: Boolean(row.isService),
-          warehouseStocks: {},
-          active: true,
-          createdBy: currentUser.uid,
-          createdAt: now,
-          updatedAt: now,
-        };
-        newProducts.push(product);
-        if (authMode === 'supabase' && activeCompanyId) {
-          await saveSupabaseRecord('products', product.id, { ...product }, true, activeCompanyId);
-        }
+        toast.error(`Import produk terhenti: ${err instanceof Error ? err.message : 'Kesalahan database'}`);
+        return newProducts.length;
       }
 
       if (newProducts.length > 0) {
@@ -1872,35 +2017,46 @@ export function useErpController() {
       const existingCodes = new Set(state.suppliers.map((s) => s.code.trim().toUpperCase()));
       const newSuppliers: Supplier[] = [];
 
-      for (const row of rows) {
-        const cleanCode = sanitizeString(row.code, 32).toUpperCase();
-        if (!cleanCode || existingCodes.has(cleanCode)) continue;
-        existingCodes.add(cleanCode);
+      try {
+        for (const row of rows) {
+          const cleanCode = sanitizeString(row.code, 32).toUpperCase();
+          if (!cleanCode || existingCodes.has(cleanCode)) continue;
+          existingCodes.add(cleanCode);
 
-        const sup: Supplier = {
-          id: makeId('sup'),
-          code: cleanCode,
-          name: sanitizeString(row.name, BLUEPRINT_CONSTRAINTS.NAME_MAX_LENGTH),
-          vendorCategory: sanitizeString(row.vendorCategory, 60) || 'Safety/MRO',
-          npwp: sanitizeString(row.npwp, 32),
-          taxStatus: 'PKP',
-          contactPerson: sanitizeString(row.contactPerson, 120),
-          phone: sanitizeString(row.phone, 40),
-          email: sanitizeString(row.email, 254),
-          paymentScheme: row.paymentScheme || 'TOP',
-          paymentTermDays: resolveSupplierTermDays(row.paymentScheme || 'TOP', row.paymentTermDays),
-          defaultCurrency: 'IDR',
-          verificationStatus: isAdmin ? 'Verified' : 'Pending',
-          ...(isAdmin ? { verifiedBy: currentUser.uid, verifiedAt: now } : {}),
-          active: true,
-          createdBy: currentUser.uid,
-          createdAt: now,
-          updatedAt: now,
-        };
-        newSuppliers.push(sup);
-        if (authMode === 'supabase' && activeCompanyId) {
-          await saveSupabaseRecord('suppliers', sup.id, { ...sup }, true, activeCompanyId);
+          const sup: Supplier = {
+            id: makeId('sup'),
+            code: cleanCode,
+            name: sanitizeString(row.name, BLUEPRINT_CONSTRAINTS.NAME_MAX_LENGTH),
+            vendorCategory: sanitizeString(row.vendorCategory, 60) || 'Safety/MRO',
+            npwp: sanitizeString(row.npwp, 32),
+            taxStatus: 'PKP',
+            contactPerson: sanitizeString(row.contactPerson, 120),
+            phone: sanitizeString(row.phone, 40),
+            email: sanitizeString(row.email, 254),
+            paymentScheme: row.paymentScheme || 'TOP',
+            paymentTermDays: resolveSupplierTermDays(row.paymentScheme || 'TOP', row.paymentTermDays),
+            defaultCurrency: 'IDR',
+            verificationStatus: isAdmin ? 'Verified' : 'Pending',
+            ...(isAdmin ? { verifiedBy: currentUser.uid, verifiedAt: now } : {}),
+            active: true,
+            createdBy: currentUser.uid,
+            createdAt: now,
+            updatedAt: now,
+          };
+          if (authMode === 'supabase' && activeCompanyId) {
+            await saveSupabaseRecord('suppliers', sup.id, { ...sup }, true, activeCompanyId);
+          }
+          newSuppliers.push(sup);
         }
+      } catch (err) {
+        if (newSuppliers.length > 0) {
+          setState((prev) => ({
+            ...prev,
+            suppliers: [...newSuppliers, ...prev.suppliers],
+          }));
+        }
+        toast.error(`Import supplier terhenti: ${err instanceof Error ? err.message : 'Kesalahan database'}`);
+        return newSuppliers.length;
       }
 
       if (newSuppliers.length > 0) {
@@ -1935,12 +2091,19 @@ export function useErpController() {
         return;
       }
       const target = state.users.find((u) => u.uid === uid);
+      const prevSnap = state.users;
       setState((prev) => ({
         ...prev,
         users: prev.users.filter((u) => u.uid !== uid),
       }));
       if (authMode === 'supabase' && activeCompanyId) {
-        await deleteSupabaseRecord('users', uid, activeCompanyId);
+        try {
+          await deleteSupabaseRecord('users', uid, activeCompanyId);
+        } catch (err) {
+          setState((prev) => ({ ...prev, users: prevSnap }));
+          toast.error(`Gagal menghapus user: ${err instanceof Error ? err.message : 'Kesalahan database'}`);
+          return;
+        }
       }
       await recordAudit('System', 'Hapus User', uid, target?.email || uid);
       toast.success(`User ${target?.displayName || uid} dihapus.`);
@@ -2515,12 +2678,19 @@ export function useErpController() {
       }
       const target = state.purchaseOrders.find((p) => p.id === poId);
       if (!target) return;
+      const prevSnap = state.purchaseOrders;
       setState((prev) => ({
         ...prev,
         purchaseOrders: prev.purchaseOrders.filter((p) => p.id !== poId),
       }));
       if (authMode === 'supabase' && activeCompanyId) {
-        await deletePurchaseOrdersWithLogs([poId], activeCompanyId);
+        try {
+          await deletePurchaseOrdersWithLogs([poId], activeCompanyId);
+        } catch (err) {
+          setState((prev) => ({ ...prev, purchaseOrders: prevSnap }));
+          toast.error(`Gagal menghapus Purchase Order: ${err instanceof Error ? err.message : 'Kesalahan database'}`);
+          return;
+        }
       }
       await ensureSeedLocked();
       await recordAudit('Procurement', `Hapus ${target.poNumber}`, poId, target.poNumber, target.supplierName);
@@ -2544,12 +2714,19 @@ export function useErpController() {
       return;
     }
     const poSet = new Set(targets.poIds);
+    const prevSnap = state.purchaseOrders;
     setState((prev) => ({
       ...prev,
       purchaseOrders: prev.purchaseOrders.filter((p) => !poSet.has(p.id)),
     }));
     if (authMode === 'supabase' && activeCompanyId) {
-      await deletePurchaseOrdersWithLogs(targets.poIds, activeCompanyId);
+      try {
+        await deletePurchaseOrdersWithLogs(targets.poIds, activeCompanyId);
+      } catch (err) {
+        setState((prev) => ({ ...prev, purchaseOrders: prevSnap }));
+        toast.error(`Gagal menghapus PO dummy: ${err instanceof Error ? err.message : 'Kesalahan database'}`);
+        return;
+      }
     }
     await ensureSeedLocked();
     await recordAudit(
@@ -2827,23 +3004,23 @@ export function useErpController() {
       qty: number;
       notes: string;
       soId?: string;
-    }) => {
+    }): Promise<boolean> => {
       if (!currentUser || !hasPermission(currentUser.role, 'inventory:write')) {
         toast.error('Role Anda tidak memiliki izin Goods Issue.');
-        return;
+        return false;
       }
       const prod = state.products.find((p) => p.id === input.productId);
       const wh = state.warehouses.find((w) => w.id === input.warehouseId);
-      if (!prod || !wh) return;
+      if (!prod || !wh) return false;
       if (prod.isService) {
         toast.error('Item bertipe Service / Non-Stok tidak memiliki mutasi stok gudang.');
-        return;
+        return false;
       }
       const beforeQty = prod.warehouseStocks[wh.id] ?? 0;
       const qty = Math.max(1, Number(input.qty));
       if (qty > beforeQty) {
         toast.error(`Stok tidak mencukupi di ${wh.name} (tersedia: ${beforeQty}).`);
-        return;
+        return false;
       }
       const afterQty = beforeQty - qty;
       const now = new Date().toISOString();
@@ -2868,23 +3045,31 @@ export function useErpController() {
         createdByName: currentUser.displayName,
         createdAt: now,
       };
+      const prevSnapshot = state;
       setState((prev) => ({
         ...prev,
         products: prev.products.map((p) => (p.id === prod.id ? { ...p, warehouseStocks: updatedStocks, updatedAt: now } : p)),
         stockMovements: [mov, ...prev.stockMovements],
       }));
       if (authMode === 'supabase' && activeCompanyId) {
-        await recordStockMovementAtomicRpc({
-          productId: prod.id,
-          warehouseStocks: updatedStocks,
-          movement: mov,
-          companyId: activeCompanyId,
-        });
+        try {
+          await recordStockMovementAtomicRpc({
+            productId: prod.id,
+            warehouseStocks: updatedStocks,
+            movement: mov,
+            companyId: activeCompanyId,
+          });
+        } catch (err) {
+          setState(prevSnapshot);
+          toast.error(`Gagal menyimpan Goods Issue: ${err instanceof Error ? err.message : 'Kesalahan database'}`);
+          return false;
+        }
       }
       await recordAudit('Inventory', `Goods Issue ${prod.sku}`, prod.id, prod.sku, `-${qty} ${prod.uomCode} dari ${wh.code}`);
       toast.success(`Goods Issue ${qty} ${prod.uomCode} ${prod.sku} berhasil.`);
+      return true;
     },
-    [activeCompanyId, authMode, currentUser, recordAudit, state.products, state.warehouses]
+    [activeCompanyId, authMode, currentUser, recordAudit, state, state.products, state.warehouses]
   );
 
   const transferStock = useCallback(
@@ -2894,22 +3079,22 @@ export function useErpController() {
       toWarehouseId: string;
       qty: number;
       notes: string;
-    }) => {
+    }): Promise<boolean> => {
       if (!currentUser || !hasPermission(currentUser.role, 'inventory:write')) {
         toast.error('Role Anda tidak memiliki izin mutasi stok.');
-        return;
+        return false;
       }
       if (input.fromWarehouseId === input.toWarehouseId) {
         toast.error('Gudang asal dan tujuan harus berbeda.');
-        return;
+        return false;
       }
       const prod = state.products.find((p) => p.id === input.productId);
       const fromWh = state.warehouses.find((w) => w.id === input.fromWarehouseId);
       const toWh = state.warehouses.find((w) => w.id === input.toWarehouseId);
-      if (!prod || !fromWh || !toWh) return;
+      if (!prod || !fromWh || !toWh) return false;
       if (prod.isService) {
         toast.error('Item bertipe Service / Non-Stok tidak memiliki stok gudang untuk ditransfer.');
-        return;
+        return false;
       }
 
       const beforeFrom = prod.warehouseStocks[fromWh.id] ?? 0;
@@ -2917,7 +3102,7 @@ export function useErpController() {
       const qty = Math.max(1, Number(input.qty));
       if (qty > beforeFrom) {
         toast.error(`Stok di ${fromWh.name} hanya ${beforeFrom} ${prod.uomCode}.`);
-        return;
+        return false;
       }
 
       const now = new Date().toISOString();
@@ -2947,6 +3132,7 @@ export function useErpController() {
         createdAt: now,
       };
 
+      const prevTransferSnap = state;
       setState((prev) => ({
         ...prev,
         products: prev.products.map((p) => (p.id === prod.id ? { ...p, warehouseStocks: updatedStocks, updatedAt: now } : p)),
@@ -2954,17 +3140,24 @@ export function useErpController() {
       }));
 
       if (authMode === 'supabase' && activeCompanyId) {
-        await recordStockMovementAtomicRpc({
-          productId: prod.id,
-          warehouseStocks: updatedStocks,
-          movement: mov,
-          companyId: activeCompanyId,
-        });
+        try {
+          await recordStockMovementAtomicRpc({
+            productId: prod.id,
+            warehouseStocks: updatedStocks,
+            movement: mov,
+            companyId: activeCompanyId,
+          });
+        } catch (err) {
+          setState(prevTransferSnap);
+          toast.error(`Gagal transfer stok: ${err instanceof Error ? err.message : 'Kesalahan database'}`);
+          return false;
+        }
       }
       await recordAudit('Inventory', `Transfer ${prod.sku}`, prod.id, prod.sku, `${qty} ${prod.uomCode}: ${fromWh.code} -> ${toWh.code}`);
       toast.success(`Transfer ${qty} ${prod.uomCode} dari ${fromWh.code} ke ${toWh.code} berhasil.`);
+      return true;
     },
-    [activeCompanyId, authMode, currentUser, recordAudit, state.products, state.warehouses]
+    [activeCompanyId, authMode, currentUser, recordAudit, state, state.products, state.warehouses]
   );
 
   const recordStockOpname = useCallback(
@@ -2973,17 +3166,17 @@ export function useErpController() {
       warehouseId: string;
       countedQty: number;
       notes: string;
-    }) => {
+    }): Promise<boolean> => {
       if (!currentUser || !hasPermission(currentUser.role, 'inventory:write')) {
         toast.error('Role Anda tidak memiliki izin Stock Opname.');
-        return;
+        return false;
       }
       const prod = state.products.find((p) => p.id === input.productId);
       const wh = state.warehouses.find((w) => w.id === input.warehouseId);
-      if (!prod || !wh) return;
+      if (!prod || !wh) return false;
       if (prod.isService) {
         toast.error('Item bertipe Service / Non-Stok tidak memiliki stok untuk Stock Opname.');
-        return;
+        return false;
       }
 
       const beforeQty = prod.warehouseStocks[wh.id] ?? 0;
@@ -3011,23 +3204,31 @@ export function useErpController() {
         createdAt: now,
       };
 
+      const prevOpnameSnap = state;
       setState((prev) => ({
         ...prev,
         products: prev.products.map((p) => (p.id === prod.id ? { ...p, warehouseStocks: updatedStocks, updatedAt: now } : p)),
         stockMovements: [mov, ...prev.stockMovements],
       }));
       if (authMode === 'supabase' && activeCompanyId) {
-        await recordStockMovementAtomicRpc({
-          productId: prod.id,
-          warehouseStocks: updatedStocks,
-          movement: mov,
-          companyId: activeCompanyId,
-        });
+        try {
+          await recordStockMovementAtomicRpc({
+            productId: prod.id,
+            warehouseStocks: updatedStocks,
+            movement: mov,
+            companyId: activeCompanyId,
+          });
+        } catch (err) {
+          setState(prevOpnameSnap);
+          toast.error(`Gagal menyimpan Stock Opname: ${err instanceof Error ? err.message : 'Kesalahan database'}`);
+          return false;
+        }
       }
       await recordAudit('Inventory', `Stock Opname ${prod.sku}`, prod.id, prod.sku, `${wh.code}: ${beforeQty} -> ${afterQty}`);
       toast.success(`Stock Opname ${prod.sku} di ${wh.code} diperbarui.`);
+      return true;
     },
-    [activeCompanyId, authMode, currentUser, recordAudit, state.products, state.warehouses]
+    [activeCompanyId, authMode, currentUser, recordAudit, state, state.products, state.warehouses]
   );
 
   // =========================================================================
@@ -3641,12 +3842,19 @@ export function useErpController() {
       }
       const target = state.salesOrders.find((s) => s.id === soId);
       if (!target) return;
+      const prevSnap = state.salesOrders;
       setState((prev) => ({
         ...prev,
         salesOrders: prev.salesOrders.filter((s) => s.id !== soId),
       }));
       if (authMode === 'supabase' && activeCompanyId) {
-        await deleteSupabaseRecord('salesOrders', soId, activeCompanyId);
+        try {
+          await deleteSupabaseRecord('salesOrders', soId, activeCompanyId);
+        } catch (err) {
+          setState((prev) => ({ ...prev, salesOrders: prevSnap }));
+          toast.error(`Gagal menghapus Sales Order: ${err instanceof Error ? err.message : 'Kesalahan database'}`);
+          return;
+        }
       }
       await ensureSeedLocked();
       await recordAudit('Sales', `Hapus ${target.soNumber}`, soId, target.soNumber, target.customerName);
@@ -3670,15 +3878,22 @@ export function useErpController() {
       return;
     }
     const soSet = new Set(targets.soIds);
+    const prevSnap = state.salesOrders;
     setState((prev) => ({
       ...prev,
       salesOrders: prev.salesOrders.filter((s) => !soSet.has(s.id)),
     }));
     if (authMode === 'supabase' && activeCompanyId) {
-      await deleteSupabaseMixedEntries(
-        targets.soIds.map((id) => ({ col: 'salesOrders' as const, id })),
-        activeCompanyId
-      );
+      try {
+        await deleteSupabaseMixedEntries(
+          targets.soIds.map((id) => ({ col: 'salesOrders' as const, id })),
+          activeCompanyId
+        );
+      } catch (err) {
+        setState((prev) => ({ ...prev, salesOrders: prevSnap }));
+        toast.error(`Gagal menghapus SO dummy: ${err instanceof Error ? err.message : 'Kesalahan database'}`);
+        return;
+      }
     }
     await ensureSeedLocked();
     await recordAudit(
@@ -3703,24 +3918,24 @@ export function useErpController() {
         referenceNo: string;
         notes: string;
       }
-    ) => {
+    ): Promise<boolean> => {
       if (!currentUser || !hasPermission(currentUser.role, 'accounting:write')) {
         toast.error('Role Anda tidak memiliki izin pencatatan pembayaran.');
-        return;
+        return false;
       }
       const inv = state.invoices.find((i) => i.id === invoiceId);
-      if (!inv) return;
+      if (!inv) return false;
       const payAmt = Math.max(0, Number(input.amount) || 0);
       if (payAmt <= 0 || payAmt > inv.balanceDue + 0.01) {
         toast.error('Nominal pembayaran harus > 0 dan tidak melebihi sisa tagihan.');
-        return;
+        return false;
       }
 
       const now = new Date().toISOString();
       const lockCheck = isDateInClosedPeriod(now.slice(0, 10), state.periodClosings);
       if (lockCheck.locked) {
         toast.error(`Periode akuntansi ${lockCheck.periodKey} sudah ditutup (Closed). Tidak dapat mencatat pembayaran.`);
-        return;
+        return false;
       }
       const fxRate = inv.exchangeRate || state.settings.defaultExchangeRateUsdIdr;
       const payIdr = convertToIdr(payAmt, inv.currency, fxRate);
@@ -3733,7 +3948,7 @@ export function useErpController() {
         });
         if (!payCheck.allowed) {
           toast.error(payCheck.reason || 'Pembayaran ke Supplier ditahan sebelum Approve Admin.');
-          return;
+          return false;
         }
       }
 
@@ -3823,6 +4038,7 @@ export function useErpController() {
               ],
       });
 
+      const prevSnapshot = state;
       setState((prev) => ({
         ...prev,
         invoices: prev.invoices.map((i) =>
@@ -3841,15 +4057,21 @@ export function useErpController() {
       }));
 
       if (authMode === 'supabase' && activeCompanyId) {
-        await recordInvoicePaymentAtomicRpc({
-          invoiceId,
-          companyId: activeCompanyId,
-          payment,
-          nextPaidAmount: newPaid,
-          nextBalanceDue: balanceDue,
-          nextStatus: status,
-          journal: paymentJournal,
-        });
+        try {
+          await recordInvoicePaymentAtomicRpc({
+            invoiceId,
+            companyId: activeCompanyId,
+            payment,
+            nextPaidAmount: newPaid,
+            nextBalanceDue: balanceDue,
+            nextStatus: status,
+            journal: paymentJournal,
+          });
+        } catch (err) {
+          setState(prevSnapshot);
+          toast.error(`Gagal menyimpan pembayaran invoice: ${err instanceof Error ? err.message : 'Kesalahan database'}`);
+          return false;
+        }
       }
       await recordAudit(
         'Accounting',
@@ -3861,6 +4083,7 @@ export function useErpController() {
       toast.success(
         `Pembayaran ${inv.invoiceNumber} tercatat ke akun ${cashBankCode} — ${cashBankName} (${status}).`
       );
+      return true;
     },
     [
       activeCompanyId,
@@ -3868,6 +4091,7 @@ export function useErpController() {
       buildResolvedJournalEntry,
       currentUser,
       recordAudit,
+      state,
       state.chartOfAccounts,
       state.invoices,
       state.periodClosings,
@@ -3925,6 +4149,7 @@ export function useErpController() {
         updatedAt: now,
       };
 
+      const prevSnapshot = state.chartOfAccounts;
       setState((prev) => ({
         ...prev,
         chartOfAccounts: input.isNew
@@ -3933,7 +4158,13 @@ export function useErpController() {
       }));
 
       if (authMode === 'supabase' && activeCompanyId) {
-        await saveSupabaseRecord('chartOfAccounts', targetId, { ...account }, input.isNew, activeCompanyId);
+        try {
+          await saveSupabaseRecord('chartOfAccounts', targetId, { ...account }, input.isNew, activeCompanyId);
+        } catch (err) {
+          setState((prev) => ({ ...prev, chartOfAccounts: prevSnapshot }));
+          toast.error(`Gagal menyimpan akun CoA: ${err instanceof Error ? err.message : 'Kesalahan database'}`);
+          return false;
+        }
       }
 
       await recordAudit(
@@ -4064,6 +4295,7 @@ export function useErpController() {
       }
 
       const now = new Date().toISOString();
+      const prevSnap = state.journalEntries;
       setState((prev) => ({
         ...prev,
         journalEntries: prev.journalEntries.map((j) =>
@@ -4072,7 +4304,13 @@ export function useErpController() {
       }));
 
       if (authMode === 'supabase' && activeCompanyId) {
-        await saveSupabaseRecord('journalEntries', entryId, { status: 'Void' }, false, activeCompanyId);
+        try {
+          await saveSupabaseRecord('journalEntries', entryId, { status: 'Void' }, false, activeCompanyId);
+        } catch (err) {
+          setState((prev) => ({ ...prev, journalEntries: prevSnap }));
+          toast.error(`Gagal mem-Void jurnal: ${err instanceof Error ? err.message : 'Kesalahan database'}`);
+          return;
+        }
       }
 
       await recordAudit('Accounting', `Void Jurnal ${target.entryNumber}`, entryId, target.entryNumber, target.description);
@@ -4090,13 +4328,20 @@ export function useErpController() {
       const target = state.journalEntries.find((j) => j.id === entryId);
       if (!target) return;
 
+      const prevSnap = state.journalEntries;
       setState((prev) => ({
         ...prev,
         journalEntries: prev.journalEntries.filter((j) => j.id !== entryId),
       }));
 
       if (authMode === 'supabase' && activeCompanyId) {
-        await deleteSupabaseRecord('journalEntries', entryId, activeCompanyId);
+        try {
+          await deleteSupabaseRecord('journalEntries', entryId, activeCompanyId);
+        } catch (err) {
+          setState((prev) => ({ ...prev, journalEntries: prevSnap }));
+          toast.error(`Gagal menghapus jurnal: ${err instanceof Error ? err.message : 'Kesalahan database'}`);
+          return;
+        }
       }
 
       await ensureSeedLocked();
@@ -4121,15 +4366,22 @@ export function useErpController() {
       return;
     }
     const idSet = new Set(targetIds);
+    const prevSnap = state.journalEntries;
     setState((prev) => ({
       ...prev,
       journalEntries: prev.journalEntries.filter((j) => !idSet.has(j.id)),
     }));
     if (authMode === 'supabase' && activeCompanyId) {
-      await deleteSupabaseMixedEntries(
-        targetIds.map((id) => ({ col: 'journalEntries' as const, id })),
-        activeCompanyId
-      );
+      try {
+        await deleteSupabaseMixedEntries(
+          targetIds.map((id) => ({ col: 'journalEntries' as const, id })),
+          activeCompanyId
+        );
+      } catch (err) {
+        setState((prev) => ({ ...prev, journalEntries: prevSnap }));
+        toast.error(`Gagal menghapus jurnal dummy: ${err instanceof Error ? err.message : 'Kesalahan database'}`);
+        return;
+      }
     }
     await ensureSeedLocked();
     await recordAudit('Accounting', 'Hapus Semua Jurnal Dummy', 'seed_cleanup_jrn', `${targetIds.length} jurnal`);
@@ -4223,12 +4475,18 @@ export function useErpController() {
       const notif = state.notifications.find((n) => n.id === notifId);
       if (!notif) return;
       const readBy = Array.from(new Set([...(notif.readBy || []), currentUser.uid]));
+      const prevSnap = state.notifications;
       setState((prev) => ({
         ...prev,
         notifications: prev.notifications.map((n) => (n.id === notifId ? { ...n, readBy } : n)),
       }));
       if (authMode === 'supabase' && activeCompanyId) {
-        await markNotificationReadInSupabase(notifId, readBy, activeCompanyId);
+        try {
+          await markNotificationReadInSupabase(notifId, readBy, activeCompanyId);
+        } catch (err) {
+          setState((prev) => ({ ...prev, notifications: prevSnap }));
+          console.warn('[Notification read error]', err);
+        }
       }
     },
     [activeCompanyId, authMode, currentUser, state.notifications]
@@ -4256,6 +4514,7 @@ export function useErpController() {
           ...(t.validUntil ? { validUntil: sanitizeString(t.validUntil, 32) } : {}),
         }));
       const now = new Date().toISOString();
+      const prevSnap = state.customers;
       setState((prev) => ({
         ...prev,
         customers: prev.customers.map((c) =>
@@ -4263,7 +4522,13 @@ export function useErpController() {
         ),
       }));
       if (authMode === 'supabase' && activeCompanyId) {
-        await saveSupabaseRecord('customers', customerId, { contractPrices: cleanTiers }, false, activeCompanyId);
+        try {
+          await saveSupabaseRecord('customers', customerId, { contractPrices: cleanTiers }, false, activeCompanyId);
+        } catch (err) {
+          setState((prev) => ({ ...prev, customers: prevSnap }));
+          toast.error(`Gagal menyimpan harga kontrak: ${err instanceof Error ? err.message : 'Kesalahan database'}`);
+          return false;
+        }
       }
       await recordAudit(
         'Sales',
@@ -4429,6 +4694,7 @@ export function useErpController() {
         updatedAt: now,
       };
 
+      const prevQtSnap = state.salesQuotations;
       setState((prev) => ({
         ...prev,
         salesQuotations: input.isNew
@@ -4436,7 +4702,13 @@ export function useErpController() {
           : prev.salesQuotations.map((q) => (q.id === qtId ? { ...q, ...quotation } : q)),
       }));
       if (authMode === 'supabase' && activeCompanyId) {
-        await saveSupabaseRecord('salesQuotations', qtId, { ...quotation }, input.isNew, activeCompanyId);
+        try {
+          await saveSupabaseRecord('salesQuotations', qtId, { ...quotation }, input.isNew, activeCompanyId);
+        } catch (err) {
+          setState((prev) => ({ ...prev, salesQuotations: prevQtSnap }));
+          toast.error(`Gagal menyimpan quotation: ${err instanceof Error ? err.message : 'Kesalahan database'}`);
+          return false;
+        }
       }
       await recordAudit(
         'Sales',
@@ -4460,6 +4732,7 @@ export function useErpController() {
       const qt = state.salesQuotations.find((q) => q.id === qtId);
       if (!qt) return false;
       const now = new Date().toISOString();
+      const prevQtSnap = state.salesQuotations;
       setState((prev) => ({
         ...prev,
         salesQuotations: prev.salesQuotations.map((q) =>
@@ -4467,7 +4740,13 @@ export function useErpController() {
         ),
       }));
       if (authMode === 'supabase' && activeCompanyId) {
-        await saveSupabaseRecord('salesQuotations', qtId, { status }, false, activeCompanyId);
+        try {
+          await saveSupabaseRecord('salesQuotations', qtId, { status }, false, activeCompanyId);
+        } catch (err) {
+          setState((prev) => ({ ...prev, salesQuotations: prevQtSnap }));
+          toast.error(`Gagal memperbarui status quotation: ${err instanceof Error ? err.message : 'Kesalahan database'}`);
+          return false;
+        }
       }
       await recordAudit('Sales', `${qt.quotationNumber} -> ${status}`, qtId, qt.quotationNumber);
       toast.success(`${qt.quotationNumber} diperbarui ke ${status}.`);
@@ -4558,6 +4837,7 @@ export function useErpController() {
         updatedAt: now,
       };
 
+      const prevSnapshot = state;
       setState((prev) => ({
         ...prev,
         salesOrders: [newSo, ...prev.salesOrders],
@@ -4575,14 +4855,20 @@ export function useErpController() {
       }));
 
       if (authMode === 'supabase' && activeCompanyId) {
-        await saveSupabaseRecord('salesOrders', soId, { ...newSo }, true, activeCompanyId);
-        await saveSupabaseRecord(
-          'salesQuotations',
-          qt.id,
-          { status: 'Converted', convertedSoId: soId, convertedSoNumber: soNumber },
-          false,
-          activeCompanyId
-        );
+        try {
+          await saveSupabaseRecord('salesOrders', soId, { ...newSo }, true, activeCompanyId);
+          await saveSupabaseRecord(
+            'salesQuotations',
+            qt.id,
+            { status: 'Converted', convertedSoId: soId, convertedSoNumber: soNumber },
+            false,
+            activeCompanyId
+          );
+        } catch (err) {
+          setState(prevSnapshot);
+          toast.error(`Gagal konversi quotation ke SO: ${err instanceof Error ? err.message : 'Kesalahan database'}`);
+          return false;
+        }
       }
       await recordAudit(
         'Sales',
@@ -4594,7 +4880,7 @@ export function useErpController() {
       toast.success(`${qt.quotationNumber} berhasil dikonversi menjadi ${soNumber} (Draft).`);
       return true;
     },
-    [activeCompanyId, authMode, currentUser, recordAudit, state.customers, state.invoices, state.salesOrders, state.salesQuotations, state.settings.defaultExchangeRateUsdIdr, state.warehouses]
+    [activeCompanyId, authMode, currentUser, recordAudit, state, state.customers, state.invoices, state.salesOrders, state.salesQuotations, state.settings.defaultExchangeRateUsdIdr, state.warehouses]
   );
 
   const saveVendorRfq = useCallback(
@@ -4674,6 +4960,7 @@ export function useErpController() {
         createdAt: existing?.createdAt || now,
         updatedAt: now,
       };
+      const prevRfqs = state.vendorRfqs;
       setState((prev) => ({
         ...prev,
         vendorRfqs: input.isNew
@@ -4681,7 +4968,13 @@ export function useErpController() {
           : prev.vendorRfqs.map((r) => (r.id === rfqId ? { ...r, ...rfq } : r)),
       }));
       if (authMode === 'supabase' && activeCompanyId) {
-        await saveSupabaseRecord('vendorRfqs', rfqId, { ...rfq }, input.isNew, activeCompanyId);
+        try {
+          await saveSupabaseRecord('vendorRfqs', rfqId, { ...rfq }, input.isNew, activeCompanyId);
+        } catch (err) {
+          setState((prev) => ({ ...prev, vendorRfqs: prevRfqs }));
+          toast.error(`Gagal menyimpan RFQ ke database: ${err instanceof Error ? err.message : 'Kesalahan jaringan'}`);
+          return false;
+        }
       }
       await recordAudit('Procurement', `Simpan ${rfqNumber}`, rfqId, rfqNumber, cleanTitle);
       toast.success(`${rfqNumber} tersimpan (${rfq.status}).`);
@@ -4730,6 +5023,7 @@ export function useErpController() {
         : [...rfq.invitedSupplierIds, supplier.id];
       const nextStatus = rfq.status === 'Draft' ? 'Open' : rfq.status;
 
+      const prevRfqs = state.vendorRfqs;
       setState((prev) => ({
         ...prev,
         vendorRfqs: prev.vendorRfqs.map((r) =>
@@ -4739,13 +5033,19 @@ export function useErpController() {
         ),
       }));
       if (authMode === 'supabase' && activeCompanyId) {
-        await saveSupabaseRecord(
-          'vendorRfqs',
-          rfqId,
-          { invitedSupplierIds: invited, quotes: updatedQuotes, status: nextStatus },
-          false,
-          activeCompanyId
-        );
+        try {
+          await saveSupabaseRecord(
+            'vendorRfqs',
+            rfqId,
+            { invitedSupplierIds: invited, quotes: updatedQuotes, status: nextStatus },
+            false,
+            activeCompanyId
+          );
+        } catch (err) {
+          setState((prev) => ({ ...prev, vendorRfqs: prevRfqs }));
+          toast.error(`Gagal mencatat penawaran vendor ke database: ${err instanceof Error ? err.message : 'Kesalahan jaringan'}`);
+          return false;
+        }
       }
       await recordAudit(
         'Procurement',
@@ -4863,6 +5163,8 @@ export function useErpController() {
         logs: [initialLog],
       };
 
+      const prevPos = state.purchaseOrders;
+      const prevRfqs = state.vendorRfqs;
       setState((prev) => ({
         ...prev,
         purchaseOrders: [newPo, ...prev.purchaseOrders],
@@ -4881,22 +5183,32 @@ export function useErpController() {
       }));
 
       if (authMode === 'supabase' && activeCompanyId) {
-        const poDoc = { ...newPo };
-        delete poDoc.logs;
-        await saveSupabaseRecord('purchaseOrders', poId, poDoc, true, activeCompanyId);
-        await appendPoLog(poId, initialLog, activeCompanyId);
-        await saveSupabaseRecord(
-          'vendorRfqs',
-          rfqId,
-          {
-            status: 'Awarded',
-            awardedSupplierId: supplier.id,
-            awardedPoId: poId,
-            awardedPoNumber: poNumber,
-          },
-          false,
-          activeCompanyId
-        );
+        try {
+          const poDoc = { ...newPo };
+          delete poDoc.logs;
+          await saveSupabaseRecord('purchaseOrders', poId, poDoc, true, activeCompanyId);
+          try {
+            await appendPoLog(poId, initialLog, activeCompanyId);
+          } catch (logErr) {
+            console.warn('[awardRfqToPo] appendPoLog non-fatal:', logErr);
+          }
+          await saveSupabaseRecord(
+            'vendorRfqs',
+            rfqId,
+            {
+              status: 'Awarded',
+              awardedSupplierId: supplier.id,
+              awardedPoId: poId,
+              awardedPoNumber: poNumber,
+            },
+            false,
+            activeCompanyId
+          );
+        } catch (err) {
+          setState((prev) => ({ ...prev, purchaseOrders: prevPos, vendorRfqs: prevRfqs }));
+          toast.error(`Gagal award RFQ ke PO di database: ${err instanceof Error ? err.message : 'Kesalahan jaringan'}`);
+          return false;
+        }
       }
       await recordAudit(
         'Procurement',
@@ -5017,12 +5329,19 @@ export function useErpController() {
         updatedAt: now,
       };
 
+      const prevReturns = state.goodsReturns;
       setState((prev) => ({
         ...prev,
         goodsReturns: [goodsReturn, ...prev.goodsReturns],
       }));
       if (authMode === 'supabase' && activeCompanyId) {
-        await saveSupabaseRecord('goodsReturns', retId, { ...goodsReturn }, true, activeCompanyId);
+        try {
+          await saveSupabaseRecord('goodsReturns', retId, { ...goodsReturn }, true, activeCompanyId);
+        } catch (err) {
+          setState((prev) => ({ ...prev, goodsReturns: prevReturns }));
+          toast.error(`Gagal menyimpan retur ke database: ${err instanceof Error ? err.message : 'Kesalahan jaringan'}`);
+          return false;
+        }
       }
       await recordAudit(
         input.returnType === 'PURCHASE_RETURN' ? 'Procurement' : 'Sales',
@@ -5340,6 +5659,7 @@ export function useErpController() {
       const ret = state.goodsReturns.find((r) => r.id === returnId);
       if (!ret || ret.status !== 'Pending') return false;
       const now = new Date().toISOString();
+      const prevReturns = state.goodsReturns;
       setState((prev) => ({
         ...prev,
         goodsReturns: prev.goodsReturns.map((r) =>
@@ -5347,7 +5667,13 @@ export function useErpController() {
         ),
       }));
       if (authMode === 'supabase' && activeCompanyId) {
-        await saveSupabaseRecord('goodsReturns', returnId, { status: 'Cancelled' }, false, activeCompanyId);
+        try {
+          await saveSupabaseRecord('goodsReturns', returnId, { status: 'Cancelled' }, false, activeCompanyId);
+        } catch (err) {
+          setState((prev) => ({ ...prev, goodsReturns: prevReturns }));
+          toast.error(`Gagal membatalkan retur di database: ${err instanceof Error ? err.message : 'Kesalahan jaringan'}`);
+          return false;
+        }
       }
       await recordAudit('Inventory', `Batalkan Retur ${ret.returnNumber}`, returnId, ret.returnNumber);
       toast.info(`Retur ${ret.returnNumber} dibatalkan.`);
@@ -5402,6 +5728,7 @@ export function useErpController() {
         createdAt: existing?.createdAt || now,
         updatedAt: now,
       };
+      const prevBatches = state.inventoryBatches;
       setState((prev) => ({
         ...prev,
         inventoryBatches: input.isNew
@@ -5409,7 +5736,13 @@ export function useErpController() {
           : prev.inventoryBatches.map((b) => (b.id === batId ? { ...b, ...batch } : b)),
       }));
       if (authMode === 'supabase' && activeCompanyId) {
-        await saveSupabaseRecord('inventoryBatches', batId, { ...batch }, input.isNew, activeCompanyId);
+        try {
+          await saveSupabaseRecord('inventoryBatches', batId, { ...batch }, input.isNew, activeCompanyId);
+        } catch (err) {
+          setState((prev) => ({ ...prev, inventoryBatches: prevBatches }));
+          toast.error(`Gagal menyimpan batch ke database: ${err instanceof Error ? err.message : 'Kesalahan jaringan'}`);
+          return false;
+        }
       }
       await recordAudit('Inventory', `Simpan Batch ${cleanBatch}`, batId, prod.sku);
       toast.success(`Batch ${cleanBatch} (${prod.sku}) tersimpan.`);
@@ -5426,12 +5759,19 @@ export function useErpController() {
       }
       const target = state.inventoryBatches.find((b) => b.id === batchId);
       if (!target) return;
+      const prevBatches = state.inventoryBatches;
       setState((prev) => ({
         ...prev,
         inventoryBatches: prev.inventoryBatches.filter((b) => b.id !== batchId),
       }));
       if (authMode === 'supabase' && activeCompanyId) {
-        await deleteSupabaseRecord('inventoryBatches', batchId, activeCompanyId);
+        try {
+          await deleteSupabaseRecord('inventoryBatches', batchId, activeCompanyId);
+        } catch (err) {
+          setState((prev) => ({ ...prev, inventoryBatches: prevBatches }));
+          toast.error(`Gagal menghapus batch di database: ${err instanceof Error ? err.message : 'Kesalahan jaringan'}`);
+          return;
+        }
       }
       await recordAudit('Inventory', `Hapus Batch ${target.batchNumber}`, batchId, target.batchNumber);
       toast.success(`Batch ${target.batchNumber} dihapus.`);
@@ -5462,6 +5802,7 @@ export function useErpController() {
         lockedAt: now,
         updatedAt: now,
       };
+      const prevClosings = state.periodClosings;
       setState((prev) => {
         const exists = prev.periodClosings.some((p) => p.periodKey === periodKey || p.id === docId);
         return {
@@ -5474,7 +5815,13 @@ export function useErpController() {
         };
       });
       if (authMode === 'supabase' && activeCompanyId) {
-        await upsertPeriodOrBudget('periodClosings', docId, { ...record }, activeCompanyId);
+        try {
+          await upsertPeriodOrBudget('periodClosings', docId, { ...record }, activeCompanyId);
+        } catch (err) {
+          setState((prev) => ({ ...prev, periodClosings: prevClosings }));
+          toast.error(`Gagal menyimpan kunci periode ke database: ${err instanceof Error ? err.message : 'Kesalahan jaringan'}`);
+          return false;
+        }
       }
       await recordAudit(
         'Accounting',
@@ -5522,6 +5869,7 @@ export function useErpController() {
         updatedBy: currentUser.uid,
         updatedAt: now,
       };
+      const prevBudgets = state.budgets;
       setState((prev) => {
         const exists = prev.budgets.some((b) => b.periodKey === input.periodKey || b.id === docId);
         return {
@@ -5534,7 +5882,13 @@ export function useErpController() {
         };
       });
       if (authMode === 'supabase' && activeCompanyId) {
-        await upsertPeriodOrBudget('budgets', docId, { ...budget }, activeCompanyId);
+        try {
+          await upsertPeriodOrBudget('budgets', docId, { ...budget }, activeCompanyId);
+        } catch (err) {
+          setState((prev) => ({ ...prev, budgets: prevBudgets }));
+          toast.error(`Gagal menyimpan budget ke database: ${err instanceof Error ? err.message : 'Kesalahan jaringan'}`);
+          return false;
+        }
       }
       await recordAudit('Accounting', `Simpan Budget ${input.periodKey}`, docId, input.periodKey);
       toast.success(`Target & Budget periode ${input.periodKey} tersimpan.`);
@@ -5557,6 +5911,8 @@ export function useErpController() {
         ? state.salesOrders.find((s) => s.id === inv.referenceOrderId)
         : undefined;
 
+      const prevInvoices = state.invoices;
+      const prevSos = state.salesOrders;
       setState((prev) => ({
         ...prev,
         invoices: prev.invoices.map((i) =>
@@ -5569,9 +5925,15 @@ export function useErpController() {
           : prev.salesOrders,
       }));
       if (authMode === 'supabase' && activeCompanyId) {
-        await saveSupabaseRecord('invoices', invoiceId, { taxInvoiceNumber: cleanTaxNo }, false, activeCompanyId);
-        if (linkedSo) {
-          await saveSupabaseRecord('salesOrders', linkedSo.id, { taxInvoiceNumber: cleanTaxNo }, false, activeCompanyId);
+        try {
+          await saveSupabaseRecord('invoices', invoiceId, { taxInvoiceNumber: cleanTaxNo }, false, activeCompanyId);
+          if (linkedSo) {
+            await saveSupabaseRecord('salesOrders', linkedSo.id, { taxInvoiceNumber: cleanTaxNo }, false, activeCompanyId);
+          }
+        } catch (err) {
+          setState((prev) => ({ ...prev, invoices: prevInvoices, salesOrders: prevSos }));
+          toast.error(`Gagal menyimpan Nomor Faktur Pajak ke database: ${err instanceof Error ? err.message : 'Kesalahan jaringan'}`);
+          return false;
         }
       }
       await recordAudit(
@@ -5594,12 +5956,19 @@ export function useErpController() {
       }
       const target = state.goodsReturns.find((r) => r.id === returnId);
       if (!target) return false;
+      const prevReturns = state.goodsReturns;
       setState((prev) => ({
         ...prev,
         goodsReturns: prev.goodsReturns.filter((r) => r.id !== returnId),
       }));
       if (authMode === 'supabase' && activeCompanyId) {
-        await deleteSupabaseRecord('goodsReturns', returnId, activeCompanyId);
+        try {
+          await deleteSupabaseRecord('goodsReturns', returnId, activeCompanyId);
+        } catch (err) {
+          setState((prev) => ({ ...prev, goodsReturns: prevReturns }));
+          toast.error(`Gagal menghapus retur dari database: ${err instanceof Error ? err.message : 'Kesalahan jaringan'}`);
+          return false;
+        }
       }
       await recordAudit(
         target.returnType === 'PURCHASE_RETURN' ? 'Purchase Order' : 'Sales Order',
@@ -5621,12 +5990,19 @@ export function useErpController() {
       }
       const target = state.vendorRfqs.find((r) => r.id === rfqId);
       if (!target) return false;
+      const prevRfqs = state.vendorRfqs;
       setState((prev) => ({
         ...prev,
         vendorRfqs: prev.vendorRfqs.filter((r) => r.id !== rfqId),
       }));
       if (authMode === 'supabase' && activeCompanyId) {
-        await deleteSupabaseRecord('vendorRfqs', rfqId, activeCompanyId);
+        try {
+          await deleteSupabaseRecord('vendorRfqs', rfqId, activeCompanyId);
+        } catch (err) {
+          setState((prev) => ({ ...prev, vendorRfqs: prevRfqs }));
+          toast.error(`Gagal menghapus RFQ dari database: ${err instanceof Error ? err.message : 'Kesalahan jaringan'}`);
+          return false;
+        }
       }
       await recordAudit('Purchase Order', `Hapus RFQ ${target.rfqNumber}`, rfqId, target.rfqNumber);
       toast.success(`RFQ ${target.rfqNumber} dihapus permanen.`);
@@ -5643,12 +6019,19 @@ export function useErpController() {
       }
       const target = state.salesQuotations.find((q) => q.id === quotationId);
       if (!target) return false;
+      const prevQuotes = state.salesQuotations;
       setState((prev) => ({
         ...prev,
         salesQuotations: prev.salesQuotations.filter((q) => q.id !== quotationId),
       }));
       if (authMode === 'supabase' && activeCompanyId) {
-        await deleteSupabaseRecord('salesQuotations', quotationId, activeCompanyId);
+        try {
+          await deleteSupabaseRecord('salesQuotations', quotationId, activeCompanyId);
+        } catch (err) {
+          setState((prev) => ({ ...prev, salesQuotations: prevQuotes }));
+          toast.error(`Gagal menghapus quotation dari database: ${err instanceof Error ? err.message : 'Kesalahan jaringan'}`);
+          return false;
+        }
       }
       await recordAudit(
         'Sales Order',
@@ -5670,12 +6053,19 @@ export function useErpController() {
       }
       const target = state.stockMovements.find((m) => m.id === movementId);
       if (!target) return false;
+      const prevMovements = state.stockMovements;
       setState((prev) => ({
         ...prev,
         stockMovements: prev.stockMovements.filter((m) => m.id !== movementId),
       }));
       if (authMode === 'supabase' && activeCompanyId) {
-        await deleteSupabaseRecord('stockMovements', movementId, activeCompanyId);
+        try {
+          await deleteSupabaseRecord('stockMovements', movementId, activeCompanyId);
+        } catch (err) {
+          setState((prev) => ({ ...prev, stockMovements: prevMovements }));
+          toast.error(`Gagal menghapus mutasi stok dari database: ${err instanceof Error ? err.message : 'Kesalahan jaringan'}`);
+          return false;
+        }
       }
       await recordAudit(
         'Inventory',
@@ -5697,12 +6087,19 @@ export function useErpController() {
       }
       const target = state.chartOfAccounts.find((a) => a.id === accountId);
       if (!target) return false;
+      const prevAccounts = state.chartOfAccounts;
       setState((prev) => ({
         ...prev,
         chartOfAccounts: prev.chartOfAccounts.filter((a) => a.id !== accountId),
       }));
       if (authMode === 'supabase' && activeCompanyId) {
-        await deleteSupabaseRecord('chartOfAccounts', accountId, activeCompanyId);
+        try {
+          await deleteSupabaseRecord('chartOfAccounts', accountId, activeCompanyId);
+        } catch (err) {
+          setState((prev) => ({ ...prev, chartOfAccounts: prevAccounts }));
+          toast.error(`Gagal menghapus akun CoA dari database: ${err instanceof Error ? err.message : 'Kesalahan jaringan'}`);
+          return false;
+        }
       }
       await recordAudit('Accounting', `Hapus Akun CoA ${target.code}`, accountId, target.name);
       toast.success(`Akun ${target.code} — ${target.name} dihapus permanen.`);
@@ -5719,12 +6116,19 @@ export function useErpController() {
       }
       const target = state.invoices.find((i) => i.id === invoiceId);
       if (!target) return false;
+      const prevInvoices = state.invoices;
       setState((prev) => ({
         ...prev,
         invoices: prev.invoices.filter((i) => i.id !== invoiceId),
       }));
       if (authMode === 'supabase' && activeCompanyId) {
-        await deleteInvoicesWithPayments([invoiceId], activeCompanyId);
+        try {
+          await deleteInvoicesWithPayments([invoiceId], activeCompanyId);
+        } catch (err) {
+          setState((prev) => ({ ...prev, invoices: prevInvoices }));
+          toast.error(`Gagal menghapus invoice dari database: ${err instanceof Error ? err.message : 'Kesalahan jaringan'}`);
+          return false;
+        }
       }
       await recordAudit(
         'Accounting',
@@ -5746,12 +6150,19 @@ export function useErpController() {
       }
       const target = state.periodClosings.find((p) => p.id === periodId);
       if (!target) return false;
+      const prevClosings = state.periodClosings;
       setState((prev) => ({
         ...prev,
         periodClosings: prev.periodClosings.filter((p) => p.id !== periodId),
       }));
       if (authMode === 'supabase' && activeCompanyId) {
-        await deleteSupabaseRecord('periodClosings', periodId, activeCompanyId);
+        try {
+          await deleteSupabaseRecord('periodClosings', periodId, activeCompanyId);
+        } catch (err) {
+          setState((prev) => ({ ...prev, periodClosings: prevClosings }));
+          toast.error(`Gagal menghapus catatan tutup periode: ${err instanceof Error ? err.message : 'Kesalahan jaringan'}`);
+          return false;
+        }
       }
       await recordAudit(
         'Accounting',
@@ -5776,12 +6187,19 @@ export function useErpController() {
         toast.error('Target budget periode tersebut belum tersimpan di database.');
         return false;
       }
+      const prevBudgets = state.budgets;
       setState((prev) => ({
         ...prev,
         budgets: prev.budgets.filter((b) => b.id !== budgetId),
       }));
       if (authMode === 'supabase' && activeCompanyId) {
-        await deleteSupabaseRecord('budgets', budgetId, activeCompanyId);
+        try {
+          await deleteSupabaseRecord('budgets', budgetId, activeCompanyId);
+        } catch (err) {
+          setState((prev) => ({ ...prev, budgets: prevBudgets }));
+          toast.error(`Gagal menghapus budget dari database: ${err instanceof Error ? err.message : 'Kesalahan jaringan'}`);
+          return false;
+        }
       }
       await recordAudit(
         'Accounting',
@@ -5801,12 +6219,19 @@ export function useErpController() {
         toast.error('Hanya Direktur yang dapat menghapus riwayat audit.');
         return false;
       }
+      const prevAuditLogs = state.auditLogs;
       setState((prev) => ({
         ...prev,
         auditLogs: prev.auditLogs.filter((l) => l.id !== logId),
       }));
       if (authMode === 'supabase' && activeCompanyId) {
-        await deleteSupabaseRecord('auditLogs', logId, activeCompanyId);
+        try {
+          await deleteSupabaseRecord('auditLogs', logId, activeCompanyId);
+        } catch (err) {
+          setState((prev) => ({ ...prev, auditLogs: prevAuditLogs }));
+          toast.error(`Gagal menghapus audit log dari database: ${err instanceof Error ? err.message : 'Kesalahan jaringan'}`);
+          return false;
+        }
       }
       toast.success('Entri Audit Trail dihapus permanen.');
       return true;
@@ -5820,12 +6245,19 @@ export function useErpController() {
         toast.error('Hanya Direktur yang dapat menghapus notifikasi sistem.');
         return false;
       }
+      const prevNotifs = state.notifications;
       setState((prev) => ({
         ...prev,
         notifications: prev.notifications.filter((n) => n.id !== notifId),
       }));
       if (authMode === 'supabase' && activeCompanyId) {
-        await deleteSupabaseRecord('notifications', notifId, activeCompanyId);
+        try {
+          await deleteSupabaseRecord('notifications', notifId, activeCompanyId);
+        } catch (err) {
+          setState((prev) => ({ ...prev, notifications: prevNotifs }));
+          toast.error(`Gagal menghapus notifikasi dari database: ${err instanceof Error ? err.message : 'Kesalahan jaringan'}`);
+          return false;
+        }
       }
       toast.success('Notifikasi sistem dihapus permanen.');
       return true;
@@ -5851,19 +6283,29 @@ export function useErpController() {
       const uniqueIds = Array.from(new Set(ids)).filter(Boolean);
       if (uniqueIds.length === 0) return 0;
       const idSet = new Set(uniqueIds);
+      let prevList: unknown = undefined;
       setState((prev) => {
         const list = prev[stateKey];
         if (!Array.isArray(list)) return prev;
+        prevList = list;
         return {
           ...prev,
           [stateKey]: (list as unknown as Array<{ id: string }>).filter((item) => !idSet.has(item.id)),
         };
       });
       if (authMode === 'supabase' && activeCompanyId) {
-        await deleteSupabaseMixedEntries(
-          uniqueIds.map((id) => ({ col: collectionKey, id })),
-          activeCompanyId
-        );
+        try {
+          await deleteSupabaseMixedEntries(
+            uniqueIds.map((id) => ({ col: collectionKey, id })),
+            activeCompanyId
+          );
+        } catch (err) {
+          if (prevList !== undefined) {
+            setState((prev) => ({ ...prev, [stateKey]: prevList as ErpState[K] }));
+          }
+          toast.error(`Gagal menghapus massal ${label} di database: ${err instanceof Error ? err.message : 'Kesalahan jaringan'}`);
+          return 0;
+        }
       }
       await ensureSeedLocked();
       await recordAudit(auditModule, `Hapus Massal ${label}`, 'bulk_delete', `${uniqueIds.length} ${label}`);
@@ -5884,12 +6326,19 @@ export function useErpController() {
       );
       if (uniqueIds.length === 0) return 0;
       const idSet = new Set(uniqueIds);
+      const prevPos = state.purchaseOrders;
       setState((prev) => ({
         ...prev,
         purchaseOrders: prev.purchaseOrders.filter((p) => !idSet.has(p.id)),
       }));
       if (authMode === 'supabase' && activeCompanyId) {
-        await deletePurchaseOrdersWithLogs(uniqueIds, activeCompanyId);
+        try {
+          await deletePurchaseOrdersWithLogs(uniqueIds, activeCompanyId);
+        } catch (err) {
+          setState((prev) => ({ ...prev, purchaseOrders: prevPos }));
+          toast.error(`Gagal menghapus massal PO dari database: ${err instanceof Error ? err.message : 'Kesalahan jaringan'}`);
+          return 0;
+        }
       }
       await ensureSeedLocked();
       await recordAudit('Procurement', 'Hapus Massal Purchase Order', 'bulk_po', `${uniqueIds.length} PO`);
@@ -5951,6 +6400,30 @@ export function useErpController() {
         };
         const approvedBy = currentUser.uid;
         const directorApprovedBy = needsDirector ? currentUser.uid : po.directorApprovedBy;
+        if (authMode === 'supabase' && activeCompanyId) {
+          try {
+            await saveSupabaseRecord(
+              'purchaseOrders',
+              poId,
+              {
+                status: 'Approved by Manager',
+                approvedBy,
+                ...(directorApprovedBy ? { directorApprovedBy } : {}),
+              },
+              false,
+              activeCompanyId
+            );
+            try {
+              await appendPoLog(poId, logEntry, activeCompanyId);
+            } catch (logErr) {
+              console.warn('[bulkApprovePurchaseOrders] appendPoLog non-fatal:', logErr);
+            }
+          } catch (err) {
+            toast.error(`Gagal approve ${po.poNumber}: ${err instanceof Error ? err.message : 'Kesalahan database'}`);
+            skippedCount += 1;
+            continue;
+          }
+        }
         updatedMap.set(poId, {
           ...po,
           status: 'Approved by Manager',
@@ -5959,20 +6432,6 @@ export function useErpController() {
           updatedAt: now,
           logs: [...(po.logs || []), logEntry],
         });
-        if (authMode === 'supabase' && activeCompanyId) {
-          await saveSupabaseRecord(
-            'purchaseOrders',
-            poId,
-            {
-              status: 'Approved by Manager',
-              approvedBy,
-              ...(directorApprovedBy ? { directorApprovedBy } : {}),
-            },
-            false,
-            activeCompanyId
-          );
-          await appendPoLog(poId, logEntry, activeCompanyId);
-        }
         approvedCount += 1;
       }
 
@@ -6045,10 +6504,15 @@ export function useErpController() {
       for (const qId of uniqueIds) {
         const q = state.salesQuotations.find((x) => x.id === qId);
         if (!q || q.status === 'Converted' || q.status === status) continue;
-        updatedIds.add(qId);
         if (authMode === 'supabase' && activeCompanyId) {
-          await saveSupabaseRecord('salesQuotations', qId, { status }, false, activeCompanyId);
+          try {
+            await saveSupabaseRecord('salesQuotations', qId, { status }, false, activeCompanyId);
+          } catch (err) {
+            toast.error(`Gagal memperbarui ${q.quotationNumber}: ${err instanceof Error ? err.message : 'Kesalahan database'}`);
+            continue;
+          }
         }
+        updatedIds.add(qId);
       }
       if (updatedIds.size === 0) {
         toast.info('Tidak ada Quotation non-Converted yang diperbarui.');
@@ -6105,10 +6569,15 @@ export function useErpController() {
       for (const retId of uniqueIds) {
         const ret = state.goodsReturns.find((r) => r.id === retId);
         if (!ret || ret.status !== 'Pending') continue;
-        updated.add(retId);
         if (authMode === 'supabase' && activeCompanyId) {
-          await saveSupabaseRecord('goodsReturns', retId, { status: 'Cancelled' }, false, activeCompanyId);
+          try {
+            await saveSupabaseRecord('goodsReturns', retId, { status: 'Cancelled' }, false, activeCompanyId);
+          } catch (err) {
+            toast.error(`Gagal membatalkan ${ret.returnNumber}: ${err instanceof Error ? err.message : 'Kesalahan database'}`);
+            continue;
+          }
         }
+        updated.add(retId);
       }
       if (updated.size === 0) {
         toast.info('Hanya retur berstatus Pending yang dapat dibatalkan.');
@@ -6155,16 +6624,21 @@ export function useErpController() {
       for (const sId of uniqueIds) {
         const target = state.suppliers.find((s) => s.id === sId);
         if (!target) continue;
-        updated.add(sId);
         if (authMode === 'supabase' && activeCompanyId) {
-          await saveSupabaseRecord(
-            'suppliers',
-            sId,
-            { verificationStatus: status, verifiedBy: currentUser.uid, verifiedAt: now, active },
-            false,
-            activeCompanyId
-          );
+          try {
+            await saveSupabaseRecord(
+              'suppliers',
+              sId,
+              { verificationStatus: status, verifiedBy: currentUser.uid, verifiedAt: now, active },
+              false,
+              activeCompanyId
+            );
+          } catch (err) {
+            toast.error(`Gagal memverifikasi ${target.name}: ${err instanceof Error ? err.message : 'Kesalahan database'}`);
+            continue;
+          }
         }
+        updated.add(sId);
       }
       if (updated.size === 0) return 0;
       setState((prev) => ({
@@ -6199,15 +6673,22 @@ export function useErpController() {
         return 0;
       }
       const idSet = new Set(deletable);
+      const prevUsers = state.users;
       setState((prev) => ({
         ...prev,
         users: prev.users.filter((u) => !idSet.has(u.uid)),
       }));
       if (authMode === 'supabase' && activeCompanyId) {
-        await deleteSupabaseMixedEntries(
-          deletable.map((id) => ({ col: 'users' as const, id })),
-          activeCompanyId
-        );
+        try {
+          await deleteSupabaseMixedEntries(
+            deletable.map((id) => ({ col: 'users' as const, id })),
+            activeCompanyId
+          );
+        } catch (err) {
+          setState((prev) => ({ ...prev, users: prevUsers }));
+          toast.error(`Gagal menghapus massal user di database: ${err instanceof Error ? err.message : 'Kesalahan jaringan'}`);
+          return 0;
+        }
       }
       await recordAudit('System', 'Hapus Massal User', 'bulk_users', `${deletable.length} user`);
       toast.success(`${deletable.length} user dihapus.`);
@@ -6249,10 +6730,15 @@ export function useErpController() {
           lockedSkipped += 1;
           continue;
         }
-        updatedIds.add(entryId);
         if (authMode === 'supabase' && activeCompanyId) {
-          await saveSupabaseRecord('journalEntries', entryId, { status: 'Void' }, false, activeCompanyId);
+          try {
+            await saveSupabaseRecord('journalEntries', entryId, { status: 'Void' }, false, activeCompanyId);
+          } catch (err) {
+            toast.error(`Gagal void jurnal ${target.entryNumber}: ${err instanceof Error ? err.message : 'Kesalahan database'}`);
+            continue;
+          }
         }
+        updatedIds.add(entryId);
       }
 
       if (updatedIds.size > 0) {
@@ -6296,12 +6782,19 @@ export function useErpController() {
       );
       if (uniqueIds.length === 0) return 0;
       const idSet = new Set(uniqueIds);
+      const prevInvoices = state.invoices;
       setState((prev) => ({
         ...prev,
         invoices: prev.invoices.filter((i) => !idSet.has(i.id)),
       }));
       if (authMode === 'supabase' && activeCompanyId) {
-        await deleteInvoicesWithPayments(uniqueIds, activeCompanyId);
+        try {
+          await deleteInvoicesWithPayments(uniqueIds, activeCompanyId);
+        } catch (err) {
+          setState((prev) => ({ ...prev, invoices: prevInvoices }));
+          toast.error(`Gagal menghapus massal invoice dari database: ${err instanceof Error ? err.message : 'Kesalahan jaringan'}`);
+          return 0;
+        }
       }
       await recordAudit('Accounting', 'Hapus Massal Invoice AP/AR', 'bulk_inv', `${uniqueIds.length} invoice`);
       toast.success(`${uniqueIds.length} Invoice dihapus permanen.`);
@@ -6324,10 +6817,15 @@ export function useErpController() {
       const updatedReadMap = new Map<string, string[]>();
       for (const n of toMark) {
         const readBy = Array.from(new Set([...(n.readBy || []), currentUser.uid]));
-        updatedReadMap.set(n.id, readBy);
         if (authMode === 'supabase' && activeCompanyId) {
-          await markNotificationReadInSupabase(n.id, readBy, activeCompanyId);
+          try {
+            await markNotificationReadInSupabase(n.id, readBy, activeCompanyId);
+          } catch (err) {
+            toast.error(`Gagal menandai notifikasi dibaca: ${err instanceof Error ? err.message : 'Kesalahan database'}`);
+            continue;
+          }
         }
+        updatedReadMap.set(n.id, readBy);
       }
       setState((prev) => ({
         ...prev,

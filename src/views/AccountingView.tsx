@@ -5472,14 +5472,16 @@ export function AccountingView({ erp }: { erp: ErpController }) {
                   const paymentLabel = chosenAcc
                     ? `${payMethod} · ${chosenAcc.code} ${chosenAcc.name}`
                     : payMethod;
-                  await erp.recordInvoicePayment(payInvoice.id, {
+                  const ok = await erp.recordInvoicePayment(payInvoice.id, {
                     amount: Number(payAmount),
                     paymentMethod: paymentLabel,
                     cashBankAccountId: chosenAcc?.id,
                     referenceNo: payRef,
                     notes: payNotes,
                   });
-                  setPayInvoice(null);
+                  if (ok) {
+                    setPayInvoice(null);
+                  }
                 }}
               >
                 <DialogBody>
@@ -6007,7 +6009,7 @@ export function AccountingView({ erp }: { erp: ErpController }) {
                     const inv = m.matchedInvoice!;
                     const payAmt = Math.min(m.bankRow.amount, inv.balanceDue);
                     if (payAmt <= 0) continue;
-                    await erp.recordInvoicePayment(inv.id, {
+                    const ok = await erp.recordInvoicePayment(inv.id, {
                       amount: payAmt,
                       paymentMethod: chosenAcc
                         ? `Transfer Bank · ${chosenAcc.code} ${chosenAcc.name}`
@@ -6016,7 +6018,7 @@ export function AccountingView({ erp }: { erp: ErpController }) {
                       referenceNo: m.bankRow.referenceHint || `MUTASI-${m.bankRow.date}`,
                       notes: m.bankRow.description,
                     });
-                    okCount += 1;
+                    if (ok) okCount += 1;
                   }
                   if (okCount > 0) {
                     toast.success(`${okCount} pembayaran invoice dari mutasi bank berhasil diposting.`);

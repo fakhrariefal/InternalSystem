@@ -988,15 +988,24 @@ const CAMEL_TO_SNAKE_FIELD: Record<string, string> = {
   actorName: 'actor_name',
   actorEmail: 'actor_email',
   actorRole: 'actor_role',
+  recordedBy: 'recorded_by',
   recordedByName: 'recorded_by_name',
+  paidAt: 'paid_at',
+  paymentMethod: 'payment_method',
+  referenceNo: 'reference_no',
+  invoiceId: 'invoice_id',
   purchaseOrderId: 'purchase_order_id',
   salesOrderId: 'sales_order_id',
+  userId: 'user_id',
+  profileId: 'profile_id',
   targetRoles: 'target_roles',
   readBy: 'read_by',
   linkModule: 'link_module',
 };
 
 const NULLABLE_UUID_COLUMNS = new Set([
+  'auth_user_id',
+  'claimed_from_user_id',
   'category_id',
   'supplier_id',
   'customer_id',
@@ -1021,11 +1030,147 @@ const NULLABLE_UUID_COLUMNS = new Set([
   'reference_id',
 ]);
 
-function serializePayload(
+export const TABLE_ALLOWED_COLUMNS: Record<ErpTableName, ReadonlySet<string>> = {
+  companies: new Set([
+    'id', 'company_name', 'tagline', 'npwp', 'address', 'phone', 'email', 'logo_url',
+    'bank_name', 'bank_account_number', 'bank_account_holder', 'manager_approval_limit_idr',
+    'default_exchange_rate_usd_idr', 'tax_rate_percent', 'is_pkp', 'supplier_categories',
+    'initial_seed_completed', 'updated_by', 'created_at', 'updated_at',
+  ]),
+  profiles: new Set([
+    'id', 'auth_user_id', 'company_id', 'email', 'display_name', 'role', 'department',
+    'active', 'photo_url', 'claimed_from_user_id', 'created_at', 'updated_at',
+  ]),
+  warehouses: new Set([
+    'id', 'company_id', 'code', 'name', 'address', 'pic_name', 'phone', 'active',
+    'created_at', 'updated_at',
+  ]),
+  categories: new Set(['id', 'company_id', 'code', 'name', 'description', 'created_at']),
+  uoms: new Set(['id', 'company_id', 'code', 'name', 'created_at']),
+  suppliers: new Set([
+    'id', 'company_id', 'code', 'name', 'vendor_category', 'nib', 'npwp', 'tax_status',
+    'address', 'contact_person', 'phone', 'email', 'bank_name', 'bank_account',
+    'payment_scheme', 'payment_term_days', 'default_currency', 'nib_doc_url', 'nib_file_name',
+    'npwp_doc_url', 'npwp_file_name', 'ktp_director_doc_url', 'ktp_director_file_name',
+    'verification_status', 'verified_by', 'verified_at', 'active', 'created_by',
+    'created_at', 'updated_at',
+  ]),
+  customers: new Set([
+    'id', 'company_id', 'code', 'name', 'nib', 'npwp', 'tax_status', 'address',
+    'billing_address', 'shipping_address', 'contact_person', 'phone', 'email',
+    'pic_purchasing_name', 'pic_purchasing_phone', 'pic_warehouse_name', 'pic_warehouse_phone',
+    'pic_finance_name', 'pic_finance_phone', 'payment_scheme', 'credit_limit',
+    'payment_term_days', 'contract_prices', 'nib_doc_url', 'nib_file_name', 'npwp_doc_url',
+    'npwp_file_name', 'verification_status', 'verified_by', 'verified_at', 'active',
+    'created_by', 'created_at', 'updated_at',
+  ]),
+  products: new Set([
+    'id', 'company_id', 'sku', 'name', 'category_id', 'category_name', 'uom_code',
+    'description', 'image_url', 'buy_price', 'sell_price', 'currency', 'min_stock',
+    'max_stock', 'track_serial_or_expiry', 'is_service', 'warehouse_stocks', 'active',
+    'created_by', 'created_at', 'updated_at',
+  ]),
+  purchase_orders: new Set([
+    'id', 'company_id', 'po_number', 'supplier_id', 'supplier_name', 'warehouse_id',
+    'warehouse_name', 'currency', 'exchange_rate', 'status', 'items', 'subtotal',
+    'tax_amount', 'total_amount', 'expected_date', 'notes', 'payment_term',
+    'payment_term_custom', 'incoterm', 'delivery_location', 'terms_and_conditions',
+    'attachment_urls', 'approval_tier_required', 'director_approved_by', 'created_by',
+    'created_by_name', 'approved_by', 'created_at', 'updated_at',
+  ]),
+  purchase_order_logs: new Set([
+    'id', 'company_id', 'purchase_order_id', 'action', 'actor_id', 'actor_name',
+    'note', 'timestamp',
+  ]),
+  sales_quotations: new Set([
+    'id', 'company_id', 'quotation_number', 'customer_id', 'customer_name', 'warehouse_id',
+    'warehouse_name', 'currency', 'status', 'items', 'subtotal', 'tax_amount',
+    'total_amount', 'valid_until', 'validity_period', 'lead_time', 'payment_term',
+    'payment_term_custom', 'incoterm', 'delivery_location', 'terms_and_conditions',
+    'opening_text', 'notes', 'converted_so_id', 'converted_so_number', 'created_by',
+    'created_by_name', 'created_at', 'updated_at',
+  ]),
+  sales_orders: new Set([
+    'id', 'company_id', 'so_number', 'customer_id', 'customer_name', 'warehouse_id',
+    'warehouse_name', 'currency', 'status', 'items', 'subtotal', 'tax_amount',
+    'total_amount', 'due_date', 'invoice_number', 'tax_invoice_number', 'quotation_id',
+    'quotation_number', 'pod_image_url', 'pod_file_name', 'pod_receiver_name',
+    'pod_timestamp', 'notes', 'payment_term', 'payment_term_custom', 'incoterm',
+    'delivery_location', 'terms_and_conditions', 'created_by', 'created_by_name',
+    'created_at', 'updated_at',
+  ]),
+  vendor_rfqs: new Set([
+    'id', 'company_id', 'rfq_number', 'title', 'warehouse_id', 'warehouse_name',
+    'deadline_date', 'status', 'items', 'invited_supplier_ids', 'quotes',
+    'awarded_supplier_id', 'awarded_po_id', 'awarded_po_number', 'opening_text', 'notes',
+    'created_by', 'created_by_name', 'created_at', 'updated_at',
+  ]),
+  goods_returns: new Set([
+    'id', 'company_id', 'return_number', 'return_type', 'status', 'reference_order_id',
+    'reference_order_number', 'counterparty_id', 'counterparty_name', 'warehouse_id',
+    'warehouse_name', 'currency', 'return_date', 'items', 'subtotal', 'tax_amount',
+    'total_amount', 'reason', 'created_by', 'created_by_name', 'completed_by',
+    'created_at', 'updated_at',
+  ]),
+  inventory_batches: new Set([
+    'id', 'company_id', 'product_id', 'product_sku', 'product_name', 'warehouse_id',
+    'warehouse_name', 'batch_number', 'serial_number', 'qty', 'warranty_until',
+    'expiry_date', 'status', 'notes', 'created_by', 'created_at', 'updated_at',
+  ]),
+  stock_movements: new Set([
+    'id', 'company_id', 'movement_number', 'type', 'reference_type', 'reference_id',
+    'reference_number', 'product_id', 'product_sku', 'product_name', 'warehouse_id',
+    'warehouse_name', 'target_warehouse_id', 'target_warehouse_name', 'quantity_delta',
+    'before_qty', 'after_qty', 'unit_cost', 'notes', 'created_by', 'created_by_name',
+    'created_at',
+  ]),
+  invoices: new Set([
+    'id', 'company_id', 'invoice_number', 'ledger_type', 'counterparty_id',
+    'counterparty_name', 'reference_order_id', 'reference_order_number',
+    'tax_invoice_number', 'currency', 'exchange_rate', 'total_amount', 'paid_amount',
+    'balance_due', 'status', 'issue_date', 'due_date', 'created_by', 'created_at',
+    'updated_at',
+  ]),
+  invoice_payments: new Set([
+    'id', 'company_id', 'invoice_id', 'amount', 'currency', 'exchange_rate',
+    'payment_method', 'reference_no', 'notes', 'recorded_by', 'recorded_by_name',
+    'paid_at',
+  ]),
+  chart_of_accounts: new Set([
+    'id', 'company_id', 'code', 'name', 'category', 'normal_balance',
+    'opening_balance_idr', 'description', 'active', 'created_by', 'created_at',
+    'updated_at',
+  ]),
+  journal_entries: new Set([
+    'id', 'company_id', 'entry_number', 'entry_date', 'journal_type', 'reference_type',
+    'reference_id', 'reference_number', 'description', 'lines', 'total_debit_idr',
+    'total_credit_idr', 'status', 'created_by', 'created_by_name', 'created_at',
+    'updated_at',
+  ]),
+  accounting_period_locks: new Set([
+    'id', 'company_id', 'period_key', 'locked', 'notes', 'locked_by', 'locked_by_name',
+    'locked_at', 'updated_at',
+  ]),
+  monthly_budgets: new Set([
+    'id', 'company_id', 'period_key', 'target_revenue_idr', 'max_cogs_idr',
+    'max_opex_idr', 'notes', 'updated_by', 'updated_at',
+  ]),
+  audit_logs: new Set([
+    'id', 'company_id', 'module', 'action', 'target_id', 'target_label', 'actor_id',
+    'actor_email', 'actor_role', 'details', 'created_at',
+  ]),
+  notifications: new Set([
+    'id', 'company_id', 'title', 'message', 'severity', 'target_roles', 'read_by',
+    'link_module', 'created_at',
+  ]),
+};
+
+export function serializePayload(
   table: ErpTableName,
   payload: Record<string, unknown>,
   companyId?: string
 ): Record<string, unknown> {
+  const allowedCols = TABLE_ALLOWED_COLUMNS[table];
   const row: Record<string, unknown> = {};
   for (const [key, val] of Object.entries(payload)) {
     if (val === undefined) continue;
@@ -1037,13 +1182,15 @@ function serializePayload(
     if (table === 'invoices' && key === 'payments') continue;
 
     const col = CAMEL_TO_SNAKE_FIELD[key] || key;
+    if (!allowedCols.has(col)) continue;
+
     if (NULLABLE_UUID_COLUMNS.has(col)) {
       row[col] = toNullableUuid(val);
     } else {
       row[col] = val;
     }
   }
-  if (companyId && table !== 'companies') {
+  if (companyId && table !== 'companies' && allowedCols.has('company_id')) {
     row.company_id = companyId;
   }
   return row;
@@ -1754,13 +1901,14 @@ export async function saveSupabaseRecord(
     return;
   }
 
+  const allowedCols = TABLE_ALLOWED_COLUMNS[table];
   const row = serializePayload(table, payload, companyId);
   if (isNew) {
     row.id = docId;
-    if (!row.created_at && table !== 'accounting_period_locks' && table !== 'monthly_budgets') {
+    if (!row.created_at && allowedCols.has('created_at')) {
       row.created_at = now;
     }
-    if (!row.updated_at && table !== 'categories' && table !== 'uoms' && table !== 'stock_movements' && table !== 'audit_logs' && table !== 'notifications') {
+    if (!row.updated_at && allowedCols.has('updated_at')) {
       row.updated_at = now;
     }
     const { error } = await supabase.from(table).insert(row);
@@ -1770,7 +1918,7 @@ export async function saveSupabaseRecord(
     delete row.company_id;
     delete row.created_by;
     delete row.created_at;
-    if (table !== 'categories' && table !== 'uoms' && table !== 'stock_movements' && table !== 'audit_logs' && table !== 'notifications') {
+    if (allowedCols.has('updated_at')) {
       row.updated_at = now;
     }
     const { error } = await supabase.from(table).update(row).eq('id', docId).eq('company_id', companyId);

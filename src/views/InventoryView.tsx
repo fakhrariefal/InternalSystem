@@ -981,13 +981,13 @@ export function InventoryView({ erp }: { erp: ErpController }) {
                   className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-2xl"
                   onSubmit={async (e) => {
                     e.preventDefault();
-                    await erp.issueGoods({
+                    const ok = await erp.issueGoods({
                       productId: giProdId,
                       warehouseId: giWhId,
                       qty: Number(giQty),
                       notes: giNotes,
                     });
-                    setGiNotes('');
+                    if (ok) setGiNotes('');
                   }}
                 >
                   <div className="space-y-1">
@@ -1059,14 +1059,14 @@ export function InventoryView({ erp }: { erp: ErpController }) {
                   className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-2xl"
                   onSubmit={async (e) => {
                     e.preventDefault();
-                    await erp.transferStock({
+                    const ok = await erp.transferStock({
                       productId: trProdId,
                       fromWarehouseId: trFromWh,
                       toWarehouseId: trToWh,
                       qty: Number(trQty),
                       notes: trNotes,
                     });
-                    setTrNotes('');
+                    if (ok) setTrNotes('');
                   }}
                 >
                   <div className="md:col-span-2 space-y-1">
@@ -1162,13 +1162,13 @@ export function InventoryView({ erp }: { erp: ErpController }) {
                   className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-2xl"
                   onSubmit={async (e) => {
                     e.preventDefault();
-                    await erp.recordStockOpname({
+                    const ok = await erp.recordStockOpname({
                       productId: opProdId,
                       warehouseId: opWhId,
                       countedQty: Number(opCounted),
                       notes: opNotes,
                     });
-                    setOpNotes('');
+                    if (ok) setOpNotes('');
                   }}
                 >
                   <div className="space-y-1">

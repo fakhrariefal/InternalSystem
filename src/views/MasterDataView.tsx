@@ -2709,7 +2709,7 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                   defaultStocks[w.id] = editingProduct?.warehouseStocks[w.id] ?? 0;
                 });
               }
-              await erp.saveProduct({
+              const ok = await erp.saveProduct({
                 isNew: !editingProduct,
                 id: editingProduct?.id || '',
                 sku: pSku,
@@ -2728,7 +2728,9 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                 active: true,
                 photoFile: pPhotoFile,
               });
-              setProductModalOpen(false);
+              if (ok) {
+                setProductModalOpen(false);
+              }
             }}
           >
             <DialogBody>
