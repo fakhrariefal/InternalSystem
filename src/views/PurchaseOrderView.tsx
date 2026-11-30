@@ -165,6 +165,7 @@ export function PurchaseOrderView({ erp }: { erp: ErpController }) {
   const [poPage, setPoPage] = useState(1);
   const [poPageSize, setPoPageSize] = useState(25);
   const [createOpen, setCreateOpen] = useState(false);
+  const [isSubmittingPo, setIsSubmittingPo] = useState(false);
   const [selectedPoId, setSelectedPoId] = useState<string | null>(null);
   const [confirmDeletePo, setConfirmDeletePo] = useState<PurchaseOrder | null>(null);
   const [confirmItemDelete, setConfirmItemDelete] = useState<{
@@ -1763,25 +1764,33 @@ export function PurchaseOrderView({ erp }: { erp: ErpController }) {
             className="flex flex-col flex-1 min-h-0"
             onSubmit={async (e) => {
               e.preventDefault();
-              const ok = await erp.createPurchaseOrder({
-                supplierId,
-                warehouseId,
-                currency,
-                expectedDate,
-                notes,
-                paymentTerm: poPaymentTerm,
-                paymentTermCustom: poPaymentTermCustom,
-                incoterm: poIncoterm,
-                deliveryLocation: poDeliveryLocation,
-                termsAndConditions: poTerms,
-                items: draftItems,
-                submitImmediately: true,
-                attachmentFile: docFile,
-              });
-              if (ok) {
-                setCreateOpen(false);
-                setDocFile(null);
-                setNotes('');
+              if (isSubmittingPo) return;
+              setIsSubmittingPo(true);
+              try {
+                const ok = await erp.createPurchaseOrder({
+                  supplierId,
+                  warehouseId,
+                  currency,
+                  expectedDate,
+                  notes,
+                  paymentTerm: poPaymentTerm,
+                  paymentTermCustom: poPaymentTermCustom,
+                  incoterm: poIncoterm,
+                  deliveryLocation: poDeliveryLocation,
+                  termsAndConditions: poTerms,
+                  items: draftItems,
+                  submitImmediately: true,
+                  attachmentFile: docFile,
+                });
+                if (ok !== false) {
+                  setCreateOpen(false);
+                  setDocFile(null);
+                  setNotes('');
+                }
+              } catch (err) {
+                toast.error(err instanceof Error ? err.message : 'Gagal membuat Purchase Order.');
+              } finally {
+                setIsSubmittingPo(false);
               }
             }}
           >
@@ -2218,8 +2227,8 @@ export function PurchaseOrderView({ erp }: { erp: ErpController }) {
                 <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
                   Batal
                 </Button>
-                <Button type="submit" variant="accent" disabled={!supplierEligibility.allowed}>
-                  Simpan &amp; Ajukan Approval
+                <Button type="submit" variant="accent" disabled={isSubmittingPo || !supplierEligibility.allowed}>
+                  {isSubmittingPo ? 'Menyimpan...' : 'Simpan & Ajukan Approval'}
                 </Button>
               </div>
             </DialogFooter>
