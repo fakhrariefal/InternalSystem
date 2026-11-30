@@ -2207,6 +2207,88 @@ export function useErpController() {
           ? currentUser.uid
           : po.directorApprovedBy;
 
+      const existingAp = state.invoices.find(
+        (inv) => inv.referenceOrderId === po.id && inv.ledgerType === 'AP'
+      );
+      let newApInvoice: AccountingInvoice | null = null;
+      let autoJournal: JournalEntry | null = null;
+
+      if (!existingAp && (nextStatus === 'Closed' || nextStatus === 'Fully Received')) {
+        const supplier = state.suppliers.find((s) => s.id === po.supplierId);
+        const subtotal = po.subtotal ?? 0;
+        const taxAmount = po.taxAmount ?? 0;
+        const totalAmount = po.totalAmount ?? 0;
+        const dueDate = new Date(Date.now() + (supplier?.paymentTermDays ?? 30) * 86400000)
+          .toISOString()
+          .slice(0, 10);
+
+        newApInvoice = {
+          id: makeId('inv_ap'),
+          invoiceNumber: `INV-AP-${Date.now().toString().slice(-6)}`,
+          ledgerType: 'AP',
+          counterpartyId: po.supplierId,
+          counterpartyName: po.supplierName,
+          referenceOrderId: po.id,
+          referenceOrderNumber: po.poNumber,
+          currency: po.currency,
+          exchangeRate: po.exchangeRate || state.settings.defaultExchangeRateUsdIdr,
+          totalAmount,
+          paidAmount: 0,
+          balanceDue: totalAmount,
+          status: 'UNPAID',
+          issueDate: now.slice(0, 10),
+          dueDate,
+          createdBy: currentUser.uid,
+          createdAt: now,
+          updatedAt: now,
+          payments: [],
+        };
+
+        const fxRate = po.exchangeRate || state.settings.defaultExchangeRateUsdIdr;
+        const subtotalIdr = convertToIdr(subtotal, po.currency, fxRate);
+        const totalApIdr = convertToIdr(totalAmount, po.currency, fxRate);
+        const taxIdr = convertToIdr(taxAmount, po.currency, fxRate);
+
+        autoJournal = buildResolvedJournalEntry({
+          entryDate: now.slice(0, 10),
+          journalType: 'Pembelian (AP)',
+          referenceType: 'INVOICE_AP',
+          referenceId: newApInvoice.id,
+          referenceNumber: newApInvoice.invoiceNumber,
+          description: `Closing / PO Received ${po.poNumber} — ${po.supplierName || 'Supplier'}`,
+          rawLines: [
+            {
+              preferredAccountId: 'coa_1301',
+              fallbackCode: '1301',
+              fallbackName: 'Persediaan Barang Dagang',
+              debitIdr: subtotalIdr,
+              creditIdr: 0,
+              memo: `Persediaan PO ${po.poNumber}`,
+            },
+            ...(taxIdr > 0
+              ? [
+                  {
+                    preferredAccountId: 'coa_1401',
+                    fallbackCode: '1401',
+                    fallbackName: 'PPN Masukan',
+                    debitIdr: taxIdr,
+                    creditIdr: 0,
+                    memo: `PPN Masukan ${newApInvoice.invoiceNumber}`,
+                  },
+                ]
+              : []),
+            {
+              preferredAccountId: 'coa_2101',
+              fallbackCode: '2101',
+              fallbackName: 'Hutang Usaha (AP)',
+              debitIdr: 0,
+              creditIdr: totalApIdr,
+              memo: `Hutang ${po.supplierName || ''}`,
+            },
+          ],
+        });
+      }
+
       setState((prev) => ({
         ...prev,
         purchaseOrders: prev.purchaseOrders.map((p) =>
@@ -2221,6 +2303,8 @@ export function useErpController() {
               }
             : p
         ),
+        invoices: newApInvoice ? [newApInvoice, ...prev.invoices] : prev.invoices,
+        journalEntries: autoJournal ? [autoJournal, ...prev.journalEntries] : prev.journalEntries,
       }));
 
       if (authMode === 'supabase' && activeCompanyId) {
@@ -2236,11 +2320,23 @@ export function useErpController() {
           activeCompanyId
         );
         await appendPoLog(poId, logEntry, activeCompanyId);
+        if (newApInvoice) {
+          const invPayload = { ...newApInvoice };
+          delete (invPayload as any).payments;
+          await saveSupabaseRecord('invoices', newApInvoice.id, invPayload, true, activeCompanyId);
+        }
+        if (autoJournal) {
+          await saveSupabaseRecord('journalEntries', autoJournal.id, { ...autoJournal }, true, activeCompanyId);
+        }
       }
       await recordAudit('Procurement', `${po.poNumber} -> ${nextStatus}`, poId, po.poNumber);
-      toast.success(`${po.poNumber} diperbarui ke ${nextStatus}.`);
+      toast.success(
+        newApInvoice
+          ? `${po.poNumber} diperbarui ke ${nextStatus}. AP (${newApInvoice.invoiceNumber}) & Hutang Usaha tercatat otomatis.`
+          : `${po.poNumber} diperbarui ke ${nextStatus}.`
+      );
     },
-    [activeCompanyId, authMode, currentUser, recordAudit, state.purchaseOrders, state.settings.defaultExchangeRateUsdIdr, state.settings.managerApprovalLimitIdr, state.suppliers]
+    [activeCompanyId, authMode, buildResolvedJournalEntry, currentUser, recordAudit, state.invoices, state.purchaseOrders, state.settings.defaultExchangeRateUsdIdr, state.settings.managerApprovalLimitIdr, state.suppliers]
   );
 
   const deletePurchaseOrder = useCallback(
@@ -5971,6 +6067,127 @@ export function useErpController() {
     [bulkDeleteFlatCollection]
   );
 
+  const syncMissingPoApInvoices = useCallback(async (): Promise<number> => {
+    if (!currentUser || !hasPermission(currentUser.role, 'accounting:write')) {
+      toast.error('Hanya Akunting atau Direktur yang dapat menyinkronkan jurnal PO-to-GL.');
+      return 0;
+    }
+    const relevantPos = state.purchaseOrders.filter((p) =>
+      ['Partially Received', 'Fully Received', 'Closed'].includes(p.status)
+    );
+    let syncedCount = 0;
+    const now = new Date().toISOString();
+    const newInvoices: AccountingInvoice[] = [];
+    const newJournals: JournalEntry[] = [];
+
+    for (const po of relevantPos) {
+      const hasAp = state.invoices.some(
+        (inv) => inv.referenceOrderId === po.id && inv.ledgerType === 'AP'
+      );
+      if (!hasAp) {
+        const supplier = state.suppliers.find((s) => s.id === po.supplierId);
+        const subtotal = po.subtotal ?? 0;
+        const taxAmount = po.taxAmount ?? 0;
+        const totalAmount = po.totalAmount ?? 0;
+        const dueDate = new Date(Date.now() + (supplier?.paymentTermDays ?? 30) * 86400000)
+          .toISOString()
+          .slice(0, 10);
+
+        const newApInvoice: AccountingInvoice = {
+          id: makeId('inv_ap'),
+          invoiceNumber: `INV-AP-${Date.now().toString().slice(-6)}_${syncedCount}`,
+          ledgerType: 'AP',
+          counterpartyId: po.supplierId,
+          counterpartyName: po.supplierName,
+          referenceOrderId: po.id,
+          referenceOrderNumber: po.poNumber,
+          currency: po.currency,
+          exchangeRate: po.exchangeRate || state.settings.defaultExchangeRateUsdIdr,
+          totalAmount,
+          paidAmount: 0,
+          balanceDue: totalAmount,
+          status: 'UNPAID',
+          issueDate: now.slice(0, 10),
+          dueDate,
+          createdBy: currentUser.uid,
+          createdAt: now,
+          updatedAt: now,
+          payments: [],
+        };
+
+        const fxRate = po.exchangeRate || state.settings.defaultExchangeRateUsdIdr;
+        const subtotalIdr = convertToIdr(subtotal, po.currency, fxRate);
+        const totalApIdr = convertToIdr(totalAmount, po.currency, fxRate);
+        const taxIdr = convertToIdr(taxAmount, po.currency, fxRate);
+
+        const autoJournal = buildResolvedJournalEntry({
+          entryDate: now.slice(0, 10),
+          journalType: 'Pembelian (AP)',
+          referenceType: 'INVOICE_AP',
+          referenceId: newApInvoice.id,
+          referenceNumber: newApInvoice.invoiceNumber,
+          description: `Sync PO-to-GL ${po.poNumber} — ${po.supplierName || 'Supplier'}`,
+          rawLines: [
+            {
+              preferredAccountId: 'coa_1301',
+              fallbackCode: '1301',
+              fallbackName: 'Persediaan Barang Dagang',
+              debitIdr: subtotalIdr,
+              creditIdr: 0,
+              memo: `Persediaan PO ${po.poNumber}`,
+            },
+            ...(taxIdr > 0
+              ? [
+                  {
+                    preferredAccountId: 'coa_1401',
+                    fallbackCode: '1401',
+                    fallbackName: 'PPN Masukan',
+                    debitIdr: taxIdr,
+                    creditIdr: 0,
+                    memo: `PPN Masukan ${newApInvoice.invoiceNumber}`,
+                  },
+                ]
+              : []),
+            {
+              preferredAccountId: 'coa_2101',
+              fallbackCode: '2101',
+              fallbackName: 'Hutang Usaha (AP)',
+              debitIdr: 0,
+              creditIdr: totalApIdr,
+              memo: `Hutang ${po.supplierName || ''}`,
+            },
+          ],
+        });
+
+        newInvoices.push(newApInvoice);
+        if (autoJournal) newJournals.push(autoJournal);
+        syncedCount += 1;
+
+        if (authMode === 'supabase' && activeCompanyId) {
+          const invPayload = { ...newApInvoice };
+          delete (invPayload as any).payments;
+          await saveSupabaseRecord('invoices', newApInvoice.id, invPayload, true, activeCompanyId);
+          if (autoJournal) {
+            await saveSupabaseRecord('journalEntries', autoJournal.id, { ...autoJournal }, true, activeCompanyId);
+          }
+        }
+      }
+    }
+
+    if (syncedCount > 0) {
+      setState((prev) => ({
+        ...prev,
+        invoices: [...newInvoices, ...prev.invoices],
+        journalEntries: [...newJournals, ...prev.journalEntries],
+      }));
+      await recordAudit('Accounting', `Sinkronisasi PO-to-GL Batch`, 'sync_po_gl', `${syncedCount} PO disinkronkan`);
+      toast.success(`${syncedCount} Purchase Order berhasil disinkronkan ke GL (Hutang Usaha / AP).`);
+    } else {
+      toast.info('Semua Purchase Order sudah tersinkronisasi ke GL.');
+    }
+    return syncedCount;
+  }, [activeCompanyId, authMode, buildResolvedJournalEntry, currentUser, recordAudit, state.invoices, state.purchaseOrders, state.settings.defaultExchangeRateUsdIdr, state.suppliers]);
+
   const resetTotalDatabase = useCallback(async (): Promise<boolean> => {
     if (!currentUser || !hasPermission(currentUser.role, 'master:users')) {
       toast.error('Hanya Direktur yang berhak mengosongkan seluruh database.');
@@ -6109,6 +6326,7 @@ export function useErpController() {
     seedingDatabase,
     seedInitialData,
     resetTotalDatabase,
+    syncMissingPoApInvoices,
   };
 }
 export type ErpController = ReturnType<typeof useErpController>;

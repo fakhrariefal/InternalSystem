@@ -615,6 +615,123 @@ export function PurchaseOrderView({ erp }: { erp: ErpController }) {
         {/* TAB 1: PURCHASE ORDERS                                          */}
         {/* =============================================================== */}
         <TabsContent value="orders" className="space-y-4">
+          {(() => {
+            const relevantPos = state.purchaseOrders.filter((p) =>
+              ['Partially Received', 'Fully Received', 'Closed'].includes(p.status)
+            );
+            let syncedCount = 0;
+            const unsyncedPos: PurchaseOrder[] = [];
+
+            relevantPos.forEach((po) => {
+              const hasAp = state.invoices.some(
+                (inv) => inv.referenceOrderId === po.id && inv.ledgerType === 'AP'
+              );
+              if (hasAp) {
+                syncedCount += 1;
+              } else {
+                unsyncedPos.push(po);
+              }
+            });
+
+            const poSyncStats = {
+              totalRelevant: relevantPos.length,
+              syncedCount,
+              unsyncedPos,
+            };
+
+            return (
+              <Card className="border border-slate-200 bg-gradient-to-r from-slate-50 via-white to-blue-50/30">
+                <CardContent className="p-4 sm:p-5 space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-start gap-3">
+                      <div className={`p-2.5 rounded-xl ${poSyncStats.unsyncedPos.length > 0 ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'}`}>
+                        {poSyncStats.unsyncedPos.length > 0 ? (
+                          <AlertTriangle className="h-5 w-5" />
+                        ) : (
+                          <ShieldCheck className="h-5 w-5" />
+                        )}
+                      </div>
+                      <div>
+                        <div className="text-sm font-bold text-[#0B1B3A] flex items-center gap-2">
+                          <span>Status Sinkronisasi PO-to-GL (Buku Besar AP)</span>
+                          <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold uppercase ${poSyncStats.unsyncedPos.length > 0 ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>
+                            {poSyncStats.unsyncedPos.length > 0 ? `${poSyncStats.unsyncedPos.length} Pending Sync` : '100% Sync OK'}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-600 mt-0.5">
+                          Memantau otomatis keterkaitan Purchase Order (Received/Closed) terhadap Faktur AP dan Entri Jurnal Hutang Usaha di Buku Besar.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      {poSyncStats.unsyncedPos.length > 0 && (
+                        <Button
+                          type="button"
+                          variant="accent"
+                          size="sm"
+                          onClick={async () => {
+                            await erp.syncMissingPoApInvoices();
+                          }}
+                          className="bg-[#154C7E] hover:bg-[#0B1B3A] text-white text-xs"
+                        >
+                          <GitCompare className="h-3.5 w-3.5 mr-1" />
+                          Sinkronkan {poSyncStats.unsyncedPos.length} PO ke GL
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-slate-100 text-xs">
+                    <div className="rounded-lg bg-white p-2.5 border border-slate-200/70 shadow-xs">
+                      <div className="text-slate-500 text-[11px]">PO Relevan (Recv/Closed)</div>
+                      <div className="text-base font-bold font-mono text-[#0B1B3A] mt-0.5">
+                        {poSyncStats.totalRelevant}
+                      </div>
+                    </div>
+                    <div className="rounded-lg bg-white p-2.5 border border-slate-200/70 shadow-xs">
+                      <div className="text-slate-500 text-[11px]">Tersinkron (GL / AP)</div>
+                      <div className="text-base font-bold font-mono text-emerald-600 mt-0.5">
+                        {poSyncStats.syncedCount}
+                      </div>
+                    </div>
+                    <div className="rounded-lg bg-white p-2.5 border border-slate-200/70 shadow-xs">
+                      <div className="text-slate-500 text-[11px]">Belum Berjurnal AP</div>
+                      <div className={`text-base font-bold font-mono mt-0.5 ${poSyncStats.unsyncedPos.length > 0 ? 'text-amber-600' : 'text-slate-700'}`}>
+                        {poSyncStats.unsyncedPos.length}
+                      </div>
+                    </div>
+                    <div className="rounded-lg bg-white p-2.5 border border-slate-200/70 shadow-xs">
+                      <div className="text-slate-500 text-[11px]">Rasio Kepatuhan GL</div>
+                      <div className="text-base font-bold font-mono text-[#154C7E] mt-0.5">
+                        {poSyncStats.totalRelevant > 0
+                          ? `${Math.round((poSyncStats.syncedCount / poSyncStats.totalRelevant) * 100)}%`
+                          : '100%'}
+                      </div>
+                    </div>
+                  </div>
+
+                  {poSyncStats.unsyncedPos.length > 0 && (
+                    <div className="rounded-lg bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900 space-y-1.5">
+                      <div className="font-semibold flex items-center gap-1.5 text-amber-950">
+                        <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
+                        <span>Perhatian: Ditemukan {poSyncStats.unsyncedPos.length} Purchase Order tanpa Entri AP / Hutang Usaha</span>
+                      </div>
+                      <div className="text-[11px] text-amber-800 flex flex-wrap items-center gap-1.5">
+                        <span>Nomor PO tertinggal:</span>
+                        {poSyncStats.unsyncedPos.map((p) => (
+                          <span key={p.id} className="font-mono bg-amber-100 text-amber-900 px-1.5 py-0.5 rounded text-[10px] font-bold">
+                            {p.poNumber} ({formatCurrency(p.totalAmount, p.currency)})
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            );
+          })()}
+
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
             <div className="flex flex-nowrap overflow-x-auto no-scrollbar max-w-full sm:flex-wrap items-center gap-1.5 bg-[#EBF3FA]/70 border border-slate-200/80 p-1 rounded-lg sm:w-fit">
               {[
@@ -1663,6 +1780,8 @@ export function PurchaseOrderView({ erp }: { erp: ErpController }) {
               });
               if (ok) {
                 setCreateOpen(false);
+                setDocFile(null);
+                setNotes('');
               }
             }}
           >
