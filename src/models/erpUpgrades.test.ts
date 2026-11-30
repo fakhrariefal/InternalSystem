@@ -8,6 +8,7 @@ import {
   computePph23Summary,
   computeStockReservationMap,
   computeTrendDeltaPercent,
+  computeWarehouseStockReservationMap,
   filterByPeriodPreset,
   formatAuditDiffDetails,
   getProductStockBreakdown,
@@ -154,3 +155,70 @@ test('e-Faktur export, PPh 23 summary, Audit diffs, and CSV master import work c
   assert.equal(imported.errors.length, 1);
   assert.equal(imported.products[0].sku, 'SKU-NEW-1');
 });
+
+test('Warehouse-scoped stock breakdown separates reservations per warehouse and supports excluding an SO', () => {
+  const seed = createInitialSeedState();
+  const prod = seed.products.find((p) => !p.isService)!;
+  const wh1 = seed.warehouses[0].id;
+  const wh2 = seed.warehouses[1].id;
+
+  const soWh1 = {
+    ...seed.salesOrders[0],
+    id: 'so_w1',
+    warehouseId: wh1,
+    status: 'Partially Delivered' as const,
+    items: [
+      {
+        productId: prod.id,
+        sku: prod.sku,
+        productName: prod.name,
+        uomCode: prod.uomCode,
+        qty: 8,
+        fulfilledQty: 3,
+        unitPrice: prod.sellPrice,
+        lineTotal: 8 * prod.sellPrice,
+      },
+    ],
+  };
+
+  const soWh2 = {
+    ...seed.salesOrders[0],
+    id: 'so_w2',
+    warehouseId: wh2,
+    status: 'Confirmed' as const,
+    items: [
+      {
+        productId: prod.id,
+        sku: prod.sku,
+        productName: prod.name,
+        uomCode: prod.uomCode,
+        qty: 4,
+        fulfilledQty: 0,
+        unitPrice: prod.sellPrice,
+        lineTotal: 4 * prod.sellPrice,
+      },
+    ],
+  };
+
+  const whMap = computeWarehouseStockReservationMap([soWh1, soWh2], seed.products);
+  assert.equal(whMap[`${wh1}::${prod.id}`], 5);
+  assert.equal(whMap[`${wh2}::${prod.id}`], 4);
+
+  const bd1 = getProductStockBreakdown(
+    prod.id,
+    { products: seed.products, salesOrders: [soWh1, soWh2] },
+    wh1
+  );
+  assert.equal(bd1.onHand, prod.warehouseStocks[wh1] ?? 0);
+  assert.equal(bd1.reserved, 5);
+  assert.equal(bd1.available, Math.max(0, (prod.warehouseStocks[wh1] ?? 0) - 5));
+
+  const bd1Excluded = getProductStockBreakdown(
+    prod.id,
+    { products: seed.products, salesOrders: [soWh1, soWh2] },
+    wh1,
+    soWh1.id
+  );
+  assert.equal(bd1Excluded.reserved, 0);
+});
+

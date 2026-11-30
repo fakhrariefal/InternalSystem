@@ -60,6 +60,7 @@ import {
   calculateOrderTotals,
   checkSoStockAvailability,
   computeOpenArForCustomerIdr,
+  computeWarehouseReservedByProduct,
   convertToIdr,
   findSeededDummyOrderTargets,
   formatCurrency,
@@ -174,6 +175,8 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
   const [deliverNotes, setDeliverNotes] = useState('');
   const [podReceiverName, setPodReceiverName] = useState('');
   const [podFile, setPodFile] = useState<File | null>(null);
+  const [isSubmittingSo, setIsSubmittingSo] = useState(false);
+  const [isSubmittingQt, setIsSubmittingQt] = useState(false);
 
   type DraftOrderRow = {
     productId: string;
@@ -292,6 +295,79 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
   useEffect(() => {
     setQtPage(1);
   }, [qtPeriod]);
+
+  useEffect(() => {
+    if (!customerId && state.customers.length > 0) {
+      const firstCus = state.customers[0];
+      const firstWh = state.warehouses.find((w) => w.id === warehouseId) || state.warehouses[0];
+      const mapped = mapCustomerToPaymentTerm(firstCus);
+      setCustomerId(firstCus.id);
+      setSoPaymentTerm(mapped.paymentTerm);
+      setSoPaymentTermCustom(mapped.paymentTermCustom);
+      setDueDate(computeDueDateFromPaymentTerm(mapped.paymentTerm, mapped.paymentTermCustom));
+      setSoDeliveryLocation((prev) => prev || getDefaultSalesDeliveryLocation(soIncoterm, firstCus, firstWh));
+    }
+  }, [customerId, soIncoterm, state.customers, state.warehouses, warehouseId]);
+
+  useEffect(() => {
+    if (!warehouseId && state.warehouses.length > 0) {
+      setWarehouseId(state.warehouses[0].id);
+    }
+  }, [state.warehouses, warehouseId]);
+
+  useEffect(() => {
+    if (state.products.length > 0 && draftItems.length === 1 && !draftItems[0].productId && !draftItems[0].isManualService) {
+      const firstProd = state.products[0];
+      const cus = state.customers.find((c) => c.id === customerId) || state.customers[0];
+      const resolved = resolveEffectiveUnitPrice(cus, firstProd, 5, currency, rate);
+      setDraftItems([{
+        productId: firstProd.id,
+        qty: 5,
+        unitPrice: resolved.unitPrice,
+        isService: Boolean(firstProd.isService),
+        isManualService: false,
+        productName: firstProd.name,
+        sku: firstProd.sku,
+        uomCode: firstProd.uomCode,
+      }]);
+    }
+  }, [currency, customerId, draftItems, rate, state.customers, state.products]);
+
+  useEffect(() => {
+    if (!qtCustomerId && state.customers.length > 0) {
+      const firstCus = state.customers[0];
+      const firstWh = state.warehouses.find((w) => w.id === qtWarehouseId) || state.warehouses[0];
+      const mapped = mapCustomerToPaymentTerm(firstCus);
+      setQtCustomerId(firstCus.id);
+      setQtPaymentTerm(mapped.paymentTerm);
+      setQtPaymentTermCustom(mapped.paymentTermCustom);
+      setQtDeliveryLocation((prev) => prev || getDefaultSalesDeliveryLocation(qtIncoterm, firstCus, firstWh));
+    }
+  }, [qtCustomerId, qtIncoterm, qtWarehouseId, state.customers, state.warehouses]);
+
+  useEffect(() => {
+    if (!qtWarehouseId && state.warehouses.length > 0) {
+      setQtWarehouseId(state.warehouses[0].id);
+    }
+  }, [qtWarehouseId, state.warehouses]);
+
+  useEffect(() => {
+    if (state.products.length > 0 && qtItems.length === 1 && !qtItems[0].productId && !qtItems[0].isManualService) {
+      const firstProd = state.products[0];
+      const cus = state.customers.find((c) => c.id === qtCustomerId) || state.customers[0];
+      const resolved = resolveEffectiveUnitPrice(cus, firstProd, 10, qtCurrency, rate);
+      setQtItems([{
+        productId: firstProd.id,
+        qty: 10,
+        unitPrice: resolved.unitPrice,
+        isService: Boolean(firstProd.isService),
+        isManualService: false,
+        productName: firstProd.name,
+        sku: firstProd.sku,
+        uomCode: firstProd.uomCode,
+      }]);
+    }
+  }, [qtCurrency, qtCustomerId, qtItems, rate, state.customers, state.products]);
 
   useEffect(() => {
     if (!cloneTarget || (cloneTarget.kind !== 'so' && cloneTarget.kind !== 'quotation')) return;
@@ -463,6 +539,20 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
 
   const companyIsPkp = isCompanyPkp(state.settings);
   const effectiveTaxRate = getEffectiveTaxRatePercent(state.settings);
+  const effectiveCustomerId = customerId || state.customers[0]?.id || '';
+  const effectiveWarehouseId = warehouseId || state.warehouses[0]?.id || '';
+  const effectiveQtCustomerId = qtCustomerId || state.customers[0]?.id || '';
+  const effectiveQtWarehouseId = qtWarehouseId || state.warehouses[0]?.id || '';
+
+  const reservedByProductInWh = useMemo(
+    () =>
+      computeWarehouseReservedByProduct(
+        state.salesOrders,
+        effectiveWarehouseId,
+        state.products
+      ),
+    [effectiveWarehouseId, state.products, state.salesOrders]
+  );
 
   const stockCheck = checkSoStockAvailability(
     draftItems.map((i) => ({
@@ -471,12 +561,13 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
       fulfilledQty: 0,
       isService: i.isService,
     })),
-    warehouseId,
-    state.products
+    effectiveWarehouseId,
+    state.products,
+    reservedByProductInWh
   );
   const totals = calculateOrderTotals(draftItems, effectiveTaxRate);
   const qtTotals = calculateOrderTotals(qtItems, effectiveTaxRate);
-  const selectedCustomer = state.customers.find((c) => c.id === customerId);
+  const selectedCustomer = state.customers.find((c) => c.id === effectiveCustomerId);
   const newOrderAmountIdr = convertToIdr(
     totals.totalAmount,
     currency,
@@ -512,8 +603,8 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
     setSelectedSoId(so.id);
     setDeliverMode(openDelivery);
     const map: Record<string, string> = {};
-    so.items.forEach((it) => {
-      map[it.productId] = String(Math.max(0, it.qty - it.fulfilledQty));
+    so.items.forEach((it, idx) => {
+      map[`line_${idx}`] = String(Math.max(0, it.qty - it.fulfilledQty));
     });
     setDeliverQtys(map);
     setDeliverNotes('');
@@ -2070,27 +2161,75 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
             </DialogDescription>
           </DialogHeader>
           <form
+            noValidate
             className="flex flex-col flex-1 min-h-0"
             onSubmit={async (e) => {
               e.preventDefault();
-              const ok = await erp.createSalesOrder({
-                customerId,
-                warehouseId,
-                currency,
-                dueDate,
-                notes,
-                paymentTerm: soPaymentTerm,
-                paymentTermCustom: soPaymentTermCustom,
-                incoterm: soIncoterm,
-                deliveryLocation: soDeliveryLocation,
-                termsAndConditions: soTerms,
-                quotationId: soSourceQuotationId || undefined,
-                quotationNumber: soSourceQuotationNumber || undefined,
-                items: draftItems,
-                confirmImmediately: stockCheck.sufficient,
-              });
-              if (ok) {
-                setCreateOpen(false);
+              if (isSubmittingSo) return;
+
+              const finalCustomerId = effectiveCustomerId;
+              const finalWarehouseId = effectiveWarehouseId;
+              if (!finalCustomerId || !finalWarehouseId) {
+                toast.error('Data Customer atau Gudang sumber belum tersedia.');
+                return;
+              }
+              if (!dueDate.trim()) {
+                toast.error('Tanggal Jatuh Tempo wajib diisi.');
+                return;
+              }
+              if (draftItems.length === 0) {
+                toast.error('Minimal 1 item produk/jasa wajib diisi.');
+                return;
+              }
+              const invalidManualIdx = draftItems.findIndex(
+                (it) => (it.isManualService || (it.isService && !state.products.some((p) => p.id === it.productId))) && !(it.productName || '').trim()
+              );
+              if (invalidManualIdx >= 0) {
+                toast.error(`Nama jasa pada baris ke-${invalidManualIdx + 1} wajib diisi.`);
+                return;
+              }
+              const invalidQtyIdx = draftItems.findIndex((it) => !it.qty || it.qty <= 0);
+              if (invalidQtyIdx >= 0) {
+                toast.error(`Kuantitas pada baris ke-${invalidQtyIdx + 1} harus lebih dari 0.`);
+                return;
+              }
+              if (soPaymentTerm === 'Custom' && !soPaymentTermCustom.trim()) {
+                toast.error('Termin pembayaran Custom wajib diisi.');
+                return;
+              }
+
+              const finalCust = state.customers.find((c) => c.id === finalCustomerId);
+              const finalWh = state.warehouses.find((w) => w.id === finalWarehouseId);
+              const finalDeliveryLocation =
+                soDeliveryLocation.trim() ||
+                getDefaultSalesDeliveryLocation(soIncoterm, finalCust, finalWh);
+
+              setIsSubmittingSo(true);
+              try {
+                const ok = await erp.createSalesOrder({
+                  customerId: finalCustomerId,
+                  warehouseId: finalWarehouseId,
+                  currency,
+                  dueDate,
+                  notes,
+                  paymentTerm: soPaymentTerm,
+                  paymentTermCustom: soPaymentTermCustom,
+                  incoterm: soIncoterm,
+                  deliveryLocation: finalDeliveryLocation,
+                  termsAndConditions: soTerms,
+                  quotationId: soSourceQuotationId || undefined,
+                  quotationNumber: soSourceQuotationNumber || undefined,
+                  items: draftItems,
+                  confirmImmediately: stockCheck.sufficient,
+                });
+                if (ok) {
+                  setCreateOpen(false);
+                  setNotes('');
+                  setSoSourceQuotationId('');
+                  setSoSourceQuotationNumber('');
+                }
+              } finally {
+                setIsSubmittingSo(false);
               }
             }}
           >
@@ -2308,9 +2447,9 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
                       const prod = state.products.find((p) => p.id === row.productId);
                       const isManualSvc = Boolean(row.isManualService || (row.isService && !prod));
                       const isSvc = Boolean(row.isService || prod?.isService);
-                      const avail = prod?.warehouseStocks[warehouseId] ?? 0;
+                      const avail = prod?.warehouseStocks[effectiveWarehouseId] ?? 0;
                       const breakdown =
-                        prod && !isSvc ? getProductStockBreakdown(prod.id, state) : null;
+                        prod && !isSvc ? getProductStockBreakdown(prod.id, state, effectiveWarehouseId) : null;
                       const lineTotal = (row.qty || 0) * (row.unitPrice || 0);
                       const contractCheck =
                         prod && !isSvc
@@ -2604,11 +2743,15 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
                 </span>
               </div>
               <div className="flex flex-col-reverse sm:flex-row sm:items-center gap-2 shrink-0">
-                <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
+                <Button type="button" variant="outline" disabled={isSubmittingSo} onClick={() => setCreateOpen(false)}>
                   Batal
                 </Button>
-                <Button type="submit" variant="accent" disabled={!buyerEligibility.allowed}>
-                  {stockCheck.sufficient ? 'Simpan & Konfirmasi SO' : 'Simpan sebagai Draft'}
+                <Button type="submit" variant="accent" disabled={!buyerEligibility.allowed || isSubmittingSo}>
+                  {isSubmittingSo
+                    ? 'Menyimpan...'
+                    : stockCheck.sufficient
+                    ? 'Simpan & Konfirmasi SO'
+                    : 'Simpan sebagai Draft'}
                 </Button>
               </div>
             </DialogFooter>
@@ -2656,12 +2799,13 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
 
               {/* Mobile Line Items Cards */}
               <div className="space-y-2.5 md:hidden">
-                {selectedSo.items.map((it) => {
+                {selectedSo.items.map((it, idx) => {
+                  const lineKey = `line_${idx}`;
                   const rem = Math.max(0, it.qty - it.fulfilledQty);
                   const isSvc = isServiceOrderItem(it, state.products);
                   return (
                     <div
-                      key={`m_so_it_${it.productId}`}
+                      key={`m_so_it_${lineKey}_${it.productId}`}
                       className="rounded-lg border border-slate-200 bg-white p-3 space-y-2 text-xs"
                     >
                       <div className="flex items-start justify-between gap-2">
@@ -2705,13 +2849,15 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
                             type="text"
                             inputMode="numeric"
                             pattern="[0-9]*"
-                            value={deliverQtys[it.productId] ?? '0'}
-                            onChange={(e) =>
+                            value={deliverQtys[lineKey] ?? deliverQtys[it.productId] ?? '0'}
+                            onChange={(e) => {
+                              const clean = sanitizeDigits(e.target.value);
+                              const clamped = clean ? String(Math.min(rem, Number(clean))) : '0';
                               setDeliverQtys((prev) => ({
                                 ...prev,
-                                [it.productId]: sanitizeDigits(e.target.value),
-                              }))
-                            }
+                                [lineKey]: clamped,
+                              }));
+                            }}
                             className="text-right font-mono tabular-nums"
                           />
                         </div>
@@ -2734,11 +2880,12 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {selectedSo.items.map((it) => {
+                    {selectedSo.items.map((it, idx) => {
+                      const lineKey = `line_${idx}`;
                       const rem = Math.max(0, it.qty - it.fulfilledQty);
                       const isSvc = isServiceOrderItem(it, state.products);
                       return (
-                        <tr key={it.productId}>
+                        <tr key={`${lineKey}_${it.productId}`}>
                           <td className="py-2.5 px-3">
                             <div className="font-medium text-slate-900 flex items-center gap-1.5 flex-wrap">
                               <span>{it.productName}</span>
@@ -2765,8 +2912,8 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
                                 type="text"
                                 inputMode="numeric"
                                 pattern="[0-9]*"
-                                aria-label={`Qty dikirim ${it.sku}`}
-                                value={deliverQtys[it.productId] ?? '0'}
+                                aria-label={`Qty dikirim ${it.sku} baris ${idx + 1}`}
+                                value={deliverQtys[lineKey] ?? deliverQtys[it.productId] ?? '0'}
                                 onChange={(e) => {
                                   const clean = sanitizeDigits(e.target.value);
                                   const clamped = clean
@@ -2774,7 +2921,7 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
                                     : '0';
                                   setDeliverQtys((prev) => ({
                                     ...prev,
-                                    [it.productId]: clamped,
+                                    [lineKey]: clamped,
                                   }));
                                 }}
                                 className="h-9 w-24 ml-auto text-right font-mono tabular-nums"
@@ -2933,8 +3080,9 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
                       size="sm"
                       onClick={async () => {
                         const map: Record<string, number> = {};
-                        Object.entries(deliverQtys).forEach(([k, v]) => {
-                          map[k] = Number(v) || 0;
+                        selectedSo.items.forEach((it, idx) => {
+                          const lineKey = `line_${idx}`;
+                          map[lineKey] = Number(deliverQtys[lineKey] ?? deliverQtys[it.productId] ?? 0) || 0;
                         });
                         await erp.deliverSalesOrder(selectedSo.id, map, deliverNotes, {
                           receiverName: podReceiverName.trim() || undefined,
@@ -3197,28 +3345,67 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
             </DialogDescription>
           </DialogHeader>
           <form
+            noValidate
             className="flex flex-col flex-1 min-h-0"
             onSubmit={async (e) => {
               e.preventDefault();
-              const ok = await erp.saveSalesQuotation({
-                isNew: true,
-                customerId: qtCustomerId,
-                warehouseId: qtWarehouseId,
-                currency: qtCurrency,
-                validUntil: qtValidUntil,
-                notes: qtNotes,
-                paymentTerm: qtPaymentTerm,
-                paymentTermCustom: qtPaymentTermCustom,
-                incoterm: qtIncoterm,
-                deliveryLocation: qtDeliveryLocation,
-                validityPeriod: qtValidityPeriod,
-                leadTime: qtLeadTime,
-                termsAndConditions: qtTerms,
-                openingText: qtOpeningText,
-                items: qtItems,
-                sendImmediately: true,
-              });
-              if (ok) setQtOpen(false);
+              if (isSubmittingQt) return;
+              const finalCusId = effectiveQtCustomerId;
+              const finalWhId = effectiveQtWarehouseId;
+              if (!finalCusId || !finalWhId) {
+                toast.error('Data Customer atau Gudang sumber belum tersedia.');
+                return;
+              }
+              if (!qtValidUntil.trim()) {
+                toast.error('Tanggal Berlaku Hingga wajib diisi.');
+                return;
+              }
+              if (qtItems.length === 0) {
+                toast.error('Minimal 1 item penawaran wajib diisi.');
+                return;
+              }
+              const invalidManualIdx = qtItems.findIndex(
+                (it) => (it.isManualService || (it.isService && !state.products.some((p) => p.id === it.productId))) && !(it.productName || '').trim()
+              );
+              if (invalidManualIdx >= 0) {
+                toast.error(`Nama jasa pada baris ke-${invalidManualIdx + 1} wajib diisi.`);
+                return;
+              }
+              const invalidQtyIdx = qtItems.findIndex((it) => !it.qty || it.qty <= 0);
+              if (invalidQtyIdx >= 0) {
+                toast.error(`Kuantitas penawaran pada baris ke-${invalidQtyIdx + 1} harus lebih dari 0.`);
+                return;
+              }
+              const cus = state.customers.find((c) => c.id === finalCusId);
+              const wh = state.warehouses.find((w) => w.id === finalWhId);
+              const finalDeliveryLoc =
+                qtDeliveryLocation.trim() ||
+                getDefaultSalesDeliveryLocation(qtIncoterm, cus, wh);
+
+              setIsSubmittingQt(true);
+              try {
+                const ok = await erp.saveSalesQuotation({
+                  isNew: true,
+                  customerId: finalCusId,
+                  warehouseId: finalWhId,
+                  currency: qtCurrency,
+                  validUntil: qtValidUntil,
+                  notes: qtNotes,
+                  paymentTerm: qtPaymentTerm,
+                  paymentTermCustom: qtPaymentTermCustom,
+                  incoterm: qtIncoterm,
+                  deliveryLocation: finalDeliveryLoc,
+                  validityPeriod: qtValidityPeriod,
+                  leadTime: qtLeadTime,
+                  termsAndConditions: qtTerms,
+                  openingText: qtOpeningText,
+                  items: qtItems,
+                  sendImmediately: true,
+                });
+                if (ok) setQtOpen(false);
+              } finally {
+                setIsSubmittingQt(false);
+              }
             }}
           >
             <DialogBody>

@@ -7,8 +7,10 @@ import {
   canTransitionPoStatus,
   canTransitionSoStatus,
   checkSoStockAvailability,
+  computeBalancedIdrSplit,
   computeInvoiceStatus,
   computeOpenArForCustomerIdr,
+  computeWarehouseReservedByProduct,
   convertToIdr,
   DEFAULT_MANAGER_APPROVAL_LIMIT_IDR,
   findSeededDummyAccountingTargets,
@@ -682,10 +684,17 @@ export function useErpController() {
       if (!validation.valid) return null;
 
       const now = new Date().toISOString();
-      const seqNum = state.journalEntries.length + 1 + (params.sequenceOffset || 0);
+      const yearPrefix = `JRN-${(params.entryDate || '').slice(0, 4) || '2026'}-`;
+      const nextBase = buildNextSequentialDocNumber(
+        yearPrefix,
+        state.journalEntries.map((j) => j.entryNumber),
+        1
+      );
+      const baseSeq = Number(nextBase.slice(yearPrefix.length)) || 1;
+      const seqNum = baseSeq + (params.sequenceOffset || 0);
       return {
         id: makeId('jrn'),
-        entryNumber: `JRN-${(params.entryDate || '').slice(0, 4) || '2026'}-${String(seqNum).padStart(4, '0')}`,
+        entryNumber: `${yearPrefix}${String(seqNum).padStart(4, '0')}`,
         entryDate: params.entryDate,
         journalType: params.journalType,
         referenceType: params.referenceType,
@@ -702,7 +711,7 @@ export function useErpController() {
         updatedAt: now,
       };
     },
-    [currentUser, state.chartOfAccounts, state.journalEntries.length]
+    [currentUser, state.chartOfAccounts, state.journalEntries]
   );
 
   // =========================================================================
@@ -2068,10 +2077,21 @@ export function useErpController() {
 
       const attachmentUrls: string[] = [];
       if (input.attachmentFile) {
-        if (authMode === 'supabase') {
-          attachmentUrls.push(await uploadFileToStorage('po-documents', input.attachmentFile, activeCompanyId));
-        } else {
-          attachmentUrls.push(`local://doc/${input.attachmentFile.name}`);
+        try {
+          const uploaded = await uploadPartnerDocument(
+            input.attachmentFile,
+            authMode === 'supabase' ? 'supabase' : 'preview',
+            'po-documents',
+            activeCompanyId
+          );
+          attachmentUrls.push(uploaded.url);
+        } catch (uploadErr) {
+          toast.error(
+            uploadErr instanceof Error
+              ? uploadErr.message
+              : 'Gagal mengunggah dokumen pendukung PO.'
+          );
+          return false;
         }
       }
 
@@ -2127,7 +2147,6 @@ export function useErpController() {
         logs: [initialLog],
       };
 
-      setState((prev) => ({ ...prev, purchaseOrders: [newPo, ...prev.purchaseOrders] }));
       if (authMode === 'supabase' && activeCompanyId) {
         try {
           const poDoc = { ...newPo };
@@ -2144,6 +2163,12 @@ export function useErpController() {
           return false;
         }
       }
+      setState((prev) => ({
+        ...prev,
+        purchaseOrders: prev.purchaseOrders.some((p) => p.id === poId)
+          ? prev.purchaseOrders
+          : [newPo, ...prev.purchaseOrders],
+      }));
       try {
         await recordAudit('Procurement', `Buat ${poNumber}`, poId, poNumber, `Status: ${status}`);
       } catch (audErr) {
@@ -2212,17 +2237,16 @@ export function useErpController() {
       }
 
       const now = new Date().toISOString();
-      const logEntry = {
-        id: makeId('log'),
-        action:
-          nextStatus === 'Approved by Manager' && needsDirector
-            ? 'Disetujui Direktur (Tier High-Value)'
-            : `Status diubah ke ${nextStatus}`,
-        actorId: currentUser.uid,
-        actorName: currentUser.displayName,
-        note: note ? sanitizeString(note, 400) : undefined,
-        timestamp: now,
-      };
+      const isDirectCompletion = nextStatus === 'Closed' || nextStatus === 'Fully Received';
+      if (isDirectCompletion) {
+        const lockCheck = isDateInClosedPeriod(now.slice(0, 10), state.periodClosings);
+        if (lockCheck.locked) {
+          toast.error(
+            `Periode akuntansi ${lockCheck.periodKey} sudah ditutup (Closed). Tidak dapat memposting GR/AP otomatis.`
+          );
+          return;
+        }
+      }
 
       const approvedBy = nextStatus === 'Approved by Manager' ? currentUser.uid : po.approvedBy;
       const directorApprovedBy =
@@ -2230,16 +2254,80 @@ export function useErpController() {
           ? currentUser.uid
           : po.directorApprovedBy;
 
+      const updatedProductsMap: Record<string, Record<string, number>> = {};
+      const newMovements: StockMovement[] = [];
+      let updatedItems = po.items;
+      let autoFulfilledCount = 0;
+
+      if (isDirectCompletion) {
+        const workingStocks: Record<string, Record<string, number>> = {};
+        updatedItems = po.items.map((item, idx) => {
+          const remaining = Math.max(0, Number(item.qty || 0) - Number(item.fulfilledQty || 0));
+          if (remaining <= 0) return item;
+          autoFulfilledCount += 1;
+          const prod = state.products.find((p) => p.id === item.productId);
+          const isService = Boolean(item.isService || prod?.isService);
+          if (!isService && prod) {
+            const baseStocks = workingStocks[prod.id] || { ...prod.warehouseStocks };
+            const beforeQty = baseStocks[po.warehouseId] ?? 0;
+            const afterQty = beforeQty + remaining;
+            workingStocks[prod.id] = {
+              ...baseStocks,
+              [po.warehouseId]: afterQty,
+            };
+            updatedProductsMap[prod.id] = workingStocks[prod.id];
+            newMovements.push({
+              id: makeId('mov'),
+              movementNumber: `GR-${Date.now().toString().slice(-6)}-${idx + 1}`,
+              type: 'GOODS_RECEIPT',
+              referenceType: 'PO',
+              referenceId: po.id,
+              referenceNumber: po.poNumber,
+              productId: prod.id,
+              productSku: prod.sku,
+              productName: prod.name,
+              warehouseId: po.warehouseId,
+              warehouseName: po.warehouseName,
+              quantityDelta: remaining,
+              beforeQty,
+              afterQty,
+              unitCost: item.unitPrice,
+              notes: `Auto Goods Receipt (${nextStatus}) dari ${po.poNumber}`,
+              createdBy: currentUser.uid,
+              createdByName: currentUser.displayName,
+              createdAt: now,
+            });
+          }
+          return {
+            ...item,
+            fulfilledQty: item.qty,
+          };
+        });
+      }
+
+      const logEntry = {
+        id: makeId('log'),
+        action:
+          nextStatus === 'Approved by Manager' && needsDirector
+            ? 'Disetujui Direktur (Tier High-Value)'
+            : autoFulfilledCount > 0
+            ? `Status diubah ke ${nextStatus} (Auto-Fulfill ${autoFulfilledCount} item)`
+            : `Status diubah ke ${nextStatus}`,
+        actorId: currentUser.uid,
+        actorName: currentUser.displayName,
+        note: note ? sanitizeString(note, 400) : undefined,
+        timestamp: now,
+      };
+
       const existingAp = state.invoices.find(
         (inv) => inv.referenceOrderId === po.id && inv.ledgerType === 'AP'
       );
       let newApInvoice: AccountingInvoice | null = null;
       let autoJournal: JournalEntry | null = null;
 
-      if (!existingAp && (nextStatus === 'Closed' || nextStatus === 'Fully Received')) {
+      if (!existingAp && isDirectCompletion) {
         const supplier = state.suppliers.find((s) => s.id === po.supplierId);
         const subtotal = po.subtotal ?? 0;
-        const taxAmount = po.taxAmount ?? 0;
         const totalAmount = po.totalAmount ?? 0;
         const dueDate = new Date(Date.now() + (supplier?.paymentTermDays ?? 30) * 86400000)
           .toISOString()
@@ -2268,9 +2356,27 @@ export function useErpController() {
         };
 
         const fxRate = po.exchangeRate || state.settings.defaultExchangeRateUsdIdr;
-        const subtotalIdr = convertToIdr(subtotal, po.currency, fxRate);
-        const totalApIdr = convertToIdr(totalAmount, po.currency, fxRate);
-        const taxIdr = convertToIdr(taxAmount, po.currency, fxRate);
+        const { stockSubtotal, serviceSubtotal } = splitOrderSubtotalByService(
+          updatedItems,
+          state.products
+        );
+        const {
+          taxIdr,
+          totalIdr: totalApIdr,
+          stockSubtotalIdr,
+          serviceSubtotalIdr,
+        } = computeBalancedIdrSplit(
+          subtotal,
+          totalAmount,
+          po.currency,
+          fxRate,
+          stockSubtotal,
+          serviceSubtotal
+        );
+        const serviceNames = updatedItems
+          .filter((it) => isServiceOrderItem(it, state.products))
+          .map((it) => it.productName)
+          .filter(Boolean);
 
         autoJournal = buildResolvedJournalEntry({
           entryDate: now.slice(0, 10),
@@ -2284,9 +2390,20 @@ export function useErpController() {
               preferredAccountId: 'coa_1301',
               fallbackCode: '1301',
               fallbackName: 'Persediaan Barang Dagang',
-              debitIdr: subtotalIdr,
+              debitIdr: stockSubtotalIdr,
               creditIdr: 0,
               memo: `Persediaan PO ${po.poNumber}`,
+            },
+            {
+              preferredAccountId: 'coa_6103',
+              fallbackCode: '6103',
+              fallbackName: 'Beban Ekspedisi & Pengiriman',
+              debitIdr: serviceSubtotalIdr,
+              creditIdr: 0,
+              memo:
+                serviceNames.length > 0
+                  ? `${serviceNames.join(', ')} (${po.poNumber})`
+                  : `Beban Jasa / Non-Stok (${po.poNumber})`,
             },
             ...(taxIdr > 0
               ? [
@@ -2312,12 +2429,17 @@ export function useErpController() {
         });
       }
 
+      const prevSnapshot = state;
       setState((prev) => ({
         ...prev,
+        products: prev.products.map((p) =>
+          updatedProductsMap[p.id] ? { ...p, warehouseStocks: updatedProductsMap[p.id], updatedAt: now } : p
+        ),
         purchaseOrders: prev.purchaseOrders.map((p) =>
           p.id === poId
             ? {
                 ...p,
+                items: updatedItems,
                 status: nextStatus,
                 approvedBy,
                 ...(directorApprovedBy ? { directorApprovedBy } : {}),
@@ -2326,40 +2448,63 @@ export function useErpController() {
               }
             : p
         ),
+        stockMovements: newMovements.length > 0 ? [...newMovements, ...prev.stockMovements] : prev.stockMovements,
         invoices: newApInvoice ? [newApInvoice, ...prev.invoices] : prev.invoices,
         journalEntries: autoJournal ? [autoJournal, ...prev.journalEntries] : prev.journalEntries,
       }));
 
       if (authMode === 'supabase' && activeCompanyId) {
-        await saveSupabaseRecord(
-          'purchaseOrders',
-          poId,
-          {
-            status: nextStatus,
-            approvedBy,
-            ...(directorApprovedBy ? { directorApprovedBy } : {}),
-          },
-          false,
-          activeCompanyId
-        );
-        await appendPoLog(poId, logEntry, activeCompanyId);
-        if (newApInvoice) {
-          const invPayload = { ...newApInvoice };
-          delete (invPayload as any).payments;
-          await saveSupabaseRecord('invoices', newApInvoice.id, invPayload, true, activeCompanyId);
-        }
-        if (autoJournal) {
-          await saveSupabaseRecord('journalEntries', autoJournal.id, { ...autoJournal }, true, activeCompanyId);
+        try {
+          for (const [pid, stocks] of Object.entries(updatedProductsMap)) {
+            await saveSupabaseRecord('products', pid, { warehouseStocks: stocks }, false, activeCompanyId);
+          }
+          for (const mov of newMovements) {
+            await createImmutableRecord('stockMovements', mov.id, { ...mov }, activeCompanyId);
+          }
+          await saveSupabaseRecord(
+            'purchaseOrders',
+            poId,
+            {
+              items: updatedItems,
+              status: nextStatus,
+              approvedBy,
+              ...(directorApprovedBy ? { directorApprovedBy } : {}),
+            },
+            false,
+            activeCompanyId
+          );
+          await appendPoLog(poId, logEntry, activeCompanyId);
+          if (newApInvoice) {
+            const invPayload = { ...newApInvoice };
+            delete (invPayload as any).payments;
+            await saveSupabaseRecord('invoices', newApInvoice.id, invPayload, true, activeCompanyId);
+          }
+          if (autoJournal) {
+            await saveSupabaseRecord('journalEntries', autoJournal.id, { ...autoJournal }, true, activeCompanyId);
+          }
+        } catch (dbErr) {
+          console.error('[PO transition error]', dbErr);
+          setState(prevSnapshot);
+          toast.error(
+            `Gagal menyinkronkan perubahan PO ke database: ${dbErr instanceof Error ? dbErr.message : 'Kesalahan jaringan'}`
+          );
+          return;
         }
       }
-      await recordAudit('Procurement', `${po.poNumber} -> ${nextStatus}`, poId, po.poNumber);
+      await recordAudit(
+        'Procurement',
+        `${po.poNumber} -> ${nextStatus}`,
+        poId,
+        po.poNumber,
+        autoFulfilledCount > 0 ? `Auto-fulfill ${autoFulfilledCount} item & sinkron GR/AP/GL` : undefined
+      );
       toast.success(
         newApInvoice
-          ? `${po.poNumber} diperbarui ke ${nextStatus}. AP (${newApInvoice.invoiceNumber}) & Hutang Usaha tercatat otomatis.`
+          ? `${po.poNumber} diperbarui ke ${nextStatus}. ${newMovements.length > 0 ? 'Stok, GR, ' : ''}AP (${newApInvoice.invoiceNumber}) & Jurnal GL tercatat otomatis.`
           : `${po.poNumber} diperbarui ke ${nextStatus}.`
       );
     },
-    [activeCompanyId, authMode, buildResolvedJournalEntry, currentUser, recordAudit, state.invoices, state.purchaseOrders, state.settings.defaultExchangeRateUsdIdr, state.settings.managerApprovalLimitIdr, state.suppliers]
+    [activeCompanyId, authMode, buildResolvedJournalEntry, currentUser, recordAudit, state, state.invoices, state.periodClosings, state.products, state.purchaseOrders, state.settings.defaultExchangeRateUsdIdr, state.settings.managerApprovalLimitIdr, state.suppliers]
   );
 
   const deletePurchaseOrder = useCallback(
@@ -2450,8 +2595,13 @@ export function useErpController() {
       const newMovements: StockMovement[] = [];
       const updatedProductsMap: Record<string, Record<string, number>> = {};
 
-      const updatedItems = po.items.map((item) => {
-        const qtyToReceive = Math.max(0, Number(receivedQuantities[item.productId] || 0));
+      const updatedItems = po.items.map((item, idx) => {
+        const lineKey = `line_${idx}`;
+        const rawQty =
+          receivedQuantities[lineKey] !== undefined
+            ? receivedQuantities[lineKey]
+            : receivedQuantities[item.productId];
+        const qtyToReceive = Math.max(0, Number(rawQty || 0));
         const remaining = Math.max(0, item.qty - item.fulfilledQty);
         const actualReceive = Math.min(remaining, qtyToReceive);
 
@@ -2467,15 +2617,16 @@ export function useErpController() {
           } else {
             receivedStockSubtotal += lineAmt;
             if (prod) {
-              const beforeQty = prod.warehouseStocks[po.warehouseId] ?? 0;
+              const baseStocks = updatedProductsMap[prod.id] || { ...prod.warehouseStocks };
+              const beforeQty = baseStocks[po.warehouseId] ?? 0;
               const afterQty = beforeQty + actualReceive;
               updatedProductsMap[prod.id] = {
-                ...prod.warehouseStocks,
+                ...baseStocks,
                 [po.warehouseId]: afterQty,
               };
               newMovements.push({
                 id: makeId('mov'),
-                movementNumber: `GR-${Date.now().toString().slice(-6)}`,
+                movementNumber: `GR-${Date.now().toString().slice(-6)}-${idx + 1}`,
                 type: 'GOODS_RECEIPT',
                 referenceType: 'PO',
                 referenceId: po.id,
@@ -2611,6 +2762,7 @@ export function useErpController() {
         ],
       });
 
+      const prevSnapshot = state;
       setState((prev) => ({
         ...prev,
         products: prev.products.map((p) =>
@@ -2627,19 +2779,28 @@ export function useErpController() {
       }));
 
       if (authMode === 'supabase' && activeCompanyId) {
-        for (const [pid, stocks] of Object.entries(updatedProductsMap)) {
-          await saveSupabaseRecord('products', pid, { warehouseStocks: stocks }, false, activeCompanyId);
-        }
-        for (const mov of newMovements) {
-          await createImmutableRecord('stockMovements', mov.id, { ...mov }, activeCompanyId);
-        }
-        await saveSupabaseRecord('purchaseOrders', po.id, { items: updatedItems, status: nextStatus }, false, activeCompanyId);
-        await appendPoLog(po.id, logEntry, activeCompanyId);
-        const invPayload = { ...newApInvoice };
-        delete invPayload.payments;
-        await saveSupabaseRecord('invoices', newApInvoice.id, invPayload, true, activeCompanyId);
-        if (autoJournal) {
-          await saveSupabaseRecord('journalEntries', autoJournal.id, { ...autoJournal }, true, activeCompanyId);
+        try {
+          for (const [pid, stocks] of Object.entries(updatedProductsMap)) {
+            await saveSupabaseRecord('products', pid, { warehouseStocks: stocks }, false, activeCompanyId);
+          }
+          for (const mov of newMovements) {
+            await createImmutableRecord('stockMovements', mov.id, { ...mov }, activeCompanyId);
+          }
+          await saveSupabaseRecord('purchaseOrders', po.id, { items: updatedItems, status: nextStatus }, false, activeCompanyId);
+          await appendPoLog(po.id, logEntry, activeCompanyId);
+          const invPayload = { ...newApInvoice };
+          delete invPayload.payments;
+          await saveSupabaseRecord('invoices', newApInvoice.id, invPayload, true, activeCompanyId);
+          if (autoJournal) {
+            await saveSupabaseRecord('journalEntries', autoJournal.id, { ...autoJournal }, true, activeCompanyId);
+          }
+        } catch (dbErr) {
+          console.error('[Goods Receipt error]', dbErr);
+          setState(prevSnapshot);
+          toast.error(
+            `Gagal menyimpan Goods Receipt ke database: ${dbErr instanceof Error ? dbErr.message : 'Kesalahan jaringan'}`
+          );
+          return;
         }
       }
 
@@ -2656,7 +2817,7 @@ export function useErpController() {
           : `Penerimaan Service/Non-Stok berhasil! AP (${newApInvoice.invoiceNumber}) & Beban Operasional tercatat.`
       );
     },
-    [activeCompanyId, authMode, buildResolvedJournalEntry, currentUser, recordAudit, state.periodClosings, state.products, state.purchaseOrders, state.settings, state.suppliers]
+    [activeCompanyId, authMode, buildResolvedJournalEntry, currentUser, recordAudit, state, state.periodClosings, state.products, state.purchaseOrders, state.settings, state.suppliers]
   );
 
   const issueGoods = useCallback(
@@ -2963,9 +3124,19 @@ export function useErpController() {
         2000
       );
 
-      const stockCheck = checkSoStockAvailability(orderItems, warehouse.id, state.products);
+      const reservedInWh = computeWarehouseReservedByProduct(
+        state.salesOrders,
+        warehouse.id,
+        state.products
+      );
+      const stockCheck = checkSoStockAvailability(
+        orderItems,
+        warehouse.id,
+        state.products,
+        reservedInWh
+      );
       if (input.confirmImmediately && !stockCheck.sufficient) {
-        toast.error('Stok gudang belum mencukupi untuk konfirmasi langsung. Simpan sebagai Draft atau kurangi qty.');
+        toast.error('Stok tersedia (ATP) di gudang belum mencukupi setelah memperhitungkan reservasi SO aktif. Simpan sebagai Draft atau kurangi qty.');
         return false;
       }
 
@@ -3027,11 +3198,28 @@ export function useErpController() {
         updatedAt: now,
       };
 
-      setState((prev) => ({ ...prev, salesOrders: [newSo, ...prev.salesOrders] }));
       if (authMode === 'supabase' && activeCompanyId) {
-        await saveSupabaseRecord('salesOrders', soId, { ...newSo }, true, activeCompanyId);
+        try {
+          await saveSupabaseRecord('salesOrders', soId, { ...newSo }, true, activeCompanyId);
+        } catch (dbErr) {
+          console.error('[SO save error]', dbErr);
+          toast.error(
+            `Gagal menyimpan Sales Order ke database: ${dbErr instanceof Error ? dbErr.message : 'Kesalahan jaringan'}`
+          );
+          return false;
+        }
       }
-      await recordAudit('Sales', `Buat ${soNumber}`, soId, soNumber, `Customer: ${customer.name}`);
+      setState((prev) => ({
+        ...prev,
+        salesOrders: prev.salesOrders.some((s) => s.id === soId)
+          ? prev.salesOrders
+          : [newSo, ...prev.salesOrders],
+      }));
+      try {
+        await recordAudit('Sales', `Buat ${soNumber}`, soId, soNumber, `Customer: ${customer.name}`);
+      } catch (audErr) {
+        console.warn('[SO audit warning]', audErr);
+      }
       toast.success(`${soNumber} berhasil dibuat (${status}).`);
       return true;
     },
@@ -3054,6 +3242,26 @@ export function useErpController() {
       if (['Invoiced', 'Closed'].includes(nextStatus) && !hasPermission(currentUser.role, 'accounting:write') && !hasPermission(currentUser.role, 'so:create')) {
         toast.error('Akses ditolak.');
         return;
+      }
+      if (nextStatus === 'Confirmed') {
+        const reservedForOthers = computeWarehouseReservedByProduct(
+          state.salesOrders,
+          so.warehouseId,
+          state.products,
+          so.id
+        );
+        const stockCheck = checkSoStockAvailability(
+          so.items,
+          so.warehouseId,
+          state.products,
+          reservedForOthers
+        );
+        if (!stockCheck.sufficient) {
+          toast.error(
+            'Stok tersedia (ATP) di gudang tidak cukup untuk mengonfirmasi SO ini (mempertimbangkan reservasi SO aktif lain).'
+          );
+          return;
+        }
       }
       if (nextStatus === 'Confirmed' || nextStatus === 'Invoiced') {
         const customer = state.customers.find((c) => c.id === so.customerId);
@@ -3088,10 +3296,16 @@ export function useErpController() {
           return;
         }
       }
-      let invoiceNumber = so.invoiceNumber;
+      const existingAr = state.invoices.find(
+        (inv) =>
+          inv.ledgerType === 'AR' &&
+          (inv.referenceOrderId === so.id ||
+            (so.invoiceNumber && inv.invoiceNumber === so.invoiceNumber))
+      );
+      let invoiceNumber = so.invoiceNumber || existingAr?.invoiceNumber;
       let createdInvoice: AccountingInvoice | null = null;
 
-      if (nextStatus === 'Invoiced' && !so.invoiceNumber) {
+      if (nextStatus === 'Invoiced' && !existingAr && !so.invoiceNumber) {
         invoiceNumber = `INV-AR-${Date.now().toString().slice(-6)}`;
         createdInvoice = {
           id: makeId('inv_ar'),
@@ -3193,7 +3407,8 @@ export function useErpController() {
           if (isServiceOrderItem(it, state.products)) return sum;
           const prod = state.products.find((p) => p.id === it.productId);
           if (!prod) return sum;
-          return sum + it.qty * convertToIdr(prod.buyPrice, prod.currency, fxRate);
+          const effectiveQty = it.fulfilledQty > 0 ? it.fulfilledQty : it.qty;
+          return sum + effectiveQty * convertToIdr(prod.buyPrice, prod.currency, fxRate);
         }, 0);
         if (cogsIdr > 0) {
           const cogsJournal = buildResolvedJournalEntry({
@@ -3227,6 +3442,7 @@ export function useErpController() {
         }
       }
 
+      const prevSnapshot = state;
       setState((prev) => ({
         ...prev,
         salesOrders: prev.salesOrders.map((s) =>
@@ -3237,20 +3453,29 @@ export function useErpController() {
       }));
 
       if (authMode === 'supabase' && activeCompanyId) {
-        await saveSupabaseRecord('salesOrders', soId, { status: nextStatus, invoiceNumber }, false, activeCompanyId);
-        if (createdInvoice) {
-          const invPayload = { ...createdInvoice };
-          delete invPayload.payments;
-          await saveSupabaseRecord('invoices', createdInvoice.id, invPayload, true, activeCompanyId);
-        }
-        for (const jrn of autoJournals) {
-          await saveSupabaseRecord('journalEntries', jrn.id, { ...jrn }, true, activeCompanyId);
+        try {
+          await saveSupabaseRecord('salesOrders', soId, { status: nextStatus, invoiceNumber }, false, activeCompanyId);
+          if (createdInvoice) {
+            const invPayload = { ...createdInvoice };
+            delete invPayload.payments;
+            await saveSupabaseRecord('invoices', createdInvoice.id, invPayload, true, activeCompanyId);
+          }
+          for (const jrn of autoJournals) {
+            await saveSupabaseRecord('journalEntries', jrn.id, { ...jrn }, true, activeCompanyId);
+          }
+        } catch (dbErr) {
+          console.error('[SO transition error]', dbErr);
+          setState(prevSnapshot);
+          toast.error(
+            `Gagal menyimpan perubahan SO ke database: ${dbErr instanceof Error ? dbErr.message : 'Kesalahan jaringan'}`
+          );
+          return;
         }
       }
       await recordAudit('Sales', `${so.soNumber} -> ${nextStatus}`, so.id, so.soNumber);
       toast.success(`${so.soNumber} diperbarui ke ${nextStatus}.`);
     },
-    [activeCompanyId, authMode, buildResolvedJournalEntry, currentUser, recordAudit, state.customers, state.invoices, state.periodClosings, state.products, state.salesOrders, state.settings.defaultExchangeRateUsdIdr]
+    [activeCompanyId, authMode, buildResolvedJournalEntry, currentUser, recordAudit, state, state.customers, state.invoices, state.periodClosings, state.products, state.salesOrders, state.settings.defaultExchangeRateUsdIdr]
   );
 
   const deliverSalesOrder = useCallback(
@@ -3295,64 +3520,74 @@ export function useErpController() {
       const newMovements: StockMovement[] = [];
       const updatedStocksMap: Record<string, Record<string, number>> = {};
       let deliveredLineCount = 0;
+      let shortageError: string | null = null;
 
-      for (const item of so.items) {
-        const reqQty = Math.max(0, Number(deliverQuantities[item.productId] || 0));
+      const updatedItems = so.items.map((item, idx) => {
+        if (shortageError) return item;
+        const lineKey = `line_${idx}`;
+        const rawQty =
+          deliverQuantities[lineKey] !== undefined
+            ? deliverQuantities[lineKey]
+            : deliverQuantities[item.productId];
+        const reqQty = Math.max(0, Number(rawQty || 0));
         const remaining = Math.max(0, item.qty - item.fulfilledQty);
         const actual = Math.min(remaining, reqQty);
-        if (actual <= 0) continue;
+        if (actual <= 0) return item;
 
         const prod = state.products.find((p) => p.id === item.productId);
         const isService = Boolean(item.isService || prod?.isService);
-        if (!prod && !isService) continue;
+        if (!prod && !isService) return item;
         deliveredLineCount += 1;
-        if (isService) continue;
-
-        const available = prod!.warehouseStocks[so.warehouseId] ?? 0;
-        if (actual > available) {
-          toast.error(`Stok ${prod!.sku} di ${so.warehouseName} tidak mencukupi (tersedia: ${available}).`);
-          return;
+        if (!isService && prod) {
+          const baseStocks = updatedStocksMap[prod.id] || { ...prod.warehouseStocks };
+          const available = baseStocks[so.warehouseId] ?? 0;
+          if (actual > available) {
+            shortageError = `Stok ${prod.sku} di ${so.warehouseName} tidak mencukupi (tersedia: ${available}).`;
+            return item;
+          }
+          const afterQty = available - actual;
+          updatedStocksMap[prod.id] = {
+            ...baseStocks,
+            [so.warehouseId]: afterQty,
+          };
+          newMovements.push({
+            id: makeId('mov'),
+            movementNumber: `GI-${Date.now().toString().slice(-6)}-${idx + 1}`,
+            type: 'GOODS_ISSUE',
+            referenceType: 'SO',
+            referenceId: so.id,
+            referenceNumber: so.soNumber,
+            productId: prod.id,
+            productSku: prod.sku,
+            productName: prod.name,
+            warehouseId: so.warehouseId,
+            warehouseName: so.warehouseName,
+            quantityDelta: -actual,
+            beforeQty: available,
+            afterQty,
+            unitCost: prod.buyPrice,
+            notes: sanitizeString(notes, 400) || `Pengiriman ${so.soNumber}`,
+            createdBy: currentUser.uid,
+            createdByName: currentUser.displayName,
+            createdAt: now,
+          });
         }
-        updatedStocksMap[prod!.id] = {
-          ...prod!.warehouseStocks,
-          [so.warehouseId]: available - actual,
+
+        return {
+          ...item,
+          fulfilledQty: item.fulfilledQty + actual,
         };
-        newMovements.push({
-          id: makeId('mov'),
-          movementNumber: `GI-${Date.now().toString().slice(-6)}`,
-          type: 'GOODS_ISSUE',
-          referenceType: 'SO',
-          referenceId: so.id,
-          referenceNumber: so.soNumber,
-          productId: prod!.id,
-          productSku: prod!.sku,
-          productName: prod!.name,
-          warehouseId: so.warehouseId,
-          warehouseName: so.warehouseName,
-          quantityDelta: -actual,
-          beforeQty: available,
-          afterQty: available - actual,
-          unitCost: prod!.buyPrice,
-          notes: sanitizeString(notes, 400) || `Pengiriman ${so.soNumber}`,
-          createdBy: currentUser.uid,
-          createdByName: currentUser.displayName,
-          createdAt: now,
-        });
+      });
+
+      if (shortageError) {
+        toast.error(shortageError);
+        return;
       }
 
       if (deliveredLineCount === 0) {
         toast.error('Masukkan minimal 1 kuantitas pengiriman.');
         return;
       }
-
-      const updatedItems = so.items.map((item) => {
-        const reqQty = Math.max(0, Number(deliverQuantities[item.productId] || 0));
-        const remaining = Math.max(0, item.qty - item.fulfilledQty);
-        return {
-          ...item,
-          fulfilledQty: item.fulfilledQty + Math.min(remaining, reqQty),
-        };
-      });
 
       const allDelivered = updatedItems.every((i) => i.fulfilledQty >= i.qty);
       const nextStatus: SoStatus = allDelivered ? 'Fully Delivered' : 'Partially Delivered';
@@ -3362,6 +3597,7 @@ export function useErpController() {
         ...(podTimestamp ? { podTimestamp } : {}),
       };
 
+      const prevSnapshot = state;
       setState((prev) => ({
         ...prev,
         products: prev.products.map((p) =>
@@ -3374,18 +3610,27 @@ export function useErpController() {
       }));
 
       if (authMode === 'supabase' && activeCompanyId) {
-        for (const [pid, stocks] of Object.entries(updatedStocksMap)) {
-          await saveSupabaseRecord('products', pid, { warehouseStocks: stocks }, false, activeCompanyId);
+        try {
+          for (const [pid, stocks] of Object.entries(updatedStocksMap)) {
+            await saveSupabaseRecord('products', pid, { warehouseStocks: stocks }, false, activeCompanyId);
+          }
+          for (const mov of newMovements) {
+            await createImmutableRecord('stockMovements', mov.id, { ...mov }, activeCompanyId);
+          }
+          await saveSupabaseRecord('salesOrders', so.id, { items: updatedItems, status: nextStatus, ...podPatch }, false, activeCompanyId);
+        } catch (dbErr) {
+          console.error('[SO deliver error]', dbErr);
+          setState(prevSnapshot);
+          toast.error(
+            `Gagal menyimpan pengiriman SO ke database: ${dbErr instanceof Error ? dbErr.message : 'Kesalahan jaringan'}`
+          );
+          return;
         }
-        for (const mov of newMovements) {
-          await createImmutableRecord('stockMovements', mov.id, { ...mov }, activeCompanyId);
-        }
-        await saveSupabaseRecord('salesOrders', so.id, { items: updatedItems, status: nextStatus, ...podPatch }, false, activeCompanyId);
       }
       await recordAudit('Sales', `Pengiriman ${so.soNumber}`, so.id, so.soNumber, `Status: ${nextStatus}${podReceiverName ? `; Penerima e-POD: ${podReceiverName}` : ''}`);
       toast.success(`Pengiriman ${so.soNumber} tercatat (${nextStatus}).`);
     },
-    [activeCompanyId, authMode, currentUser, recordAudit, state.products, state.salesOrders]
+    [activeCompanyId, authMode, currentUser, recordAudit, state, state.products, state.salesOrders]
   );
 
   const deleteSalesOrder = useCallback(
@@ -3751,8 +3996,12 @@ export function useErpController() {
 
       const now = new Date().toISOString();
       const jrnId = makeId('jrn');
-      const seq = String(state.journalEntries.length + 1).padStart(4, '0');
-      const entryNumber = `JRN-${(input.entryDate || '').slice(0, 4) || '2026'}-${seq}`;
+      const yearPrefix = `JRN-${(input.entryDate || '').slice(0, 4) || '2026'}-`;
+      const entryNumber = buildNextSequentialDocNumber(
+        yearPrefix,
+        state.journalEntries.map((j) => j.entryNumber),
+        1
+      );
       const cleanRef = input.referenceNumber ? sanitizeString(input.referenceNumber, 48) : '';
 
       const entry: JournalEntry = {
@@ -3796,7 +4045,7 @@ export function useErpController() {
         return false;
       }
     },
-    [activeCompanyId, authMode, currentUser, recordAudit, state.chartOfAccounts, state.journalEntries.length, state.periodClosings]
+    [activeCompanyId, authMode, currentUser, recordAudit, state.chartOfAccounts, state.journalEntries, state.periodClosings]
   );
 
   const voidJournalEntry = useCallback(
@@ -4874,22 +5123,24 @@ export function useErpController() {
         };
       }
 
-      const subtotalIdr = convertToIdr(ret.subtotal, ret.currency, fxRate);
-      const taxIdr = convertToIdr(ret.taxAmount, ret.currency, fxRate);
-      const totalIdr = convertToIdr(ret.totalAmount, ret.currency, fxRate);
       const { stockSubtotal: retStockOrigin, serviceSubtotal: retServiceOrigin } = splitOrderSubtotalByService(
         ret.items,
         state.products
       );
-      let retStockSubtotalIdr = convertToIdr(retStockOrigin, ret.currency, fxRate);
-      let retServiceSubtotalIdr = convertToIdr(retServiceOrigin, ret.currency, fxRate);
-      if (retStockSubtotalIdr + retServiceSubtotalIdr !== subtotalIdr) {
-        if (retServiceSubtotalIdr > 0 && retStockSubtotalIdr === 0) {
-          retServiceSubtotalIdr = subtotalIdr;
-        } else {
-          retStockSubtotalIdr = Math.max(0, subtotalIdr - retServiceSubtotalIdr);
-        }
-      }
+      const {
+        subtotalIdr,
+        taxIdr,
+        totalIdr,
+        stockSubtotalIdr: retStockSubtotalIdr,
+        serviceSubtotalIdr: retServiceSubtotalIdr,
+      } = computeBalancedIdrSplit(
+        ret.subtotal,
+        ret.totalAmount,
+        ret.currency,
+        fxRate,
+        retStockOrigin,
+        retServiceOrigin
+      );
 
       const reversalJournals: JournalEntry[] = [];
       if (ret.returnType === 'PURCHASE_RETURN') {
@@ -5005,6 +5256,7 @@ export function useErpController() {
         }
       }
 
+      const prevSnapshot = state;
       setState((prev) => ({
         ...prev,
         products: prev.products.map((p) =>
@@ -5026,35 +5278,44 @@ export function useErpController() {
       }));
 
       if (authMode === 'supabase' && activeCompanyId) {
-        for (const [pid, stocks] of Object.entries(updatedStocksMap)) {
-          await saveSupabaseRecord('products', pid, { warehouseStocks: stocks }, false, activeCompanyId);
-        }
-        for (const mov of newMovements) {
-          await createImmutableRecord('stockMovements', mov.id, { ...mov }, activeCompanyId);
-        }
-        if (updatedInv) {
+        try {
+          for (const [pid, stocks] of Object.entries(updatedStocksMap)) {
+            await saveSupabaseRecord('products', pid, { warehouseStocks: stocks }, false, activeCompanyId);
+          }
+          for (const mov of newMovements) {
+            await createImmutableRecord('stockMovements', mov.id, { ...mov }, activeCompanyId);
+          }
+          if (updatedInv) {
+            await saveSupabaseRecord(
+              'invoices',
+              updatedInv.id,
+              {
+                totalAmount: updatedInv.totalAmount,
+                balanceDue: updatedInv.balanceDue,
+                status: updatedInv.status,
+              },
+              false,
+              activeCompanyId
+            );
+          }
+          for (const jrn of reversalJournals) {
+            await saveSupabaseRecord('journalEntries', jrn.id, { ...jrn }, true, activeCompanyId);
+          }
           await saveSupabaseRecord(
-            'invoices',
-            updatedInv.id,
-            {
-              totalAmount: updatedInv.totalAmount,
-              balanceDue: updatedInv.balanceDue,
-              status: updatedInv.status,
-            },
+            'goodsReturns',
+            returnId,
+            { status: 'Completed', completedBy: currentUser.uid },
             false,
             activeCompanyId
           );
+        } catch (dbErr) {
+          console.error('[Goods return error]', dbErr);
+          setState(prevSnapshot);
+          toast.error(
+            `Gagal menyimpan penyelesaian retur ke database: ${dbErr instanceof Error ? dbErr.message : 'Kesalahan jaringan'}`
+          );
+          return false;
         }
-        for (const jrn of reversalJournals) {
-          await saveSupabaseRecord('journalEntries', jrn.id, { ...jrn }, true, activeCompanyId);
-        }
-        await saveSupabaseRecord(
-          'goodsReturns',
-          returnId,
-          { status: 'Completed', completedBy: currentUser.uid },
-          false,
-          activeCompanyId
-        );
       }
 
       await recordAudit(
@@ -5067,7 +5328,7 @@ export function useErpController() {
       toast.success(`Retur ${ret.returnNumber} selesai! Stok, Invoice & Jurnal Buku Besar telah disesuaikan.`);
       return true;
     },
-    [activeCompanyId, authMode, buildResolvedJournalEntry, currentUser, recordAudit, state.goodsReturns, state.invoices, state.periodClosings, state.products, state.settings.defaultExchangeRateUsdIdr]
+    [activeCompanyId, authMode, buildResolvedJournalEntry, currentUser, recordAudit, state, state.goodsReturns, state.invoices, state.periodClosings, state.products, state.settings.defaultExchangeRateUsdIdr]
   );
 
   const cancelGoodsReturn = useCallback(
@@ -6090,42 +6351,121 @@ export function useErpController() {
     [bulkDeleteFlatCollection]
   );
 
-  const syncMissingPoApInvoices = useCallback(async (): Promise<number> => {
+  const auditAndSyncErpIntegrations = useCallback(async (): Promise<{
+    repairedCount: number;
+    summary: string;
+  }> => {
     if (!currentUser || !hasPermission(currentUser.role, 'accounting:write')) {
-      toast.error('Hanya Akunting atau Direktur yang dapat menyinkronkan jurnal PO-to-GL.');
-      return 0;
+      toast.error('Hanya Akunting atau Direktur yang dapat menjalankan audit & sinkronisasi ERP.');
+      return { repairedCount: 0, summary: '' };
     }
+    const now = new Date().toISOString();
+    const lockCheck = isDateInClosedPeriod(now.slice(0, 10), state.periodClosings);
+    if (lockCheck.locked) {
+      toast.error(`Periode ${lockCheck.periodKey} sudah ditutup (Closed). Sinkronisasi jurnal diblokir.`);
+      return { repairedCount: 0, summary: '' };
+    }
+
+    const newInvoices: AccountingInvoice[] = [];
+    const newJournals: JournalEntry[] = [];
+    const newMovements: StockMovement[] = [];
+    const updatedProductsMap: Record<string, Record<string, number>> = {};
+    const updatedPoPatches = new Map<string, PurchaseOrder>();
+    const updatedSoPatches = new Map<string, SalesOrder>();
+
+    const workingStocks: Record<string, Record<string, number>> = {};
+    let journalOffset = 0;
+    let grRepaired = 0;
+    let apRepaired = 0;
+    let arRepaired = 0;
+    let jrnRepaired = 0;
+
+    // 1. Audit PO -> Inventory GR (for Fully Received / Closed) & AP Invoice
     const relevantPos = state.purchaseOrders.filter((p) =>
       ['Partially Received', 'Fully Received', 'Closed'].includes(p.status)
     );
-    let syncedCount = 0;
-    const now = new Date().toISOString();
-    const newInvoices: AccountingInvoice[] = [];
-    const newJournals: JournalEntry[] = [];
-
     for (const po of relevantPos) {
+      let currentPo = po;
+      if (po.status === 'Fully Received' || po.status === 'Closed') {
+        let poItemUpdated = false;
+        const patchedItems = po.items.map((item, idx) => {
+          const remaining = Math.max(0, Number(item.qty || 0) - Number(item.fulfilledQty || 0));
+          if (remaining <= 0) return item;
+          poItemUpdated = true;
+          grRepaired += 1;
+          const prod = state.products.find((p) => p.id === item.productId);
+          const isService = Boolean(item.isService || prod?.isService);
+          if (!isService && prod) {
+            const baseStocks = workingStocks[prod.id] || { ...prod.warehouseStocks };
+            const beforeQty = baseStocks[po.warehouseId] ?? 0;
+            const afterQty = beforeQty + remaining;
+            workingStocks[prod.id] = { ...baseStocks, [po.warehouseId]: afterQty };
+            updatedProductsMap[prod.id] = workingStocks[prod.id];
+            newMovements.push({
+              id: makeId('mov'),
+              movementNumber: `GR-SYNC-${Date.now().toString().slice(-5)}-${grRepaired}-${idx + 1}`,
+              type: 'GOODS_RECEIPT',
+              referenceType: 'PO',
+              referenceId: po.id,
+              referenceNumber: po.poNumber,
+              productId: prod.id,
+              productSku: prod.sku,
+              productName: prod.name,
+              warehouseId: po.warehouseId,
+              warehouseName: po.warehouseName,
+              quantityDelta: remaining,
+              beforeQty,
+              afterQty,
+              unitCost: item.unitPrice,
+              notes: `Sync Auto-GR dari ${po.poNumber} (${po.status})`,
+              createdBy: currentUser.uid,
+              createdByName: currentUser.displayName,
+              createdAt: now,
+            });
+          }
+          return { ...item, fulfilledQty: item.qty };
+        });
+        if (poItemUpdated) {
+          currentPo = {
+            ...po,
+            items: patchedItems,
+            updatedAt: now,
+            logs: [
+              ...(po.logs || []),
+              {
+                id: makeId('log'),
+                action: 'Audit Sync GR / Stok Otomatis',
+                actorId: currentUser.uid,
+                actorName: currentUser.displayName,
+                timestamp: now,
+              },
+            ],
+          };
+          updatedPoPatches.set(po.id, currentPo);
+        }
+      }
+
       const hasAp = state.invoices.some(
         (inv) => inv.referenceOrderId === po.id && inv.ledgerType === 'AP'
       );
       if (!hasAp) {
-        const supplier = state.suppliers.find((s) => s.id === po.supplierId);
-        const subtotal = po.subtotal ?? 0;
-        const taxAmount = po.taxAmount ?? 0;
-        const totalAmount = po.totalAmount ?? 0;
+        const supplier = state.suppliers.find((s) => s.id === currentPo.supplierId);
+        const subtotal = currentPo.subtotal ?? 0;
+        const totalAmount = currentPo.totalAmount ?? 0;
         const dueDate = new Date(Date.now() + (supplier?.paymentTermDays ?? 30) * 86400000)
           .toISOString()
           .slice(0, 10);
 
         const newApInvoice: AccountingInvoice = {
           id: makeId('inv_ap'),
-          invoiceNumber: `INV-AP-${Date.now().toString().slice(-6)}_${syncedCount}`,
+          invoiceNumber: `INV-AP-${Date.now().toString().slice(-6)}_${apRepaired}`,
           ledgerType: 'AP',
-          counterpartyId: po.supplierId,
-          counterpartyName: po.supplierName,
-          referenceOrderId: po.id,
-          referenceOrderNumber: po.poNumber,
-          currency: po.currency,
-          exchangeRate: po.exchangeRate || state.settings.defaultExchangeRateUsdIdr,
+          counterpartyId: currentPo.supplierId,
+          counterpartyName: currentPo.supplierName,
+          referenceOrderId: currentPo.id,
+          referenceOrderNumber: currentPo.poNumber,
+          currency: currentPo.currency,
+          exchangeRate: currentPo.exchangeRate || state.settings.defaultExchangeRateUsdIdr,
           totalAmount,
           paidAmount: 0,
           balanceDue: totalAmount,
@@ -6138,10 +6478,28 @@ export function useErpController() {
           payments: [],
         };
 
-        const fxRate = po.exchangeRate || state.settings.defaultExchangeRateUsdIdr;
-        const subtotalIdr = convertToIdr(subtotal, po.currency, fxRate);
-        const totalApIdr = convertToIdr(totalAmount, po.currency, fxRate);
-        const taxIdr = convertToIdr(taxAmount, po.currency, fxRate);
+        const fxRate = currentPo.exchangeRate || state.settings.defaultExchangeRateUsdIdr;
+        const { stockSubtotal, serviceSubtotal } = splitOrderSubtotalByService(
+          currentPo.items,
+          state.products
+        );
+        const {
+          taxIdr,
+          totalIdr: totalApIdr,
+          stockSubtotalIdr,
+          serviceSubtotalIdr,
+        } = computeBalancedIdrSplit(
+          subtotal,
+          totalAmount,
+          currentPo.currency,
+          fxRate,
+          stockSubtotal,
+          serviceSubtotal
+        );
+        const serviceNames = currentPo.items
+          .filter((it) => isServiceOrderItem(it, state.products))
+          .map((it) => it.productName)
+          .filter(Boolean);
 
         const autoJournal = buildResolvedJournalEntry({
           entryDate: now.slice(0, 10),
@@ -6149,15 +6507,27 @@ export function useErpController() {
           referenceType: 'INVOICE_AP',
           referenceId: newApInvoice.id,
           referenceNumber: newApInvoice.invoiceNumber,
-          description: `Sync PO-to-GL ${po.poNumber} — ${po.supplierName || 'Supplier'}`,
+          description: `Sync PO-to-GL ${currentPo.poNumber} — ${currentPo.supplierName || 'Supplier'}`,
+          sequenceOffset: journalOffset,
           rawLines: [
             {
               preferredAccountId: 'coa_1301',
               fallbackCode: '1301',
               fallbackName: 'Persediaan Barang Dagang',
-              debitIdr: subtotalIdr,
+              debitIdr: stockSubtotalIdr,
               creditIdr: 0,
-              memo: `Persediaan PO ${po.poNumber}`,
+              memo: `Persediaan PO ${currentPo.poNumber}`,
+            },
+            {
+              preferredAccountId: 'coa_6103',
+              fallbackCode: '6103',
+              fallbackName: 'Beban Ekspedisi & Pengiriman',
+              debitIdr: serviceSubtotalIdr,
+              creditIdr: 0,
+              memo:
+                serviceNames.length > 0
+                  ? `${serviceNames.join(', ')} (${currentPo.poNumber})`
+                  : `Beban Jasa / Non-Stok (${currentPo.poNumber})`,
             },
             ...(taxIdr > 0
               ? [
@@ -6177,39 +6547,345 @@ export function useErpController() {
               fallbackName: 'Hutang Usaha (AP)',
               debitIdr: 0,
               creditIdr: totalApIdr,
-              memo: `Hutang ${po.supplierName || ''}`,
+              memo: `Hutang ${currentPo.supplierName || ''}`,
             },
           ],
         });
 
         newInvoices.push(newApInvoice);
-        if (autoJournal) newJournals.push(autoJournal);
-        syncedCount += 1;
-
-        if (authMode === 'supabase' && activeCompanyId) {
-          const invPayload = { ...newApInvoice };
-          delete (invPayload as any).payments;
-          await saveSupabaseRecord('invoices', newApInvoice.id, invPayload, true, activeCompanyId);
-          if (autoJournal) {
-            await saveSupabaseRecord('journalEntries', autoJournal.id, { ...autoJournal }, true, activeCompanyId);
-          }
+        apRepaired += 1;
+        if (autoJournal) {
+          newJournals.push(autoJournal);
+          journalOffset += 1;
+          jrnRepaired += 1;
         }
       }
     }
 
-    if (syncedCount > 0) {
-      setState((prev) => ({
-        ...prev,
-        invoices: [...newInvoices, ...prev.invoices],
-        journalEntries: [...newJournals, ...prev.journalEntries],
-      }));
-      await recordAudit('Accounting', `Sinkronisasi PO-to-GL Batch`, 'sync_po_gl', `${syncedCount} PO disinkronkan`);
-      toast.success(`${syncedCount} Purchase Order berhasil disinkronkan ke GL (Hutang Usaha / AP).`);
-    } else {
-      toast.info('Semua Purchase Order sudah tersinkronisasi ke GL.');
+    // 2. Audit SO (Invoiced / Closed) -> AR Invoice & AR/COGS Journals
+    const relevantSos = state.salesOrders.filter((s) =>
+      ['Invoiced', 'Closed'].includes(s.status)
+    );
+    for (const so of relevantSos) {
+      const existingAr = state.invoices.find(
+        (inv) =>
+          inv.ledgerType === 'AR' &&
+          (inv.referenceOrderId === so.id ||
+            (so.invoiceNumber && inv.invoiceNumber === so.invoiceNumber))
+      );
+      if (!existingAr) {
+        const invNo = so.invoiceNumber || `INV-AR-${Date.now().toString().slice(-6)}_${arRepaired}`;
+        const createdAr: AccountingInvoice = {
+          id: makeId('inv_ar'),
+          invoiceNumber: invNo,
+          ledgerType: 'AR',
+          counterpartyId: so.customerId,
+          counterpartyName: so.customerName,
+          referenceOrderId: so.id,
+          referenceOrderNumber: so.soNumber,
+          currency: so.currency,
+          exchangeRate: state.settings.defaultExchangeRateUsdIdr,
+          totalAmount: so.totalAmount,
+          paidAmount: 0,
+          balanceDue: so.totalAmount,
+          status: 'UNPAID',
+          issueDate: now.slice(0, 10),
+          dueDate: so.dueDate || new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10),
+          createdBy: currentUser.uid,
+          createdAt: now,
+          updatedAt: now,
+          payments: [],
+        };
+        if (!so.invoiceNumber) {
+          updatedSoPatches.set(so.id, { ...so, invoiceNumber: invNo, updatedAt: now });
+        }
+
+        const fxRate = state.settings.defaultExchangeRateUsdIdr;
+        const { stockSubtotal, serviceSubtotal } = splitOrderSubtotalByService(
+          so.items,
+          state.products
+        );
+        const {
+          taxIdr: ppnOutIdr,
+          totalIdr: totalArIdr,
+          stockSubtotalIdr,
+          serviceSubtotalIdr,
+        } = computeBalancedIdrSplit(
+          so.subtotal ?? so.totalAmount,
+          so.totalAmount,
+          so.currency,
+          fxRate,
+          stockSubtotal,
+          serviceSubtotal
+        );
+        const arJournal = buildResolvedJournalEntry({
+          entryDate: now.slice(0, 10),
+          journalType: 'Penjualan (AR)',
+          referenceType: 'INVOICE_AR',
+          referenceId: createdAr.id,
+          referenceNumber: createdAr.invoiceNumber,
+          description: `Sync AR ${so.soNumber} — ${so.customerName || 'Customer'}`,
+          sequenceOffset: journalOffset,
+          rawLines: [
+            {
+              preferredAccountId: 'coa_1201',
+              fallbackCode: '1201',
+              fallbackName: 'Piutang Usaha (AR)',
+              debitIdr: totalArIdr,
+              creditIdr: 0,
+              memo: `Piutang ${so.customerName || ''}`,
+            },
+            {
+              preferredAccountId: 'coa_4101',
+              fallbackCode: '4101',
+              fallbackName: 'Penjualan Barang Dagang',
+              debitIdr: 0,
+              creditIdr: stockSubtotalIdr + serviceSubtotalIdr,
+              memo: `Pendapatan Penjualan ${so.soNumber}`,
+            },
+            ...(ppnOutIdr > 0
+              ? [
+                  {
+                    preferredAccountId: 'coa_2201',
+                    fallbackCode: '2201',
+                    fallbackName: 'PPN Keluaran',
+                    debitIdr: 0,
+                    creditIdr: ppnOutIdr,
+                    memo: `PPN Keluaran ${createdAr.invoiceNumber}`,
+                  },
+                ]
+              : []),
+          ],
+        });
+        newInvoices.push(createdAr);
+        arRepaired += 1;
+        if (arJournal) {
+          newJournals.push(arJournal);
+          journalOffset += 1;
+          jrnRepaired += 1;
+        }
+      }
     }
-    return syncedCount;
-  }, [activeCompanyId, authMode, buildResolvedJournalEntry, currentUser, recordAudit, state.invoices, state.purchaseOrders, state.settings.defaultExchangeRateUsdIdr, state.suppliers]);
+
+    // 3. Audit Existing Invoices missing GL Journal Entries (excluding Void journals)
+    const activeJournals = state.journalEntries.filter((j) => j.status !== 'Void');
+    for (const inv of state.invoices) {
+      const hasJournal = activeJournals.some(
+        (j) =>
+          j.referenceId === inv.id ||
+          (inv.invoiceNumber && j.referenceNumber === inv.invoiceNumber)
+      );
+      if (hasJournal) continue;
+
+      const fxRate = inv.exchangeRate || state.settings.defaultExchangeRateUsdIdr;
+      if (inv.ledgerType === 'AP') {
+        const linkedPo = state.purchaseOrders.find(
+          (p) => p.id === inv.referenceOrderId || p.poNumber === inv.referenceOrderNumber
+        );
+        const subtotalOrigin = linkedPo?.subtotal ?? inv.totalAmount;
+        const { stockSubtotal, serviceSubtotal } = linkedPo
+          ? splitOrderSubtotalByService(linkedPo.items, state.products)
+          : { stockSubtotal: subtotalOrigin, serviceSubtotal: 0 };
+        const {
+          taxIdr,
+          totalIdr: totalApIdr,
+          stockSubtotalIdr,
+          serviceSubtotalIdr,
+        } = computeBalancedIdrSplit(
+          subtotalOrigin,
+          inv.totalAmount,
+          inv.currency,
+          fxRate,
+          stockSubtotal,
+          serviceSubtotal
+        );
+        const jrn = buildResolvedJournalEntry({
+          entryDate: now.slice(0, 10),
+          journalType: 'Pembelian (AP)',
+          referenceType: 'INVOICE_AP',
+          referenceId: inv.id,
+          referenceNumber: inv.invoiceNumber,
+          description: `Sync Jurnal AP ${inv.invoiceNumber}${inv.referenceOrderNumber ? ` (${inv.referenceOrderNumber})` : ''} — ${inv.counterpartyName || 'Supplier'}`,
+          sequenceOffset: journalOffset,
+          rawLines: [
+            {
+              preferredAccountId: 'coa_1301',
+              fallbackCode: '1301',
+              fallbackName: 'Persediaan Barang Dagang',
+              debitIdr: stockSubtotalIdr,
+              creditIdr: 0,
+              memo: `Persediaan ${inv.referenceOrderNumber || inv.invoiceNumber}`,
+            },
+            {
+              preferredAccountId: 'coa_6103',
+              fallbackCode: '6103',
+              fallbackName: 'Beban Ekspedisi & Pengiriman',
+              debitIdr: serviceSubtotalIdr,
+              creditIdr: 0,
+              memo: `Beban Jasa / Non-Stok (${inv.referenceOrderNumber || inv.invoiceNumber})`,
+            },
+            ...(taxIdr > 0
+              ? [
+                  {
+                    preferredAccountId: 'coa_1401',
+                    fallbackCode: '1401',
+                    fallbackName: 'PPN Masukan',
+                    debitIdr: taxIdr,
+                    creditIdr: 0,
+                    memo: `PPN Masukan ${inv.invoiceNumber}`,
+                  },
+                ]
+              : []),
+            {
+              preferredAccountId: 'coa_2101',
+              fallbackCode: '2101',
+              fallbackName: 'Hutang Usaha (AP)',
+              debitIdr: 0,
+              creditIdr: totalApIdr,
+              memo: `Hutang ${inv.counterpartyName || ''}`,
+            },
+          ],
+        });
+        if (jrn) {
+          newJournals.push(jrn);
+          journalOffset += 1;
+          jrnRepaired += 1;
+        }
+      } else {
+        const linkedSo = state.salesOrders.find(
+          (s) => s.id === inv.referenceOrderId || s.soNumber === inv.referenceOrderNumber
+        );
+        const subtotalOrigin = linkedSo?.subtotal ?? inv.totalAmount;
+        const {
+          subtotalIdr,
+          taxIdr: ppnOutIdr,
+          totalIdr: totalArIdr,
+        } = computeBalancedIdrSplit(subtotalOrigin, inv.totalAmount, inv.currency, fxRate);
+        const jrn = buildResolvedJournalEntry({
+          entryDate: now.slice(0, 10),
+          journalType: 'Penjualan (AR)',
+          referenceType: 'INVOICE_AR',
+          referenceId: inv.id,
+          referenceNumber: inv.invoiceNumber,
+          description: `Sync Jurnal AR ${inv.invoiceNumber}${inv.referenceOrderNumber ? ` (${inv.referenceOrderNumber})` : ''} — ${inv.counterpartyName || 'Customer'}`,
+          sequenceOffset: journalOffset,
+          rawLines: [
+            {
+              preferredAccountId: 'coa_1201',
+              fallbackCode: '1201',
+              fallbackName: 'Piutang Usaha (AR)',
+              debitIdr: totalArIdr,
+              creditIdr: 0,
+              memo: `Piutang ${inv.counterpartyName || ''}`,
+            },
+            {
+              preferredAccountId: 'coa_4101',
+              fallbackCode: '4101',
+              fallbackName: 'Penjualan Barang Dagang',
+              debitIdr: 0,
+              creditIdr: subtotalIdr,
+              memo: `Pendapatan Penjualan ${inv.referenceOrderNumber || inv.invoiceNumber}`,
+            },
+            ...(ppnOutIdr > 0
+              ? [
+                  {
+                    preferredAccountId: 'coa_2201',
+                    fallbackCode: '2201',
+                    fallbackName: 'PPN Keluaran',
+                    debitIdr: 0,
+                    creditIdr: ppnOutIdr,
+                    memo: `PPN Keluaran ${inv.invoiceNumber}`,
+                  },
+                ]
+              : []),
+          ],
+        });
+        if (jrn) {
+          newJournals.push(jrn);
+          journalOffset += 1;
+          jrnRepaired += 1;
+        }
+      }
+    }
+
+    const totalActions = grRepaired + apRepaired + arRepaired + jrnRepaired;
+    if (totalActions === 0) {
+      toast.info('Seluruh data PO, SO, Inventory, AP/AR, dan Jurnal Buku Besar sudah sinkron.');
+      return { repairedCount: 0, summary: 'Semua modul sinkron (0 perbaikan).' };
+    }
+
+    const prevSnapshot = state;
+    setState((prev) => ({
+      ...prev,
+      products: prev.products.map((p) =>
+        updatedProductsMap[p.id] ? { ...p, warehouseStocks: updatedProductsMap[p.id], updatedAt: now } : p
+      ),
+      purchaseOrders: prev.purchaseOrders.map((p) => updatedPoPatches.get(p.id) || p),
+      salesOrders: prev.salesOrders.map((s) => updatedSoPatches.get(s.id) || s),
+      stockMovements: newMovements.length > 0 ? [...newMovements, ...prev.stockMovements] : prev.stockMovements,
+      invoices: newInvoices.length > 0 ? [...newInvoices, ...prev.invoices] : prev.invoices,
+      journalEntries: newJournals.length > 0 ? [...newJournals, ...prev.journalEntries] : prev.journalEntries,
+    }));
+
+    if (authMode === 'supabase' && activeCompanyId) {
+      try {
+        for (const [pid, stocks] of Object.entries(updatedProductsMap)) {
+          await saveSupabaseRecord('products', pid, { warehouseStocks: stocks }, false, activeCompanyId);
+        }
+        for (const mov of newMovements) {
+          await createImmutableRecord('stockMovements', mov.id, { ...mov }, activeCompanyId);
+        }
+        for (const po of updatedPoPatches.values()) {
+          await saveSupabaseRecord('purchaseOrders', po.id, { items: po.items }, false, activeCompanyId);
+          const lastLog = po.logs?.[po.logs.length - 1];
+          if (lastLog) await appendPoLog(po.id, lastLog, activeCompanyId);
+        }
+        for (const so of updatedSoPatches.values()) {
+          await saveSupabaseRecord('salesOrders', so.id, { invoiceNumber: so.invoiceNumber }, false, activeCompanyId);
+        }
+        for (const inv of newInvoices) {
+          const invPayload = { ...inv };
+          delete (invPayload as any).payments;
+          await saveSupabaseRecord('invoices', inv.id, invPayload, true, activeCompanyId);
+        }
+        for (const jrn of newJournals) {
+          await saveSupabaseRecord('journalEntries', jrn.id, { ...jrn }, true, activeCompanyId);
+        }
+      } catch (dbErr) {
+        console.error('[ERP Sync error]', dbErr);
+        setState(prevSnapshot);
+        toast.error(
+          `Gagal menyimpan sinkronisasi ke database: ${dbErr instanceof Error ? dbErr.message : 'Kesalahan jaringan'}`
+        );
+        return { repairedCount: 0, summary: 'Gagal menyinkronkan ke database.' };
+      }
+    }
+
+    const summary = `GR/Stok: ${grRepaired} · AP Invoice: ${apRepaired} · AR Invoice: ${arRepaired} · Jurnal GL: ${jrnRepaired}`;
+    await recordAudit('Accounting', 'Audit & Sinkronisasi Integrasi ERP', 'sync_erp_all', summary);
+    toast.success(`Sinkronisasi ERP selesai (${summary}).`);
+    return { repairedCount: totalActions, summary };
+  }, [
+    activeCompanyId,
+    authMode,
+    buildResolvedJournalEntry,
+    currentUser,
+    recordAudit,
+    state,
+    state.invoices,
+    state.journalEntries,
+    state.periodClosings,
+    state.products,
+    state.purchaseOrders,
+    state.salesOrders,
+    state.settings.defaultExchangeRateUsdIdr,
+    state.suppliers,
+  ]);
+
+  const syncMissingPoApInvoices = useCallback(async (): Promise<number> => {
+    const res = await auditAndSyncErpIntegrations();
+    return res.repairedCount;
+  }, [auditAndSyncErpIntegrations]);
 
   const resetTotalDatabase = useCallback(async (): Promise<boolean> => {
     if (!currentUser || !hasPermission(currentUser.role, 'master:users')) {
@@ -6350,6 +7026,7 @@ export function useErpController() {
     seedInitialData,
     resetTotalDatabase,
     syncMissingPoApInvoices,
+    auditAndSyncErpIntegrations,
   };
 }
 export type ErpController = ReturnType<typeof useErpController>;

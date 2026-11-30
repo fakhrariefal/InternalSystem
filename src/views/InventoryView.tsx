@@ -53,6 +53,7 @@ import { useI18n } from '../lib/i18n';
 import { useUiPreferences } from '../lib/uiPreferences';
 import {
   computeStockReservationMap,
+  computeWarehouseStockReservationMap,
   filterByPeriodPreset,
   paginateItems,
   type TablePeriodPreset,
@@ -96,6 +97,10 @@ export function InventoryView({ erp }: { erp: ErpController }) {
   );
   const reservedMap = useMemo(
     () => computeStockReservationMap(state.salesOrders, state.products),
+    [state.products, state.salesOrders]
+  );
+  const warehouseReservedMap = useMemo(
+    () => computeWarehouseStockReservationMap(state.salesOrders, state.products),
     [state.products, state.salesOrders]
   );
 
@@ -254,6 +259,37 @@ export function InventoryView({ erp }: { erp: ErpController }) {
     setMovPage(1);
   }, [movPeriod]);
 
+  useEffect(() => {
+    if (stockProducts.length > 0) {
+      if (!giProdId) setGiProdId(stockProducts[0].id);
+      if (!trProdId) setTrProdId(stockProducts[0].id);
+      if (!opProdId) setOpProdId(stockProducts[0].id);
+    }
+  }, [giProdId, opProdId, stockProducts, trProdId]);
+
+  useEffect(() => {
+    if (state.warehouses.length > 0) {
+      if (!giWhId) setGiWhId(state.warehouses[0].id);
+      if (!trFromWh) setTrFromWh(state.warehouses[0].id);
+      if (!trToWh) setTrToWh(state.warehouses[1]?.id || state.warehouses[0].id);
+      if (!opWhId) setOpWhId(state.warehouses[0].id);
+    }
+  }, [giWhId, opWhId, state.warehouses, trFromWh, trToWh]);
+
+  useEffect(() => {
+    if (receivablePos.length === 0) {
+      if (grPoId) {
+        setGrPoId('');
+        setGrQtys({});
+      }
+      return;
+    }
+    if (!grPoId || !receivablePos.some((p) => p.id === grPoId)) {
+      setGrPoId(receivablePos[0].id);
+      setGrQtys({});
+    }
+  }, [grPoId, receivablePos]);
+
   const handleBarcodeDetected = (rawCode: string) => {
     const cleaned = rawCode.trim().toLowerCase();
     const matchedBatch = state.inventoryBatches.find(
@@ -280,12 +316,16 @@ export function InventoryView({ erp }: { erp: ErpController }) {
     }
 
     if (scannerMode === 'gr') {
-      if (activeGrPo && activeGrPo.items.some((it) => it.productId === matchedProduct.id)) {
-        const poItem = activeGrPo.items.find((it) => it.productId === matchedProduct.id)!;
+      const matchedIdx = activeGrPo
+        ? activeGrPo.items.findIndex((it) => it.productId === matchedProduct.id)
+        : -1;
+      if (activeGrPo && matchedIdx >= 0) {
+        const poItem = activeGrPo.items[matchedIdx];
+        const lineKey = `line_${matchedIdx}`;
         const maxRem = Math.max(0, poItem.qty - poItem.fulfilledQty);
         setGrQtys((prev) => {
-          const curr = Number(prev[matchedProduct.id] ?? 0) || 0;
-          return { ...prev, [matchedProduct.id]: String(Math.min(maxRem, curr + 1)) };
+          const curr = Number(prev[lineKey] ?? prev[matchedProduct.id] ?? 0) || 0;
+          return { ...prev, [lineKey]: String(Math.min(maxRem, curr + 1)) };
         });
         toast.success(`Qty terima ${matchedProduct.sku} ditambah (+1) pada ${activeGrPo.poNumber}.`);
       } else {
@@ -502,8 +542,14 @@ export function InventoryView({ erp }: { erp: ErpController }) {
           {/* Mobile Stock Cards */}
           <div className="space-y-3 md:hidden max-h-[540px] overflow-y-auto pr-1">
             {pagedStock.items.map((p) => {
-              const total = getTotalProductStock(p);
-              const reserved = reservedMap[p.id] ?? 0;
+              const total =
+                selectedWh === 'ALL'
+                  ? getTotalProductStock(p)
+                  : p.warehouseStocks[selectedWh] ?? 0;
+              const reserved =
+                selectedWh === 'ALL'
+                  ? reservedMap[p.id] ?? 0
+                  : warehouseReservedMap[`${selectedWh}::${p.id}`] ?? 0;
               const atp = Math.max(0, total - reserved);
               const low = isLowStockProduct(p);
               return (
@@ -621,8 +667,14 @@ export function InventoryView({ erp }: { erp: ErpController }) {
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {pagedStock.items.map((p) => {
-                    const total = getTotalProductStock(p);
-                    const reserved = reservedMap[p.id] ?? 0;
+                    const total =
+                      selectedWh === 'ALL'
+                        ? getTotalProductStock(p)
+                        : p.warehouseStocks[selectedWh] ?? 0;
+                    const reserved =
+                      selectedWh === 'ALL'
+                        ? reservedMap[p.id] ?? 0
+                        : warehouseReservedMap[`${selectedWh}::${p.id}`] ?? 0;
                     const atp = Math.max(0, total - reserved);
                     const low = isLowStockProduct(p);
                     return (
@@ -748,12 +800,13 @@ export function InventoryView({ erp }: { erp: ErpController }) {
                     <div className="space-y-4">
                       {/* Mobile GR Cards */}
                       <div className="space-y-2.5 md:hidden">
-                        {activeGrPo.items.map((it) => {
+                        {activeGrPo.items.map((it, idx) => {
+                          const lineKey = `line_${idx}`;
                           const rem = Math.max(0, it.qty - it.fulfilledQty);
                           const isSvc = isServiceOrderItem(it, state.products);
                           return (
                             <div
-                              key={`m_gr_${it.productId}`}
+                              key={`m_gr_${lineKey}_${it.productId}`}
                               className="rounded-lg border border-slate-200 bg-white p-3 space-y-2 text-xs"
                             >
                               <div className="font-semibold text-[#0B1B3A] flex flex-wrap items-center gap-1.5">
@@ -786,13 +839,15 @@ export function InventoryView({ erp }: { erp: ErpController }) {
                                   type="text"
                                   inputMode="numeric"
                                   pattern="[0-9]*"
-                                  value={grQtys[it.productId] ?? String(rem)}
-                                  onChange={(e) =>
+                                  value={grQtys[lineKey] ?? grQtys[it.productId] ?? String(rem)}
+                                  onChange={(e) => {
+                                    const clean = sanitizeDigits(e.target.value);
+                                    const clamped = clean ? String(Math.min(rem, Number(clean))) : '0';
                                     setGrQtys((prev) => ({
                                       ...prev,
-                                      [it.productId]: sanitizeDigits(e.target.value),
-                                    }))
-                                  }
+                                      [lineKey]: clamped,
+                                    }));
+                                  }}
                                   className="text-right font-mono tabular-nums"
                                 />
                               </div>
@@ -814,11 +869,12 @@ export function InventoryView({ erp }: { erp: ErpController }) {
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-100">
-                            {activeGrPo.items.map((it) => {
+                            {activeGrPo.items.map((it, idx) => {
+                              const lineKey = `line_${idx}`;
                               const rem = Math.max(0, it.qty - it.fulfilledQty);
                               const isSvc = isServiceOrderItem(it, state.products);
                               return (
-                                <tr key={it.productId}>
+                                <tr key={`${lineKey}_${it.productId}`}>
                                   <td className="py-2.5 px-3 font-medium">
                                     <div className="flex flex-wrap items-center gap-1.5">
                                       <span>{it.sku} — {it.productName}</span>
@@ -834,17 +890,20 @@ export function InventoryView({ erp }: { erp: ErpController }) {
                                   <td className="py-2.5 px-3 text-right font-mono tabular-nums">{rem}</td>
                                   <td className="py-2.5 px-3 text-right">
                                     <Input
-                                      type="number"
-                                      min={0}
-                                      max={rem}
-                                      value={grQtys[it.productId] ?? String(rem)}
-                                      onChange={(e) =>
+                                      type="text"
+                                      inputMode="numeric"
+                                      pattern="[0-9]*"
+                                      aria-label={`Qty terima ${it.sku} baris ${idx + 1}`}
+                                      value={grQtys[lineKey] ?? grQtys[it.productId] ?? String(rem)}
+                                      onChange={(e) => {
+                                        const clean = sanitizeDigits(e.target.value);
+                                        const clamped = clean ? String(Math.min(rem, Number(clean))) : '0';
                                         setGrQtys((prev) => ({
                                           ...prev,
-                                          [it.productId]: e.target.value,
-                                        }))
-                                      }
-                                      className="h-9 w-24 ml-auto text-right font-mono"
+                                          [lineKey]: clamped,
+                                        }));
+                                      }}
+                                      className="h-9 w-24 ml-auto text-right font-mono tabular-nums"
                                     />
                                   </td>
                                 </tr>
@@ -870,11 +929,13 @@ export function InventoryView({ erp }: { erp: ErpController }) {
                           className="w-full sm:w-auto"
                           onClick={async () => {
                             const map: Record<string, number> = {};
-                            activeGrPo.items.forEach((it) => {
+                            activeGrPo.items.forEach((it, idx) => {
+                              const lineKey = `line_${idx}`;
                               const rem = Math.max(0, it.qty - it.fulfilledQty);
-                              map[it.productId] = Number(grQtys[it.productId] ?? rem);
+                              map[lineKey] = Number(grQtys[lineKey] ?? grQtys[it.productId] ?? rem) || 0;
                             });
                             await erp.receiveGoodsFromPo(activeGrPo.id, map, grNotes);
+                            setGrQtys({});
                             setGrNotes('');
                           }}
                         >

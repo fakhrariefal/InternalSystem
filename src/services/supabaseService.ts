@@ -249,7 +249,7 @@ export async function uploadFileToStorage(
 export async function uploadPartnerDocument(
   file: File,
   mode: 'supabase' | 'preview',
-  folder: 'partner-docs' | 'pod-docs' = 'partner-docs',
+  folder: 'partner-docs' | 'pod-docs' | 'po-documents' = 'partner-docs',
   companyId?: string
 ): Promise<{ url: string; fileName: string }> {
   const mime = (file.type || '').toLowerCase();

@@ -13,9 +13,11 @@ import {
   Plus,
   Printer,
   Receipt,
+  RefreshCw,
   RotateCcw,
   Scale,
   Search,
+  ShieldCheck,
   Sparkles,
   Target,
   Trash2,
@@ -198,6 +200,71 @@ export function AccountingView({ erp }: { erp: ErpController }) {
 
   // Active tab state
   const [activeTab, setActiveTab] = useState<string>('ledger');
+  const [isSyncingIntegrations, setIsSyncingIntegrations] = useState(false);
+
+  const integrationAudit = useMemo(() => {
+    const activeJournals = state.journalEntries.filter((j) => j.status !== 'Void');
+    let poMissingFulfillment = 0;
+    let poMissingApOrGl = 0;
+    let soMissingArOrGl = 0;
+    let invoicesMissingGl = 0;
+
+    state.purchaseOrders.forEach((po) => {
+      if ((po.status === 'Fully Received' || po.status === 'Closed') &&
+        po.items.some((it) => Number(it.fulfilledQty || 0) < Number(it.qty || 0))) {
+        poMissingFulfillment += 1;
+      }
+      if (['Partially Received', 'Fully Received', 'Closed'].includes(po.status)) {
+        const linkedAp = state.invoices.find(
+          (inv) => inv.ledgerType === 'AP' && (inv.referenceOrderId === po.id || inv.referenceOrderNumber === po.poNumber)
+        );
+        const hasGl =
+          !!linkedAp &&
+          activeJournals.some(
+            (j) => j.referenceId === linkedAp.id || (linkedAp.invoiceNumber && j.referenceNumber === linkedAp.invoiceNumber)
+          );
+        if (!linkedAp || !hasGl) {
+          poMissingApOrGl += 1;
+        }
+      }
+    });
+
+    state.salesOrders.forEach((so) => {
+      if (so.status === 'Invoiced' || so.status === 'Closed') {
+        const linkedAr = state.invoices.find(
+          (inv) => inv.ledgerType === 'AR' && (inv.referenceOrderId === so.id || inv.referenceOrderNumber === so.soNumber)
+        );
+        const hasGl =
+          !!linkedAr &&
+          activeJournals.some(
+            (j) => j.referenceId === linkedAr.id || (linkedAr.invoiceNumber && j.referenceNumber === linkedAr.invoiceNumber)
+          );
+        if (!linkedAr || !hasGl) {
+          soMissingArOrGl += 1;
+        }
+      }
+    });
+
+    state.invoices.forEach((inv) => {
+      const hasGl = activeJournals.some(
+        (j) =>
+          (j.referenceType === 'INVOICE_AP' || j.referenceType === 'INVOICE_AR' || !j.referenceType) &&
+          (j.referenceId === inv.id || (inv.invoiceNumber && j.referenceNumber === inv.invoiceNumber))
+      );
+      if (!hasGl) {
+        invoicesMissingGl += 1;
+      }
+    });
+
+    const totalPending = poMissingFulfillment + poMissingApOrGl + soMissingArOrGl + invoicesMissingGl;
+    return {
+      poMissingFulfillment,
+      poMissingApOrGl,
+      soMissingArOrGl,
+      invoicesMissingGl,
+      totalPending,
+    };
+  }, [state.invoices, state.journalEntries, state.purchaseOrders, state.salesOrders]);
 
   // Ledger (Buku Besar) filters
   const defaultAccountId = useMemo(() => {
@@ -1217,6 +1284,79 @@ export function AccountingView({ erp }: { erp: ErpController }) {
           </CardContent>
         </Card>
       </div>
+
+      {/* Cross-Module ERP Integration Audit & Sync Strip */}
+      <Card
+        className={
+          integrationAudit.totalPending > 0
+            ? 'border-amber-200 bg-amber-50/50'
+            : 'border-slate-200 bg-slate-50/60'
+        }
+      >
+        <CardContent className="p-3.5 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex items-start gap-3 min-w-0">
+            <div
+              className={`p-2 rounded-lg shrink-0 ${
+                integrationAudit.totalPending > 0
+                  ? 'bg-amber-100 text-amber-800'
+                  : 'bg-emerald-100 text-emerald-700'
+              }`}
+            >
+              {integrationAudit.totalPending > 0 ? (
+                <AlertTriangle className="h-4 w-4" />
+              ) : (
+                <ShieldCheck className="h-4 w-4" />
+              )}
+            </div>
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs sm:text-sm font-bold text-[#0B1B3A]">
+                  Audit Integrasi ERP (PO / SO / Gudang / GL)
+                </span>
+                <StatusLabel
+                  status={
+                    integrationAudit.totalPending > 0
+                      ? `${integrationAudit.totalPending} Item Belum Sinkron`
+                      : 'Tersinkronisasi 100%'
+                  }
+                  tone={integrationAudit.totalPending > 0 ? 'warning' : 'success'}
+                />
+              </div>
+              <p className="text-[11px] sm:text-xs text-slate-600">
+                {integrationAudit.totalPending > 0
+                  ? `Ditemukan data tertinggal — PO belum GR/Stok: ${integrationAudit.poMissingFulfillment}, PO tanpa AP/GL: ${integrationAudit.poMissingApOrGl}, SO tanpa AR/GL: ${integrationAudit.soMissingArOrGl}, Invoice tanpa Jurnal GL: ${integrationAudit.invoicesMissingGl}.`
+                  : 'Seluruh transaksi Purchase Order, Goods Receipt, Sales Order, Invoice AP/AR, dan Jurnal Buku Besar sudah terhubung konsisten.'}
+              </p>
+            </div>
+          </div>
+
+          {canWrite && (
+            <div className="flex items-center gap-2 shrink-0">
+              <Button
+                type="button"
+                variant={integrationAudit.totalPending > 0 ? 'accent' : 'outline'}
+                size="sm"
+                disabled={isSyncingIntegrations}
+                onClick={async () => {
+                  setIsSyncingIntegrations(true);
+                  try {
+                    await erp.auditAndSyncErpIntegrations();
+                  } finally {
+                    setIsSyncingIntegrations(false);
+                  }
+                }}
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${isSyncingIntegrations ? 'animate-spin' : ''}`} />
+                {isSyncingIntegrations
+                  ? 'Menyinkronkan...'
+                  : integrationAudit.totalPending > 0
+                  ? 'Sinkronkan Semua Integrasi'
+                  : 'Cek & Re-Sync Integrasi'}
+              </Button>
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       {/* Main Navigation Tabs (Horizontally scrollable on mobile) */}
       <Tabs value={activeTab} onValueChange={setActiveTab}>

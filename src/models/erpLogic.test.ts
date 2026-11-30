@@ -10,6 +10,7 @@ import {
   canTransitionSoStatus,
   checkSoStockAvailability,
   computeBalanceSheet,
+  computeBalancedIdrSplit,
   computeBatchAlerts,
   computeBudgetVsActual,
   computeIncomeStatement,
@@ -19,6 +20,7 @@ import {
   computeThreeWayMatchStatus,
   computeTrialBalance,
   computeVatReconciliation,
+  computeWarehouseReservedByProduct,
   convertToIdr,
   findSeededDummyMasterTargets,
   findSeededDummyOrderTargets,
@@ -880,4 +882,126 @@ test('Multiple manual service rows (SRV-MANUAL) stay non-stock, sum cleanly, and
   assert.equal(pkpTotals.taxAmount, 63250);
   assert.equal(pkpTotals.totalAmount, 638250);
 });
+
+test('Warehouse-scoped SO stock availability subtracts open SO reservations in same warehouse and aggregates duplicate lines', () => {
+  const seed = createInitialSeedState();
+  const prod = seed.products.find((p) => !p.isService)!;
+  const whA = seed.warehouses[0].id;
+  const whB = seed.warehouses[1].id;
+
+  const customProducts = seed.products.map((p) =>
+    p.id === prod.id
+      ? {
+          ...p,
+          warehouseStocks: {
+            ...p.warehouseStocks,
+            [whA]: 10,
+            [whB]: 20,
+          },
+        }
+      : p
+  );
+
+  const openSoWhA = {
+    ...seed.salesOrders[0],
+    id: 'so_wh_a_1',
+    warehouseId: whA,
+    status: 'Confirmed' as const,
+    items: [
+      {
+        productId: prod.id,
+        sku: prod.sku,
+        productName: prod.name,
+        uomCode: prod.uomCode,
+        qty: 7,
+        fulfilledQty: 1,
+        unitPrice: prod.sellPrice,
+        lineTotal: 7 * prod.sellPrice,
+      },
+    ],
+  };
+
+  const openSoWhB = {
+    ...seed.salesOrders[0],
+    id: 'so_wh_b_1',
+    warehouseId: whB,
+    status: 'Confirmed' as const,
+    items: [
+      {
+        productId: prod.id,
+        sku: prod.sku,
+        productName: prod.name,
+        uomCode: prod.uomCode,
+        qty: 5,
+        fulfilledQty: 0,
+        unitPrice: prod.sellPrice,
+        lineTotal: 5 * prod.sellPrice,
+      },
+    ],
+  };
+
+  const reservedWhA = computeWarehouseReservedByProduct([openSoWhA, openSoWhB], whA, customProducts);
+  assert.equal(reservedWhA[prod.id], 6);
+
+  // Exclude self when confirming an existing SO in whA
+  const reservedExcludeSelf = computeWarehouseReservedByProduct(
+    [openSoWhA, openSoWhB],
+    whA,
+    customProducts,
+    openSoWhA.id
+  );
+  assert.equal(reservedExcludeSelf[prod.id] ?? 0, 0);
+
+  // Available in whA = 10 - 6 = 4; two duplicate lines asking 3 + 2 = 5 must fail!
+  const dupCheck = checkSoStockAvailability(
+    [
+      { productId: prod.id, qty: 3, fulfilledQty: 0 },
+      { productId: prod.id, qty: 2, fulfilledQty: 0 },
+    ],
+    whA,
+    customProducts,
+    reservedWhA
+  );
+  assert.equal(dupCheck.sufficient, false);
+  assert.equal(dupCheck.shortages.length, 1);
+  assert.equal(dupCheck.shortages[0].available, 4);
+  assert.equal(dupCheck.shortages[0].needed, 5);
+
+  // Asking total 4 succeeds
+  const okCheck = checkSoStockAvailability(
+    [
+      { productId: prod.id, qty: 2, fulfilledQty: 0 },
+      { productId: prod.id, qty: 2, fulfilledQty: 0 },
+    ],
+    whA,
+    customProducts,
+    reservedWhA
+  );
+  assert.equal(okCheck.sufficient, true);
+});
+
+test('computeBalancedIdrSplit prevents 1-IDR USD FX rounding imbalances across subtotal, tax, stock, and service lines', () => {
+  // Choose fractional USD amounts that would round inconsistently if converted independently
+  const rate = 16233;
+  const stockUsd = 10.12;
+  const svcUsd = 5.13;
+  const subtotalUsd = 15.25;
+  const taxUsd = 1.6775; // subtotal * 11%
+  const totalUsd = 16.9275;
+
+  const res = computeBalancedIdrSplit(subtotalUsd, totalUsd, 'USD', rate, stockUsd, svcUsd);
+  assert.equal(res.subtotalIdr + res.taxIdr, res.totalIdr);
+  assert.equal(res.stockSubtotalIdr + res.serviceSubtotalIdr, res.subtotalIdr);
+  assert.ok(res.taxIdr > 0);
+  assert.ok(res.stockSubtotalIdr > 0);
+  assert.ok(res.serviceSubtotalIdr > 0);
+
+  // Zero tax / single component edge case
+  const noTaxRes = computeBalancedIdrSplit(100.49, 100.49, 'USD', 16201, 0, 100.49);
+  assert.equal(noTaxRes.taxIdr, 0);
+  assert.equal(noTaxRes.stockSubtotalIdr, 0);
+  assert.equal(noTaxRes.serviceSubtotalIdr, noTaxRes.totalIdr);
+  assert.equal(noTaxRes.subtotalIdr, noTaxRes.totalIdr);
+});
+
 

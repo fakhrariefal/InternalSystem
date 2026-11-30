@@ -199,20 +199,53 @@ export function isPoOverdue(po: PurchaseOrder, nowDate: Date = new Date()): bool
   return !Number.isNaN(expected.getTime()) && expected.getTime() < nowDate.getTime();
 }
 
+export function computeWarehouseReservedByProduct(
+  salesOrders: SalesOrder[],
+  warehouseId: string,
+  products: Product[],
+  excludeSoId?: string
+): Record<string, number> {
+  const reserved: Record<string, number> = {};
+  if (!warehouseId) return reserved;
+  for (const so of salesOrders) {
+    if (excludeSoId && so.id === excludeSoId) continue;
+    if (so.warehouseId !== warehouseId) continue;
+    if (so.status !== 'Confirmed' && so.status !== 'Partially Delivered') continue;
+    for (const item of so.items) {
+      if (!item.productId || isServiceOrderItem(item, products)) continue;
+      const openQty = Math.max(0, Number(item.qty || 0) - Number(item.fulfilledQty || 0));
+      if (openQty > 0) {
+        reserved[item.productId] = (reserved[item.productId] || 0) + openQty;
+      }
+    }
+  }
+  return reserved;
+}
+
 export function checkSoStockAvailability(
   soItems: Pick<OrderItem, 'productId' | 'qty' | 'fulfilledQty' | 'isService'>[],
   warehouseId: string,
-  products: Product[]
+  products: Product[],
+  reservedByProductInWarehouse?: Record<string, number>
 ): { sufficient: boolean; shortages: { productId: string; needed: number; available: number }[] } {
-  const shortages: { productId: string; needed: number; available: number }[] = [];
+  const neededByProduct = new Map<string, number>();
   for (const item of soItems) {
+    if (!item.productId) continue;
     const prod = products.find((p) => p.id === item.productId);
     if (item.isService || prod?.isService) continue;
-    const needed = Math.max(0, item.qty - item.fulfilledQty);
+    const needed = Math.max(0, Number(item.qty || 0) - Number(item.fulfilledQty || 0));
     if (needed <= 0) continue;
-    const available = prod?.warehouseStocks?.[warehouseId] ?? 0;
+    neededByProduct.set(item.productId, (neededByProduct.get(item.productId) || 0) + needed);
+  }
+
+  const shortages: { productId: string; needed: number; available: number }[] = [];
+  for (const [productId, needed] of neededByProduct.entries()) {
+    const prod = products.find((p) => p.id === productId);
+    const onHand = prod?.warehouseStocks?.[warehouseId] ?? 0;
+    const reserved = reservedByProductInWarehouse?.[productId] ?? 0;
+    const available = Math.max(0, onHand - reserved);
     if (available < needed) {
-      shortages.push({ productId: item.productId, needed, available });
+      shortages.push({ productId, needed, available });
     }
   }
   return { sufficient: shortages.length === 0, shortages };
@@ -2029,10 +2062,54 @@ export function splitOrderSubtotalByService(
     serviceSubtotal: Math.round(serviceSubtotal * 100) / 100,
   };
 }
+export function computeBalancedIdrSplit(
+  subtotalOrigin: number,
+  totalOrigin: number,
+  currency: CurrencyCode,
+  usdToIdrRate: number,
+  stockSubtotalOrigin?: number,
+  serviceSubtotalOrigin?: number
+): {
+  subtotalIdr: number;
+  taxIdr: number;
+  totalIdr: number;
+  stockSubtotalIdr: number;
+  serviceSubtotalIdr: number;
+} {
+  const totalIdr = convertToIdr(totalOrigin, currency, usdToIdrRate);
+  let subtotalIdr = convertToIdr(subtotalOrigin, currency, usdToIdrRate);
+  if (subtotalIdr > totalIdr) {
+    subtotalIdr = totalIdr;
+  }
+  const taxIdr = Math.max(0, totalIdr - subtotalIdr);
 
+  if (stockSubtotalOrigin === undefined && serviceSubtotalOrigin === undefined) {
+    return {
+      subtotalIdr,
+      taxIdr,
+      totalIdr,
+      stockSubtotalIdr: subtotalIdr,
+      serviceSubtotalIdr: 0,
+    };
+  }
 
-
-
-
-
+  let stockSubtotalIdr = convertToIdr(stockSubtotalOrigin ?? 0, currency, usdToIdrRate);
+  let serviceSubtotalIdr = convertToIdr(serviceSubtotalOrigin ?? 0, currency, usdToIdrRate);
+  if (stockSubtotalIdr + serviceSubtotalIdr !== subtotalIdr) {
+    if (serviceSubtotalIdr > 0 && stockSubtotalIdr === 0) {
+      serviceSubtotalIdr = subtotalIdr;
+    } else if (stockSubtotalIdr > 0 && serviceSubtotalIdr === 0) {
+      stockSubtotalIdr = subtotalIdr;
+    } else {
+      stockSubtotalIdr = Math.max(0, subtotalIdr - serviceSubtotalIdr);
+    }
+  }
+  return {
+    subtotalIdr,
+    taxIdr,
+    totalIdr,
+    stockSubtotalIdr,
+    serviceSubtotalIdr,
+  };
+}
 

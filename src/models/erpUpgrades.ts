@@ -241,13 +241,47 @@ export function computeStockReservationMap(
   return reserved;
 }
 
+export function computeWarehouseStockReservationMap(
+  salesOrders: SalesOrder[],
+  products: Product[],
+  excludeSoId?: string
+): Record<string, number> {
+  const reserved: Record<string, number> = {};
+  for (const so of salesOrders) {
+    if (excludeSoId && so.id === excludeSoId) continue;
+    if (so.status !== 'Confirmed' && so.status !== 'Partially Delivered') continue;
+    if (!so.warehouseId) continue;
+    for (const item of so.items) {
+      if (!item.productId || isServiceOrderItem(item, products)) continue;
+      const openQty = Math.max(0, Number(item.qty || 0) - Number(item.fulfilledQty || 0));
+      if (openQty > 0) {
+        const key = `${so.warehouseId}::${item.productId}`;
+        reserved[key] = (reserved[key] || 0) + openQty;
+      }
+    }
+  }
+  return reserved;
+}
+
 export function getProductStockBreakdown(
   productId: string,
-  state: Pick<ErpState, 'products' | 'salesOrders'>
+  state: Pick<ErpState, 'products' | 'salesOrders'>,
+  warehouseId?: string,
+  excludeSoId?: string
 ): { onHand: number; reserved: number; available: number } {
   const prod = state.products.find((p) => p.id === productId);
   if (!prod || prod.isService) {
     return { onHand: 0, reserved: 0, available: 0 };
+  }
+  if (warehouseId) {
+    const onHand = prod.warehouseStocks?.[warehouseId] ?? 0;
+    const whMap = computeWarehouseStockReservationMap(state.salesOrders, state.products, excludeSoId);
+    const reserved = whMap[`${warehouseId}::${productId}`] || 0;
+    return {
+      onHand,
+      reserved,
+      available: Math.max(0, onHand - reserved),
+    };
   }
   const onHand = getTotalProductStock(prod);
   const reservedMap = computeStockReservationMap(state.salesOrders, state.products);

@@ -287,6 +287,70 @@ export function PurchaseOrderView({ erp }: { erp: ErpController }) {
   }, [statusFilter, periodPreset]);
 
   useEffect(() => {
+    const firstSup = state.suppliers[0];
+    const firstWh = state.warehouses[0];
+    const firstProd = state.products[0];
+    const activeSup = state.suppliers.find((s) => s.id === supplierId) || firstSup;
+    const activeWh = state.warehouses.find((w) => w.id === warehouseId) || firstWh;
+
+    if (!supplierId && firstSup) {
+      setSupplierId(firstSup.id);
+      setCurrency(firstSup.defaultCurrency);
+      const mapped = mapSupplierToPaymentTerm(firstSup);
+      setPoPaymentTerm(mapped.paymentTerm);
+      setPoPaymentTermCustom(mapped.paymentTermCustom);
+      const inc = getDefaultPoIncoterm(firstSup);
+      setPoIncoterm(inc);
+      setPoDeliveryLocation(
+        getDefaultPoDeliveryLocation(inc, firstSup, activeWh, state.settings)
+      );
+    }
+    if (!warehouseId && firstWh) {
+      setWarehouseId(firstWh.id);
+      if (!poDeliveryLocation.trim()) {
+        setPoDeliveryLocation(
+          getDefaultPoDeliveryLocation(poIncoterm, activeSup, firstWh, state.settings)
+        );
+      }
+    }
+    if (!poDeliveryLocation.trim() && (activeSup || activeWh)) {
+      setPoDeliveryLocation(
+        getDefaultPoDeliveryLocation(poIncoterm, activeSup, activeWh, state.settings)
+      );
+    }
+    if (firstProd) {
+      setDraftItems((prev) =>
+        prev.map((row, idx) =>
+          idx === 0 && !row.isManualService && !row.productId
+            ? {
+                ...row,
+                productId: firstProd.id,
+                unitPrice: firstProd.buyPrice || row.unitPrice,
+                isService: Boolean(firstProd.isService),
+                productName: firstProd.name,
+                sku: firstProd.sku,
+                uomCode: firstProd.uomCode,
+              }
+            : row
+        )
+      );
+    }
+    if (!rfqWarehouseId && firstWh) {
+      setRfqWarehouseId(firstWh.id);
+    }
+  }, [
+    poDeliveryLocation,
+    poIncoterm,
+    rfqWarehouseId,
+    state.products,
+    state.settings,
+    state.suppliers,
+    state.warehouses,
+    supplierId,
+    warehouseId,
+  ]);
+
+  useEffect(() => {
     if (!cloneTarget || cloneTarget.kind !== 'po') return;
     const src = state.purchaseOrders.find((p) => p.id === cloneTarget.sourceId);
     clearCloneDraft();
@@ -426,8 +490,8 @@ export function PurchaseOrderView({ erp }: { erp: ErpController }) {
     setSelectedPoId(po.id);
     setReceiveMode(openGr);
     const defaults: Record<string, string> = {};
-    po.items.forEach((it) => {
-      defaults[it.productId] = String(Math.max(0, it.qty - it.fulfilledQty));
+    po.items.forEach((it, idx) => {
+      defaults[`line_${idx}`] = String(Math.max(0, it.qty - it.fulfilledQty));
     });
     setReceiveQtys(defaults);
     setReceiveNotes('');
@@ -622,12 +686,23 @@ export function PurchaseOrderView({ erp }: { erp: ErpController }) {
             );
             let syncedCount = 0;
             const unsyncedPos: PurchaseOrder[] = [];
+            const activeJournals = state.journalEntries.filter((j) => j.status !== 'Void');
 
             relevantPos.forEach((po) => {
-              const hasAp = state.invoices.some(
+              const linkedAp = state.invoices.find(
                 (inv) => inv.referenceOrderId === po.id && inv.ledgerType === 'AP'
               );
-              if (hasAp) {
+              const hasJournal =
+                !!linkedAp &&
+                activeJournals.some(
+                  (j) =>
+                    j.referenceId === linkedAp.id ||
+                    (linkedAp.invoiceNumber && j.referenceNumber === linkedAp.invoiceNumber)
+                );
+              const hasUnfulfilledClosed =
+                (po.status === 'Fully Received' || po.status === 'Closed') &&
+                po.items.some((it) => Number(it.fulfilledQty || 0) < Number(it.qty || 0));
+              if (linkedAp && hasJournal && !hasUnfulfilledClosed) {
                 syncedCount += 1;
               } else {
                 unsyncedPos.push(po);
@@ -1761,31 +1836,102 @@ export function PurchaseOrderView({ erp }: { erp: ErpController }) {
             </DialogDescription>
           </DialogHeader>
           <form
+            noValidate
             className="flex flex-col flex-1 min-h-0"
             onSubmit={async (e) => {
               e.preventDefault();
               if (isSubmittingPo) return;
+
+              const effectiveSupplier =
+                state.suppliers.find((s) => s.id === supplierId) || state.suppliers[0];
+              const effectiveWarehouse =
+                state.warehouses.find((w) => w.id === warehouseId) || state.warehouses[0];
+
+              if (!effectiveSupplier || !effectiveWarehouse) {
+                toast.error('Data Supplier atau Gudang tujuan belum tersedia di Master Data.');
+                return;
+              }
+              if (!expectedDate) {
+                toast.error('Target tanggal pengiriman PO wajib diisi.');
+                return;
+              }
+              if (poPaymentTerm === 'Custom' && !poPaymentTermCustom.trim()) {
+                toast.error('Detail Payment Term Custom wajib diisi pada bagian Terms & Conditions.');
+                return;
+              }
+              const effectiveDeliveryLoc =
+                poDeliveryLocation.trim() ||
+                getDefaultPoDeliveryLocation(
+                  poIncoterm,
+                  effectiveSupplier,
+                  effectiveWarehouse,
+                  state.settings
+                );
+              if (!effectiveDeliveryLoc) {
+                toast.error('Lokasi pengiriman (Incoterms) wajib diisi.');
+                return;
+              }
+
+              const normalizedItems = draftItems.map((row) => {
+                if (!row.isManualService && !row.productId && state.products[0]) {
+                  return {
+                    ...row,
+                    productId: state.products[0].id,
+                    unitPrice: row.unitPrice || state.products[0].buyPrice,
+                    isService: Boolean(state.products[0].isService),
+                    productName: state.products[0].name,
+                    sku: state.products[0].sku,
+                    uomCode: state.products[0].uomCode,
+                  };
+                }
+                return row;
+              });
+
+              const invalidManualIdx = normalizedItems.findIndex(
+                (it) =>
+                  (it.isManualService || (it.isService && !state.products.some((p) => p.id === it.productId))) &&
+                  !(it.productName || '').trim()
+              );
+              if (invalidManualIdx >= 0) {
+                toast.error(`Tuliskan nama / keterangan jasa pada baris #${invalidManualIdx + 1}.`);
+                return;
+              }
+              const invalidQtyIdx = normalizedItems.findIndex((it) => !Number.isFinite(Number(it.qty)) || Number(it.qty) < 1);
+              if (invalidQtyIdx >= 0) {
+                toast.error(`Qty item pada baris #${invalidQtyIdx + 1} harus minimal 1.`);
+                return;
+              }
+
               setIsSubmittingPo(true);
               try {
                 const ok = await erp.createPurchaseOrder({
-                  supplierId,
-                  warehouseId,
+                  supplierId: effectiveSupplier.id,
+                  warehouseId: effectiveWarehouse.id,
                   currency,
                   expectedDate,
                   notes,
                   paymentTerm: poPaymentTerm,
                   paymentTermCustom: poPaymentTermCustom,
                   incoterm: poIncoterm,
-                  deliveryLocation: poDeliveryLocation,
+                  deliveryLocation: effectiveDeliveryLoc,
                   termsAndConditions: poTerms,
-                  items: draftItems,
+                  items: normalizedItems,
                   submitImmediately: true,
                   attachmentFile: docFile,
                 });
-                if (ok !== false) {
+                if (ok) {
                   setCreateOpen(false);
                   setDocFile(null);
                   setNotes('');
+                  if (state.products[0]) {
+                    setDraftItems([
+                      {
+                        productId: state.products[0].id,
+                        qty: 10,
+                        unitPrice: state.products[0].buyPrice || 100000,
+                      },
+                    ]);
+                  }
                 }
               } catch (err) {
                 toast.error(err instanceof Error ? err.message : 'Gagal membuat Purchase Order.');
@@ -2792,12 +2938,13 @@ export function PurchaseOrderView({ erp }: { erp: ErpController }) {
 
                 {/* Mobile Line Items Cards */}
                 <div className="space-y-2.5 md:hidden">
-                  {selectedPo.items.map((it) => {
+                  {selectedPo.items.map((it, idx) => {
                     const remaining = Math.max(0, it.qty - it.fulfilledQty);
                     const isSvc = isServiceOrderItem(it, state.products);
+                    const lineKey = `line_${idx}`;
                     return (
                       <div
-                        key={`m_po_it_${it.productId}`}
+                        key={`m_po_it_${idx}_${it.productId}`}
                         className="rounded-lg border border-slate-200 bg-white p-3 space-y-2 text-xs"
                       >
                         <div className="flex items-start justify-between gap-2">
@@ -2848,13 +2995,17 @@ export function PurchaseOrderView({ erp }: { erp: ErpController }) {
                               inputMode="numeric"
                               pattern="[0-9]*"
                               aria-label={`Qty diterima mobile ${it.sku}`}
-                              value={receiveQtys[it.productId] ?? '0'}
-                              onChange={(e) =>
+                              value={receiveQtys[lineKey] ?? receiveQtys[it.productId] ?? '0'}
+                              onChange={(e) => {
+                                const clean = sanitizeDigits(e.target.value);
+                                const clamped = clean
+                                  ? String(Math.min(remaining, Number(clean)))
+                                  : '0';
                                 setReceiveQtys((prev) => ({
                                   ...prev,
-                                  [it.productId]: sanitizeDigits(e.target.value),
-                                }))
-                              }
+                                  [lineKey]: clamped,
+                                }));
+                              }}
                               className="text-right font-mono tabular-nums"
                             />
                           </div>
@@ -2880,11 +3031,12 @@ export function PurchaseOrderView({ erp }: { erp: ErpController }) {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {selectedPo.items.map((it) => {
+                      {selectedPo.items.map((it, idx) => {
                         const remaining = Math.max(0, it.qty - it.fulfilledQty);
                         const isSvc = isServiceOrderItem(it, state.products);
+                        const lineKey = `line_${idx}`;
                         return (
-                          <tr key={it.productId}>
+                          <tr key={`${idx}_${it.productId}`}>
                             <td className="py-2.5 px-3.5">
                               <div className="font-medium text-slate-900">
                                 {it.productName}
@@ -2915,7 +3067,7 @@ export function PurchaseOrderView({ erp }: { erp: ErpController }) {
                                   inputMode="numeric"
                                   pattern="[0-9]*"
                                   aria-label={`Qty diterima ${it.sku}`}
-                                  value={receiveQtys[it.productId] ?? '0'}
+                                  value={receiveQtys[lineKey] ?? receiveQtys[it.productId] ?? '0'}
                                   onChange={(e) => {
                                     const clean = sanitizeDigits(e.target.value);
                                     const clamped = clean
@@ -2923,7 +3075,7 @@ export function PurchaseOrderView({ erp }: { erp: ErpController }) {
                                       : '0';
                                     setReceiveQtys((prev) => ({
                                       ...prev,
-                                      [it.productId]: clamped,
+                                      [lineKey]: clamped,
                                     }));
                                   }}
                                   className="h-9 w-24 ml-auto text-right font-mono tabular-nums"
