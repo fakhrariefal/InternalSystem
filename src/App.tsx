@@ -105,6 +105,7 @@ function AuthenticatedErpApp({
             company: buildPublicCompanyProfile(erp.state.settings),
             categories: erp.state.catalogCategories,
             items: erp.state.catalogItems,
+            brands: erp.state.settings.catalogBrands || [],
             updatedAt: new Date().toISOString(),
           }}
           onExitPreview={() => setInternalPublicPreview(false)}
@@ -140,6 +141,7 @@ function AuthenticatedErpApp({
                 onOpenPublicPreview();
                 setInternalPublicPreview(true);
               }}
+              onOpenMasterData={() => erp.setActiveModule('master')}
             />
           )}
           {effectiveModule === 'purchasing' && <PurchaseOrderView erp={erp} />}

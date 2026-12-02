@@ -1,8 +1,13 @@
-import { CheckCircle2, Copy, Printer, X } from 'lucide-react';
-import React from 'react';
+import { BookOpen, CheckCircle2, Copy, Layers, Printer, Tag, X } from 'lucide-react';
+import React, { useState } from 'react';
 import { useI18n } from '../lib/i18n';
 import { useUiPreferences } from '../lib/uiPreferences';
 import { cn } from '../lib/utils';
+import {
+  findMatchingCatalogItemForProduct,
+  getCategoryPathLabels,
+  getItemGalleryImages,
+} from '../models/catalogModel';
 import { formatCurrency } from '../models/erpLogic';
 import { getProductStockBreakdown } from '../models/erpUpgrades';
 import {
@@ -15,7 +20,9 @@ import {
   buildVendorRfqPrintDoc,
 } from '../models/printDocumentModel';
 import { hasPermission } from '../models/rbac';
-import type { AppModule, ErpState, UserRole } from '../models/types';
+import { sanitizeRichHtml } from '../models/richTextSanitizer';
+import type { AppModule, ErpState, Product, UserRole } from '../models/types';
+import { CatalogProductImage } from './CatalogProductImage';
 import { usePrintDocument } from './PrintableDocumentModal';
 import { Button, StatusLabel } from './ui/primitives';
 
@@ -77,6 +84,387 @@ function StepperTrack({
             </div>
           );
         })}
+      </div>
+    </div>
+  );
+}
+
+function ProductSuperDetailBody({
+  prod,
+  state,
+}: {
+  prod: Product;
+  state: ErpState;
+}) {
+  const [activePhotoIdx, setActivePhotoIdx] = useState(0);
+  const stock = getProductStockBreakdown(prod.id, state);
+  const gallery = getItemGalleryImages({
+    imageUrl: prod.imageUrl,
+    galleryImages: prod.galleryImages,
+  });
+  const safePhotoIdx = activePhotoIdx < gallery.length ? activePhotoIdx : 0;
+  const activePhotoSrc = gallery[safePhotoIdx] || prod.imageUrl;
+
+  const hierarchyPath = getCategoryPathLabels(
+    state.catalogCategories,
+    prod.catalogCategoryId,
+    prod.subCategoryId,
+    prod.subSubCategoryId,
+    {
+      categoryName: prod.categoryName,
+      subCategoryName: prod.subCategoryName,
+      subSubCategoryName: prod.subSubCategoryName,
+    }
+  );
+
+  const linkedCatalog = findMatchingCatalogItemForProduct(prod, state.catalogItems);
+  const sanitizedHtml = prod.descriptionHtml ? sanitizeRichHtml(prod.descriptionHtml) : '';
+
+  const marginNominal = prod.sellPrice - prod.buyPrice;
+  const marginPct = prod.sellPrice > 0 ? (marginNominal / prod.sellPrice) * 100 : 0;
+  const lowStock = !prod.isService && stock.onHand <= prod.minStock;
+
+  const activeWarehouses = state.warehouses.filter((w) => w.active);
+
+  const relatedActivity = [
+    ...state.purchaseOrders
+      .filter((po) => po.items.some((it) => it.productId === prod.id))
+      .map((po) => {
+        const line = po.items.find((it) => it.productId === prod.id)!;
+        return {
+          id: `po_${po.id}`,
+          type: 'PO' as const,
+          docNumber: po.poNumber,
+          partner: po.supplierName || '-',
+          qtyLabel: `${line.qty} ${line.uomCode}`,
+          status: po.status,
+          date: (po.createdAt || '').slice(0, 10),
+        };
+      }),
+    ...state.salesOrders
+      .filter((so) => so.items.some((it) => it.productId === prod.id))
+      .map((so) => {
+        const line = so.items.find((it) => it.productId === prod.id)!;
+        return {
+          id: `so_${so.id}`,
+          type: 'SO' as const,
+          docNumber: so.soNumber,
+          partner: so.customerName || '-',
+          qtyLabel: `${line.qty} ${line.uomCode}`,
+          status: so.status,
+          date: (so.createdAt || '').slice(0, 10),
+        };
+      }),
+  ]
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .slice(0, 6);
+
+  return (
+    <div className="space-y-4 text-xs">
+      {/* Gallery Hero & Primary Identity */}
+      <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 rounded-xl border border-slate-200 bg-[#F8FAFC] p-3.5">
+        <div className="sm:col-span-5 space-y-2">
+          <div className="relative rounded-lg overflow-hidden border border-slate-200 bg-white">
+            <CatalogProductImage
+              src={activePhotoSrc}
+              alt={prod.name}
+              categoryName={hierarchyPath[0] || prod.categoryName}
+              aspectClassName="aspect-[4/3]"
+            />
+            {gallery.length > 1 && (
+              <span className="absolute bottom-2 right-2 rounded bg-[#0B1B3A]/85 px-1.5 py-0.5 text-[10px] font-semibold text-white tabular-nums">
+                Foto {safePhotoIdx + 1} / {gallery.length}
+              </span>
+            )}
+          </div>
+          {gallery.length > 1 && (
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+              {gallery.map((url, idx) => (
+                <button
+                  key={`${url}_${idx}`}
+                  type="button"
+                  onClick={() => setActivePhotoIdx(idx)}
+                  aria-label={`Lihat foto ${idx + 1} untuk ${prod.name}`}
+                  className={cn(
+                    'h-11 w-14 rounded-md overflow-hidden border shrink-0 cursor-pointer transition-all',
+                    idx === safePhotoIdx
+                      ? 'border-[#1B5E99] ring-2 ring-[#1B5E99]/30'
+                      : 'border-slate-200 opacity-75 hover:opacity-100'
+                  )}
+                >
+                  <img
+                    src={url}
+                    alt={`${prod.name} thumbnail ${idx + 1}`}
+                    referrerPolicy="no-referrer"
+                    className="h-full w-full object-cover"
+                  />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="sm:col-span-7 flex flex-col justify-between gap-3">
+          <div className="space-y-2">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#1B5E99]">
+              {hierarchyPath.join(' › ') || prod.categoryName || 'Belum dikategorikan'}
+            </div>
+            <h3 className="text-base font-bold text-[#0B1B3A] leading-snug">
+              {prod.name}
+            </h3>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-600">
+              <span className="font-mono font-semibold text-[#0B1B3A]">
+                SKU: {prod.sku}
+              </span>
+              <span aria-hidden="true" className="text-slate-300">·</span>
+              <span>Satuan: <strong className="text-[#0B1B3A]">{prod.uomCode}</strong></span>
+              {prod.brand && (
+                <>
+                  <span aria-hidden="true" className="text-slate-300">·</span>
+                  <span className="inline-flex items-center gap-1 font-semibold text-[#0B1B3A]">
+                    <Tag className="h-3 w-3 text-[#1B5E99]" />
+                    {prod.brand}
+                  </span>
+                </>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <StatusLabel
+                status={
+                  prod.isService
+                    ? 'Service / Non-Stok'
+                    : lowStock
+                      ? `Stok Kritis (${stock.onHand} ${prod.uomCode})`
+                      : `Stok Aman (${stock.onHand} ${prod.uomCode})`
+                }
+                tone={prod.isService ? 'info' : lowStock ? 'danger' : 'success'}
+              />
+              <StatusLabel
+                status={prod.active ? 'Aktif di ERP' : 'Non-Aktif'}
+                tone={prod.active ? 'success' : 'neutral'}
+              />
+              <StatusLabel
+                status={
+                  linkedCatalog
+                    ? linkedCatalog.published
+                      ? 'Tayang E-Katalog Publik'
+                      : 'Draft E-Katalog'
+                    : 'Belum di E-Katalog'
+                }
+                tone={
+                  linkedCatalog
+                    ? linkedCatalog.published
+                      ? 'info'
+                      : 'warning'
+                    : 'neutral'
+                }
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200/80 text-[11px]">
+            <div>
+              <span className="text-slate-500 block">Tipe Item</span>
+              <span className="font-semibold text-[#0B1B3A]">
+                {prod.isService ? 'Jasa / Service (Tanpa Gudang)' : 'Barang Persediaan Gudang'}
+              </span>
+            </div>
+            <div>
+              <span className="text-slate-500 block">Pelacakan Batch / Expired</span>
+              <span className="font-semibold text-[#0B1B3A]">
+                {prod.isService ? 'Tidak Berlaku' : prod.trackSerialOrExpiry ? 'Aktif (Batch/Exp)' : 'Standar FIFO'}
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Pricing, Margin & Stock KPI Grid */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 bg-slate-50 rounded-xl p-3.5 border border-slate-200">
+        <div>
+          <div className="text-slate-500">Harga Beli (HPP)</div>
+          <div className="font-bold text-[#0B1B3A] tabular-nums mt-0.5">
+            {formatCurrency(prod.buyPrice, prod.currency)}
+          </div>
+        </div>
+        <div>
+          <div className="text-slate-500">Harga Jual Standar</div>
+          <div className="font-bold text-[#1B5E99] tabular-nums mt-0.5">
+            {formatCurrency(prod.sellPrice, prod.currency)}
+          </div>
+        </div>
+        <div>
+          <div className="text-slate-500">Estimasi Margin</div>
+          <div
+            className={cn(
+              'font-bold tabular-nums mt-0.5',
+              marginNominal >= 0 ? 'text-emerald-700' : 'text-rose-600'
+            )}
+          >
+            {formatCurrency(marginNominal, prod.currency)}{' '}
+            <span className="text-[11px] font-semibold">({marginPct.toFixed(1)}%)</span>
+          </div>
+        </div>
+        {!prod.isService && (
+          <>
+            <div>
+              <div className="text-slate-500">Stok Fisik (On Hand)</div>
+              <div className="font-bold text-[#0B1B3A] tabular-nums mt-0.5">
+                {stock.onHand} {prod.uomCode}
+              </div>
+            </div>
+            <div>
+              <div className="text-slate-500">Direservasi (SO)</div>
+              <div className="font-bold text-[#8F670D] tabular-nums mt-0.5">
+                {stock.reserved} {prod.uomCode}
+              </div>
+            </div>
+            <div>
+              <div className="text-slate-500">Tersedia Jual (ATP)</div>
+              <div className="font-bold text-emerald-700 tabular-nums mt-0.5">
+                {stock.available} {prod.uomCode}
+              </div>
+            </div>
+            <div className="col-span-2 sm:col-span-3 pt-2 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+              <span>
+                Batas Minimum Stok: <strong className="text-[#0B1B3A] tabular-nums">{prod.minStock} {prod.uomCode}</strong>
+              </span>
+              <span>
+                Batas Maksimum Stok: <strong className="text-[#0B1B3A] tabular-nums">{prod.maxStock} {prod.uomCode}</strong>
+              </span>
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* Highlights */}
+      {prod.highlights && (
+        <div className="rounded-xl border border-slate-200 bg-[#F4F7FB] px-3.5 py-2.5">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-[#1B5E99] mb-0.5">
+            Highlight / Keunggulan Utama
+          </div>
+          <div className="text-xs font-medium text-[#0B1B3A]">{prod.highlights}</div>
+        </div>
+      )}
+
+      {/* Rich HTML or Plain Description */}
+      {(sanitizedHtml || prod.description) && (
+        <div className="rounded-xl border border-slate-200 p-3.5 space-y-1.5">
+          <div className="text-xs font-bold text-[#0B1B3A]">
+            Deskripsi &amp; Spesifikasi Produk
+          </div>
+          {sanitizedHtml ? (
+            <div
+              className="text-xs text-slate-700 leading-relaxed space-y-1.5 [&_h3]:text-sm [&_h3]:font-bold [&_h3]:text-[#0B1B3A] [&_h4]:text-xs [&_h4]:font-bold [&_h4]:text-[#1B5E99] [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:my-0.5"
+              dangerouslySetInnerHTML={{ __html: sanitizedHtml }}
+            />
+          ) : (
+            <p className="text-xs text-slate-600 leading-relaxed whitespace-pre-line">
+              {prod.description}
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* Product Variants */}
+      {prod.variants && prod.variants.length > 0 && (
+        <div className="rounded-xl border border-slate-200 overflow-hidden">
+          <div className="bg-slate-50 px-3.5 py-2 border-b border-slate-200 text-xs font-bold text-[#0B1B3A] flex items-center gap-1.5">
+            <Layers className="h-3.5 w-3.5 text-[#1B5E99]" />
+            <span>Daftar Variasi / Tipe ({prod.variants.length})</span>
+          </div>
+          <table className="w-full text-xs">
+            <thead className="bg-slate-50/70 text-slate-600 border-b border-slate-200">
+              <tr>
+                <th className="px-3 py-1.5 text-left font-semibold">Atribut</th>
+                <th className="px-3 py-1.5 text-left font-semibold">Nama Variasi</th>
+                <th className="px-3 py-1.5 text-left font-semibold">SKU Varian</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {prod.variants.map((v) => (
+                <tr key={v.id}>
+                  <td className="px-3 py-1.5 font-medium text-[#1B5E99]">{v.attributeType || 'Tipe'}</td>
+                  <td className="px-3 py-1.5 font-semibold text-[#0B1B3A]">{v.name}</td>
+                  <td className="px-3 py-1.5 font-mono text-slate-600">{v.sku || '-'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* Per-Warehouse Breakdown */}
+      {!prod.isService && activeWarehouses.length > 0 && (
+        <div className="rounded-xl border border-slate-200 overflow-hidden">
+          <div className="bg-slate-50 px-3.5 py-2 border-b border-slate-200 text-xs font-bold text-[#0B1B3A]">
+            Rincian Stok per Gudang
+          </div>
+          <table className="w-full text-xs">
+            <thead className="bg-slate-50/70 text-slate-600 border-b border-slate-200">
+              <tr>
+                <th className="px-3 py-1.5 text-left font-semibold">Gudang</th>
+                <th className="px-3 py-1.5 text-right font-semibold">On Hand</th>
+                <th className="px-3 py-1.5 text-right font-semibold">Reserved SO</th>
+                <th className="px-3 py-1.5 text-right font-semibold">Tersedia (ATP)</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {activeWarehouses.map((wh) => {
+                const whStock = getProductStockBreakdown(prod.id, state, wh.id);
+                return (
+                  <tr key={wh.id}>
+                    <td className="px-3 py-1.5">
+                      <span className="font-semibold text-[#0B1B3A]">{wh.name}</span>{' '}
+                      <span className="font-mono text-[10px] text-slate-500">({wh.code})</span>
+                    </td>
+                    <td className="px-3 py-1.5 text-right font-mono tabular-nums">
+                      {whStock.onHand} {prod.uomCode}
+                    </td>
+                    <td className="px-3 py-1.5 text-right font-mono tabular-nums text-[#8F670D]">
+                      {whStock.reserved} {prod.uomCode}
+                    </td>
+                    <td className="px-3 py-1.5 text-right font-mono font-bold tabular-nums text-emerald-700">
+                      {whStock.available} {prod.uomCode}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* Recent Related PO & SO Activity */}
+      <div className="rounded-xl border border-slate-200 overflow-hidden">
+        <div className="bg-slate-50 px-3.5 py-2 border-b border-slate-200 text-xs font-bold text-[#0B1B3A]">
+          Aktivitas PO &amp; SO Terkait
+        </div>
+        {relatedActivity.length === 0 ? (
+          <div className="px-3.5 py-3 text-xs text-slate-500">
+            Belum ada transaksi Purchase Order atau Sales Order untuk produk ini.
+          </div>
+        ) : (
+          <div className="divide-y divide-slate-100">
+            {relatedActivity.map((act) => (
+              <div key={act.id} className="px-3.5 py-2 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="font-semibold text-[#0B1B3A] truncate">
+                    <span className="font-mono text-[#1B5E99] mr-1.5">{act.docNumber}</span>
+                    <span>{act.partner}</span>
+                  </div>
+                  <div className="text-[11px] text-slate-500">
+                    {act.type === 'PO' ? 'Pembelian' : 'Penjualan'} · {act.qtyLabel} · {act.status}
+                  </div>
+                </div>
+                <span className="text-[11px] font-mono text-slate-400 tabular-nums shrink-0">
+                  {act.date}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -297,7 +685,7 @@ export function DocumentDetailDrawer({
         </div>
 
         {/* Action Toolbar */}
-        {(canPrintCurrent || canCloneCurrent) && (
+        {(canPrintCurrent || canCloneCurrent || prod) && (
           <div className="px-5 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center gap-2 shrink-0">
             {canPrintCurrent && (
               <Button type="button" variant="outline" size="sm" onClick={handlePrint}>
@@ -309,6 +697,20 @@ export function DocumentDetailDrawer({
               <Button type="button" variant="outline" size="sm" onClick={handleClone}>
                 <Copy className="h-3.5 w-3.5 text-[#1B5E99]" />
                 {tr('Duplikat ke Draft Baru', 'Clone to New Draft')}
+              </Button>
+            )}
+            {prod && findMatchingCatalogItemForProduct(prod, state.catalogItems) && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  closeDetailDrawer();
+                  onNavigateModule('catalog');
+                }}
+              >
+                <BookOpen className="h-3.5 w-3.5 text-[#1B5E99]" />
+                {tr('Lihat di E-Katalog', 'View in E-Catalog')}
               </Button>
             )}
           </div>
@@ -549,61 +951,7 @@ export function DocumentDetailDrawer({
             </>
           )}
 
-          {prod && (() => {
-            const stock = getProductStockBreakdown(prod.id, state);
-            return (
-              <div className="space-y-4 text-xs">
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 bg-slate-50 rounded-xl p-3.5 border border-slate-200">
-                  <div>
-                    <div className="text-slate-500">Harga Beli</div>
-                    <div className="font-bold text-[#0B1B3A] tabular-nums">
-                      {formatCurrency(prod.buyPrice, prod.currency)}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-slate-500">Harga Jual</div>
-                    <div className="font-bold text-[#1B5E99] tabular-nums">
-                      {formatCurrency(prod.sellPrice, prod.currency)}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-slate-500">Kategori / Satuan</div>
-                    <div className="font-semibold text-[#0B1B3A]">
-                      {prod.categoryName || '-'} · {prod.uomCode}
-                    </div>
-                  </div>
-                  {!prod.isService && (
-                    <>
-                      <div>
-                        <div className="text-slate-500">Stok Fisik (On Hand)</div>
-                        <div className="font-bold text-[#0B1B3A] tabular-nums">
-                          {stock.onHand} {prod.uomCode}
-                        </div>
-                      </div>
-                      <div>
-                        <div className="text-slate-500">Direservasi (SO)</div>
-                        <div className="font-bold text-[#8F670D] tabular-nums">
-                          {stock.reserved} {prod.uomCode}
-                        </div>
-                      </div>
-                      <div>
-                        <div className="text-slate-500">Tersedia Jual (ATP)</div>
-                        <div className="font-bold text-emerald-700 tabular-nums">
-                          {stock.available} {prod.uomCode}
-                        </div>
-                      </div>
-                    </>
-                  )}
-                </div>
-                {prod.description && (
-                  <div className="rounded-xl border border-slate-200 p-3.5">
-                    <div className="font-semibold text-[#0B1B3A] mb-1">Deskripsi</div>
-                    <p className="text-slate-600">{prod.description}</p>
-                  </div>
-                )}
-              </div>
-            );
-          })()}
+          {prod && <ProductSuperDetailBody key={prod.id} prod={prod} state={state} />}
 
           {sup && (
             <div className="grid grid-cols-2 gap-3 text-xs bg-slate-50 rounded-xl p-3.5 border border-slate-200">

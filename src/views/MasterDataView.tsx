@@ -767,38 +767,47 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                             onChange={() => productSelection.toggleOne(p.id)}
                             ariaLabel={`Pilih produk ${p.name}`}
                           />
-                          {p.imageUrl ? (
-                            <img
-                              src={p.imageUrl}
-                              alt={p.name}
-                              referrerPolicy="no-referrer"
-                              className="h-10 w-10 rounded-lg object-cover border border-slate-200 shrink-0"
-                            />
-                          ) : (
-                            <div className="h-10 w-10 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center shrink-0">
-                              <Package className="h-4 w-4 text-slate-400" />
+                          <button
+                            type="button"
+                            onClick={() => openDetailDrawer({ entityType: 'product', id: p.id })}
+                            aria-label={`Buka detail ${p.name}`}
+                            className="flex items-center gap-2.5 min-w-0 text-left group cursor-pointer"
+                          >
+                            {p.imageUrl ? (
+                              <img
+                                src={p.imageUrl}
+                                alt={p.name}
+                                referrerPolicy="no-referrer"
+                                className="h-10 w-10 rounded-lg object-cover border border-slate-200 shrink-0"
+                              />
+                            ) : (
+                              <div className="h-10 w-10 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center shrink-0">
+                                <Package className="h-4 w-4 text-slate-400" />
+                              </div>
+                            )}
+                            <div className="min-w-0">
+                              <div className="font-semibold text-[#0B1B3A] group-hover:text-[#1B5E99] group-hover:underline truncate">
+                                {p.name}
+                              </div>
+                              <div className="text-[11px] font-mono text-slate-500">
+                                {p.sku}
+                                {p.brand ? ` · ${p.brand}` : ''}
+                              </div>
+                              <div className="text-[11px] text-[#1B5E99] truncate">
+                                {getCategoryPathLabels(
+                                  state.catalogCategories,
+                                  p.catalogCategoryId,
+                                  p.subCategoryId,
+                                  p.subSubCategoryId,
+                                  {
+                                    categoryName: p.categoryName,
+                                    subCategoryName: p.subCategoryName,
+                                    subSubCategoryName: p.subSubCategoryName,
+                                  }
+                                ).join(' › ') || p.categoryName}
+                              </div>
                             </div>
-                          )}
-                          <div className="min-w-0">
-                            <div className="font-semibold text-[#0B1B3A] truncate">{p.name}</div>
-                            <div className="text-[11px] font-mono text-slate-500">
-                              {p.sku}
-                              {p.brand ? ` · ${p.brand}` : ''}
-                            </div>
-                            <div className="text-[11px] text-[#1B5E99] truncate">
-                              {getCategoryPathLabels(
-                                state.catalogCategories,
-                                p.catalogCategoryId,
-                                p.subCategoryId,
-                                p.subSubCategoryId,
-                                {
-                                  categoryName: p.categoryName,
-                                  subCategoryName: p.subCategoryName,
-                                  subSubCategoryName: p.subSubCategoryName,
-                                }
-                              ).join(' › ') || p.categoryName}
-                            </div>
-                          </div>
+                          </button>
                         </div>
                         <StatusLabel
                           status={p.isService ? 'Service / Non-Stok' : low ? `Kritis (${total})` : `${total} ${p.uomCode}`}
@@ -932,7 +941,12 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                             />
                           </td>
                           <td className="py-2.5 px-3">
-                            <div className="flex items-center gap-3">
+                            <button
+                              type="button"
+                              onClick={() => openDetailDrawer({ entityType: 'product', id: p.id })}
+                              aria-label={`Buka detail ${p.name}`}
+                              className="flex items-center gap-3 text-left group cursor-pointer"
+                            >
                               {p.imageUrl ? (
                                 <img
                                   src={p.imageUrl}
@@ -946,7 +960,7 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                                 </div>
                               )}
                               <div>
-                                <div className="font-medium text-slate-900 flex items-center gap-1.5 flex-wrap">
+                                <div className="font-medium text-slate-900 group-hover:text-[#1B5E99] group-hover:underline flex items-center gap-1.5 flex-wrap">
                                   <span>{p.name}</span>
                                   {p.brand && (
                                     <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-semibold">
@@ -965,7 +979,7 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                                   {(p.variants?.length || 0) > 0 ? ` · ${p.variants?.length} varian` : ''}
                                 </div>
                               </div>
-                            </div>
+                            </button>
                           </td>
                           <td className="py-2.5 px-3 text-slate-600">
                             <div className="font-medium text-slate-800">

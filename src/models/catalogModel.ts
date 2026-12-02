@@ -1,3 +1,4 @@
+import { richHtmlToPlainText } from './richTextSanitizer';
 import type {
   CatalogBrand,
   CatalogCategory,
@@ -236,6 +237,185 @@ export function resolveUnifiedProductCategoryFields(params: {
     subSubCategoryId: l3Cat?.id || params.subSubCategoryId || null,
     subSubCategoryName: l3Cat?.name || '',
   };
+}
+
+export function findMatchingCatalogItemForProduct(
+  product: Pick<Product, 'id' | 'sku'>,
+  catalogItems: readonly CatalogItem[]
+): CatalogItem | undefined {
+  const bySource = catalogItems.find(
+    (item) => item.sourceProductId && item.sourceProductId === product.id
+  );
+  if (bySource) return bySource;
+  const cleanSku = (product.sku || '').trim().toLowerCase();
+  if (!cleanSku) return undefined;
+  return catalogItems.find((item) => (item.sku || '').trim().toLowerCase() === cleanSku);
+}
+
+export function buildCatalogItemPayloadFromProduct(params: {
+  product: Product;
+  catalogCategories: readonly CatalogCategory[];
+  existingItem?: CatalogItem;
+  published?: boolean;
+  isFeatured?: boolean;
+  sortOrder?: number;
+}): {
+  id?: string;
+  isNew: boolean;
+  categoryId: string;
+  subCategoryId: string | null;
+  subSubCategoryId: string | null;
+  brand: string;
+  sourceProductId: string;
+  name: string;
+  sku: string;
+  description: string;
+  descriptionHtml: string;
+  highlights: string;
+  unitLabel: string;
+  priceDisplay: string;
+  imageUrl: string;
+  galleryImages: string[];
+  variants: CatalogVariation[];
+  isFeatured: boolean;
+  published: boolean;
+  sortOrder: number;
+} {
+  const { product, catalogCategories, existingItem } = params;
+  const l1List = catalogCategories.filter(
+    (c) => (c.level ?? (c.parentId ? 2 : 1)) === 1
+  );
+  const matchedL1 =
+    (product.catalogCategoryId
+      ? l1List.find((c) => c.id === product.catalogCategoryId)
+      : undefined) ||
+    ((product.categoryName || '').trim()
+      ? l1List.find(
+          (c) =>
+            c.name.trim().toLowerCase() ===
+            (product.categoryName || '').trim().toLowerCase()
+        )
+      : undefined) ||
+    (existingItem?.categoryId
+      ? l1List.find((c) => c.id === existingItem.categoryId)
+      : undefined) ||
+    l1List[0];
+
+  const resolvedL1Id = matchedL1?.id || '';
+  const validL2 =
+    product.subCategoryId &&
+    catalogCategories.some(
+      (c) => c.id === product.subCategoryId && (!resolvedL1Id || c.parentId === resolvedL1Id)
+    )
+      ? product.subCategoryId
+      : null;
+  const validL3 =
+    validL2 &&
+    product.subSubCategoryId &&
+    catalogCategories.some(
+      (c) => c.id === product.subSubCategoryId && c.parentId === validL2
+    )
+      ? product.subSubCategoryId
+      : null;
+
+  const gallery = getItemGalleryImages({
+    imageUrl: product.imageUrl,
+    galleryImages: product.galleryImages,
+  });
+  const html = (product.descriptionHtml || '').trim();
+  const plainFromHtml = html ? richHtmlToPlainText(html) : '';
+  const rawDesc = (product.description || '').trim() || plainFromHtml;
+  const safeDesc =
+    rawDesc.length >= 4
+      ? rawDesc
+      : `${product.name}${product.sku ? ` (${product.sku})` : ''}${product.uomCode ? ` · ${product.uomCode}` : ''}`.trim();
+
+  return {
+    ...(existingItem ? { id: existingItem.id } : {}),
+    isNew: !existingItem,
+    categoryId: resolvedL1Id,
+    subCategoryId: validL2,
+    subSubCategoryId: validL3,
+    brand: (product.brand || '').trim(),
+    sourceProductId: product.id,
+    name: product.name.trim(),
+    sku: (product.sku || '').trim(),
+    description: safeDesc,
+    descriptionHtml: html || (rawDesc ? `<p>${rawDesc}</p>` : ''),
+    highlights: (product.highlights || '').trim(),
+    unitLabel: (product.uomCode || '').trim(),
+    priceDisplay: '',
+    imageUrl: gallery[0] || '',
+    galleryImages: gallery,
+    variants: (product.variants || []).map((v, idx) => ({
+      id: v.id || `var_${idx}_${product.id}`,
+      attributeType: (v.attributeType || 'Tipe').trim(),
+      name: (v.name || '').trim(),
+      ...(v.sku?.trim() ? { sku: v.sku.trim() } : {}),
+      ...(v.note?.trim() ? { note: v.note.trim() } : {}),
+    })),
+    isFeatured: params.isFeatured ?? existingItem?.isFeatured ?? false,
+    published: params.published ?? existingItem?.published ?? true,
+    sortOrder: params.sortOrder ?? existingItem?.sortOrder ?? 1,
+  };
+}
+
+export function isCatalogItemOutOfSyncWithProduct(
+  item: CatalogItem,
+  product: Product,
+  catalogCategories: readonly CatalogCategory[]
+): boolean {
+  const next = buildCatalogItemPayloadFromProduct({
+    product,
+    catalogCategories,
+    existingItem: item,
+  });
+  const curGallery = getItemGalleryImages(item);
+  const nextGallery = getItemGalleryImages({
+    imageUrl: next.imageUrl,
+    galleryImages: next.galleryImages,
+  });
+  const curVariants = JSON.stringify(
+    (item.variants || []).map((v) => ({
+      attributeType: (v.attributeType || '').trim(),
+      name: (v.name || '').trim(),
+      sku: (v.sku || '').trim(),
+    }))
+  );
+  const nextVariants = JSON.stringify(
+    next.variants.map((v) => ({
+      attributeType: (v.attributeType || '').trim(),
+      name: (v.name || '').trim(),
+      sku: (v.sku || '').trim(),
+    }))
+  );
+  return (
+    item.name.trim() !== next.name ||
+    (item.sku || '').trim().toUpperCase() !== next.sku.toUpperCase() ||
+    (item.brand || '').trim() !== next.brand ||
+    (item.unitLabel || '').trim().toUpperCase() !== next.unitLabel.toUpperCase() ||
+    (item.categoryId || '') !== next.categoryId ||
+    (item.subCategoryId || null) !== next.subCategoryId ||
+    (item.subSubCategoryId || null) !== next.subSubCategoryId ||
+    (item.highlights || '').trim() !== next.highlights ||
+    (item.descriptionHtml || '').trim() !== next.descriptionHtml ||
+    (item.imageUrl || '').trim() !== next.imageUrl ||
+    JSON.stringify(curGallery) !== JSON.stringify(nextGallery) ||
+    curVariants !== nextVariants
+  );
+}
+
+export function getAvailableMasterProductsForCatalog(
+  products: readonly Product[],
+  catalogItems: readonly CatalogItem[]
+): Array<{ product: Product; linkedCatalogItem?: CatalogItem }> {
+  return [...products]
+    .filter((p) => p.active)
+    .sort((a, b) => a.name.localeCompare(b.name, 'id'))
+    .map((product) => ({
+      product,
+      linkedCatalogItem: findMatchingCatalogItemForProduct(product, catalogItems),
+    }));
 }
 
 export function getItemGalleryImages(

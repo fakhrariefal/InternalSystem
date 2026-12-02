@@ -1,18 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildCatalogItemPayloadFromProduct,
   buildPublicCatalogUrl,
   computeMissingLegacyL1Categories,
   countSelectedInCategory,
   extractPublicCatalogCompanyId,
   filterCatalogGroupsBySelectedIds,
+  findMatchingCatalogItemForProduct,
   formatCatalogMetaLine,
   formatVariantsSummary,
+  getAvailableMasterProductsForCatalog,
   getCategoriesByLevel,
   getCategoryPathLabels,
   getEffectiveCatalogBrands,
   getItemGalleryImages,
   groupCatalogByCategories,
+  isCatalogItemOutOfSyncWithProduct,
   isPublicCatalogLocation,
   resolveUnifiedProductCategoryFields,
   toggleCatalogCategorySelection,
@@ -26,7 +30,7 @@ import {
   sanitizeRichHtml,
 } from './richTextSanitizer';
 import { formatFileSizeLabel } from '../utils/mediaUtils';
-import type { CatalogCategory, CatalogItem } from './types';
+import type { CatalogCategory, CatalogItem, Product } from './types';
 
 test('buildPublicCatalogUrl strips autostart and appends company UUID only when valid', () => {
   const cleanPreview = buildPublicCatalogUrl('http://localhost:3000/?autostart=1#dashboard', 'company');
@@ -431,5 +435,109 @@ test('computeMissingLegacyL1Categories and resolveUnifiedProductCategoryFields u
   assert.equal(resolved.categoryId, 'cat_elk');
   assert.equal(resolved.subCategoryName, 'Pelindung Kepala');
 });
+
+test('Master-to-Catalog sync helpers map hierarchy, gallery, variants, omit prices, and detect drift', () => {
+  const cats: CatalogCategory[] = [
+    {
+      id: 'l1-apd',
+      name: 'Safety APD',
+      description: '',
+      level: 1,
+      parentId: null,
+      sortOrder: 1,
+      active: true,
+      createdBy: 'u1',
+      createdAt: '',
+      updatedAt: '',
+    },
+    {
+      id: 'l2-head',
+      name: 'Pelindung Kepala',
+      description: '',
+      level: 2,
+      parentId: 'l1-apd',
+      sortOrder: 2,
+      active: true,
+      createdBy: 'u1',
+      createdAt: '',
+      updatedAt: '',
+    },
+  ];
+  const masterProduct: Product = {
+    id: 'prd-1',
+    sku: 'APD-001',
+    name: 'Helm V-Gard Kuning',
+    categoryId: '',
+    categoryName: 'Safety APD',
+    catalogCategoryId: 'l1-apd',
+    subCategoryId: 'l2-head',
+    subCategoryName: 'Pelindung Kepala',
+    brand: 'MSA Safety',
+    uomCode: 'PCS',
+    description: 'Helm safety proyek',
+    descriptionHtml: '<p><strong>Helm safety</strong> proyek</p>',
+    highlights: 'SNI & ANSI',
+    imageUrl: 'https://cdn.example/cover.webp',
+    galleryImages: ['https://cdn.example/cover.webp', 'https://cdn.example/side.webp'],
+    variants: [{ id: 'v1', attributeType: 'Warna', name: 'Kuning', sku: 'APD-001-KNG' }],
+    buyPrice: 95000,
+    sellPrice: 135000,
+    currency: 'IDR',
+    minStock: 10,
+    maxStock: 100,
+    warehouseStocks: { wh1: 50 },
+    active: true,
+    createdBy: 'u1',
+    createdAt: '',
+    updatedAt: '',
+  };
+
+  const payload = buildCatalogItemPayloadFromProduct({
+    product: masterProduct,
+    catalogCategories: cats,
+    published: true,
+    isFeatured: true,
+    sortOrder: 3,
+  });
+
+  assert.equal(payload.isNew, true);
+  assert.equal(payload.sourceProductId, 'prd-1');
+  assert.equal(payload.categoryId, 'l1-apd');
+  assert.equal(payload.subCategoryId, 'l2-head');
+  assert.equal(payload.brand, 'MSA Safety');
+  assert.equal(payload.priceDisplay, '');
+  assert.deepEqual(payload.galleryImages, [
+    'https://cdn.example/cover.webp',
+    'https://cdn.example/side.webp',
+  ]);
+  assert.equal(payload.variants.length, 1);
+  assert.equal(payload.isFeatured, true);
+  assert.equal(payload.published, true);
+
+  const syncedItem: CatalogItem = {
+    ...payload,
+    id: 'ecit-1',
+    categoryName: 'Safety APD',
+    subCategoryName: 'Pelindung Kepala',
+    subSubCategoryName: '',
+    createdBy: 'u1',
+    createdAt: '',
+    updatedAt: '',
+  };
+
+  assert.equal(findMatchingCatalogItemForProduct(masterProduct, [syncedItem])?.id, 'ecit-1');
+  assert.equal(isCatalogItemOutOfSyncWithProduct(syncedItem, masterProduct, cats), false);
+
+  const editedProduct: Product = { ...masterProduct, name: 'Helm V-Gard Pro' };
+  assert.equal(isCatalogItemOutOfSyncWithProduct(syncedItem, editedProduct, cats), true);
+
+  const available = getAvailableMasterProductsForCatalog(
+    [masterProduct, { ...masterProduct, id: 'prd-2', sku: 'APD-002', name: 'Rompi', active: false }],
+    [syncedItem]
+  );
+  assert.equal(available.length, 1);
+  assert.equal(available[0].linkedCatalogItem?.id, 'ecit-1');
+});
+
 
 

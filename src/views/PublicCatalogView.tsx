@@ -2,6 +2,8 @@ import {
   ArrowLeft,
   Check,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Copy,
   Download,
   FileDown,
@@ -71,9 +73,16 @@ export function PublicCatalogView({
   const [searchQuery, setSearchQuery] = useState('');
   const [detailItem, setDetailItem] = useState<CatalogItem | null>(null);
   const [activeDetailPhotoIdx, setActiveDetailPhotoIdx] = useState(0);
+  const [selectedDetailVariantId, setSelectedDetailVariantId] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [exportingPdf, setExportingPdf] = useState(false);
   const [copiedContact, setCopiedContact] = useState(false);
+
+  const openDetailPopup = (item: CatalogItem) => {
+    setDetailItem(item);
+    setActiveDetailPhotoIdx(0);
+    setSelectedDetailVariantId(item.variants?.[0]?.id ?? null);
+  };
 
   // Client interactive selection & optional PDF cover personalization
   const [selectedIds, setSelectedIds] = useState<string[]>(() => {
@@ -959,101 +968,100 @@ export function PublicCatalogView({
                               : 'border-slate-200 hover:border-slate-300'
                           )}
                         >
-                          <div className="relative bg-[#F8FAFC]">
-                            <CatalogProductImage
-                              src={gallery[0] || item.imageUrl}
-                              alt={item.name}
-                              categoryName={group.category.name}
-                              aspectClassName="aspect-[4/3]"
-                            />
-                            {gallery.length > 1 && (
-                              <span className="absolute bottom-2 right-2 rounded bg-[#0B1B3A]/85 px-1.5 py-0.5 text-[10px] font-semibold text-white tabular-nums">
-                                +{gallery.length - 1} Foto
-                              </span>
-                            )}
-                            {isSelected && (
-                              <span
-                                aria-label="Produk terpilih"
-                                className="absolute top-2.5 right-2.5 h-7 w-7 rounded-full bg-[#1B5E99] text-white flex items-center justify-center shadow-sm"
-                              >
-                                <Check className="h-4 w-4" />
-                              </span>
-                            )}
-                          </div>
-
-                          <div className="p-4 flex-1 flex flex-col justify-between gap-3.5">
-                            <div className="space-y-1.5">
-                              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#1B5E99] truncate">
-                                <span className="truncate">
-                                  {hierarchyPath.join(' › ') || group.category.name}
+                          <button
+                            type="button"
+                            onClick={() => openDetailPopup(item)}
+                            aria-label={`Lihat detail ${item.name}`}
+                            className="text-left flex-1 flex flex-col cursor-pointer"
+                          >
+                            <div className="relative w-full bg-[#F8FAFC]">
+                              <CatalogProductImage
+                                src={gallery[0] || item.imageUrl}
+                                alt={item.name}
+                                categoryName={group.category.name}
+                                aspectClassName="aspect-[4/3]"
+                              />
+                              {gallery.length > 1 && (
+                                <span className="absolute bottom-2 right-2 rounded bg-[#0B1B3A]/85 px-1.5 py-0.5 text-[10px] font-semibold text-white tabular-nums">
+                                  +{gallery.length - 1} Foto
                                 </span>
-                                {item.isFeatured && (
-                                  <>
-                                    <span aria-hidden="true" className="text-slate-300">·</span>
-                                    <span className="text-[#B88918] shrink-0">Unggulan</span>
-                                  </>
-                                )}
-                              </div>
-                              {item.brand && (
-                                <div className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-semibold text-[#0B1B3A]">
-                                  <Tag className="h-2.5 w-2.5 text-[#1B5E99]" />
-                                  {item.brand}
-                                </div>
                               )}
-                              <h4 className="text-[15px] font-bold text-[#0B1B3A] leading-snug line-clamp-2">
-                                {item.name}
-                              </h4>
-                              <p className="text-xs text-slate-600 leading-relaxed line-clamp-3">
-                                {plainDesc}
-                              </p>
-                              {varSummary && (
-                                <p className="text-[11px] font-medium text-[#1B5E99] truncate">
-                                  Varian: {varSummary}
-                                </p>
+                              {isSelected && (
+                                <span
+                                  aria-label="Produk terpilih"
+                                  className="absolute top-2.5 right-2.5 h-7 w-7 rounded-full bg-[#1B5E99] text-white flex items-center justify-center shadow-sm"
+                                >
+                                  <Check className="h-4 w-4" />
+                                </span>
                               )}
                             </div>
 
-                            <div className="pt-3 border-t border-slate-100 space-y-2.5">
-                              <div className="text-[11px] font-mono text-slate-500 truncate tabular-nums">
-                                {metaLine || 'Standar Supply B2B'}
+                            <div className="p-4 pb-3 flex-1 flex flex-col justify-between gap-2 w-full">
+                              <div className="space-y-1.5">
+                                <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#1B5E99] truncate">
+                                  <span className="truncate">
+                                    {hierarchyPath.join(' › ') || group.category.name}
+                                    {item.brand ? ` · ${item.brand}` : ''}
+                                  </span>
+                                  {item.isFeatured && (
+                                    <>
+                                      <span aria-hidden="true" className="text-slate-300">·</span>
+                                      <span className="text-[#B88918] shrink-0">Unggulan</span>
+                                    </>
+                                  )}
+                                </div>
+                                <h4 className="text-[15px] font-bold text-[#0B1B3A] group-hover:text-[#1B5E99] leading-snug line-clamp-2">
+                                  {item.name}
+                                </h4>
+                                <p className="text-xs text-slate-600 leading-relaxed line-clamp-3">
+                                  {plainDesc}
+                                </p>
+                                {varSummary && (
+                                  <p className="text-[11px] font-medium text-[#1B5E99] truncate">
+                                    Varian: {varSummary}
+                                  </p>
+                                )}
                               </div>
+                            </div>
+                          </button>
 
-                              <div className="flex items-center gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => handleToggleItem(item.id)}
-                                  aria-pressed={isSelected}
-                                  className={cn(
-                                    'flex-1 min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 border transition-colors cursor-pointer whitespace-nowrap',
-                                    isSelected
-                                      ? 'bg-[#1B5E99] text-white border-[#1B5E99] hover:bg-[#154C7E]'
-                                      : 'bg-[#F4F7FB] text-[#0B1B3A] border-slate-200 hover:bg-slate-100'
-                                  )}
-                                >
-                                  {isSelected ? (
-                                    <>
-                                      <Check className="h-3.5 w-3.5" />
-                                      <span>Dipilih</span>
-                                    </>
-                                  ) : (
-                                    <>
-                                      <Plus className="h-3.5 w-3.5" />
-                                      <span>Pilih Item</span>
-                                    </>
-                                  )}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setDetailItem(item);
-                                    setActiveDetailPhotoIdx(0);
-                                  }}
-                                  aria-label={`Detail ${item.name}`}
-                                  className="min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 border border-slate-200 hover:bg-slate-50 hover:text-[#0B1B3A] transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                                >
-                                  Detail
-                                </button>
-                              </div>
+                          <div className="px-4 pb-4 pt-3 border-t border-slate-100 space-y-2.5">
+                            <div className="text-[11px] font-mono text-slate-500 truncate tabular-nums">
+                              {metaLine || 'Standar Supply B2B'}
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => handleToggleItem(item.id)}
+                                aria-pressed={isSelected}
+                                className={cn(
+                                  'flex-1 min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 border transition-colors cursor-pointer whitespace-nowrap',
+                                  isSelected
+                                    ? 'bg-[#1B5E99] text-white border-[#1B5E99] hover:bg-[#154C7E]'
+                                    : 'bg-[#F4F7FB] text-[#0B1B3A] border-slate-200 hover:bg-slate-100'
+                                )}
+                              >
+                                {isSelected ? (
+                                  <>
+                                    <Check className="h-3.5 w-3.5" />
+                                    <span>Dipilih</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Plus className="h-3.5 w-3.5" />
+                                    <span>Pilih Item</span>
+                                  </>
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openDetailPopup(item)}
+                                aria-label={`Detail ${item.name}`}
+                                className="min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 border border-slate-200 hover:bg-slate-50 hover:text-[#0B1B3A] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                              >
+                                Detail
+                              </button>
                             </div>
                           </div>
                         </article>
@@ -1391,7 +1399,7 @@ export function PublicCatalogView({
         </div>
       )}
 
-      {/* Public Product Detail Modal (Multi-Photo, Hierarchy, Brand, Rich HTML, Variations, Strictly No Prices) */}
+      {/* Public Product Detail Modal (Interactive Multi-Photo, Hierarchy, Brand, Rich HTML, Interactive Variants, Strictly No Prices) */}
       {detailItem && (() => {
         const gallery = getItemGalleryImages(detailItem);
         const safeIdx = activeDetailPhotoIdx < gallery.length ? activeDetailPhotoIdx : 0;
@@ -1410,6 +1418,29 @@ export function PublicCatalogView({
         const sanitizedHtml = detailItem.descriptionHtml
           ? sanitizeRichHtml(detailItem.descriptionHtml)
           : '';
+        const activeVariant =
+          (detailItem.variants || []).find((v) => v.id === selectedDetailVariantId) || null;
+        const metaLine = formatCatalogMetaLine(detailItem, { includePrice: false });
+        const inquirySubject = `Permintaan Penawaran: ${detailItem.name}${
+          activeVariant ? ` — ${activeVariant.attributeType}: ${activeVariant.name}` : ''
+        }${activeVariant?.sku || detailItem.sku ? ` (${activeVariant?.sku || detailItem.sku})` : ''}`;
+        const inquiryBody = [
+          `Halo Tim Sales ${company.companyName},`,
+          '',
+          `Saya tertarik untuk meminta penawaran resmi produk berikut:`,
+          `- Produk: ${detailItem.name}`,
+          activeVariant
+            ? `- Variasi Dipilih: ${activeVariant.attributeType}: ${activeVariant.name}${
+                activeVariant.sku ? ` (${activeVariant.sku})` : ''
+              }`
+            : '',
+          detailItem.sku ? `- SKU Utama: ${detailItem.sku}` : '',
+          detailItem.unitLabel ? `- Satuan: ${detailItem.unitLabel}` : '',
+          '',
+          'Mohon informasikan ketersediaan stok dan estimasi pengiriman. Terima kasih.',
+        ]
+          .filter(Boolean)
+          .join('\n');
 
         return (
           <div
@@ -1417,17 +1448,28 @@ export function PublicCatalogView({
             role="dialog"
             aria-modal="true"
             aria-label={`Detail ${detailItem.name}`}
+            onClick={() => setDetailItem(null)}
           >
-            <div className="bg-white rounded-xl border border-slate-200 shadow-2xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden">
+            <div
+              className="bg-white rounded-xl border border-slate-200 shadow-2xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
               <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-3 shrink-0">
                 <div className="flex flex-wrap items-center gap-2 min-w-0">
                   <span className="text-xs font-bold uppercase tracking-wider text-[#1B5E99] truncate">
                     {hierarchyPath.join(' › ') || detailItem.categoryName}
                   </span>
                   {detailItem.brand && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 text-[11px] font-semibold text-[#0B1B3A]">
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#0B1B3A]">
+                      <span aria-hidden="true" className="text-slate-300">·</span>
                       <Tag className="h-3 w-3 text-[#1B5E99]" />
                       {detailItem.brand}
+                    </span>
+                  )}
+                  {detailItem.isFeatured && (
+                    <span className="inline-flex items-center gap-1 text-xs font-bold text-[#B88918]">
+                      <span aria-hidden="true" className="text-slate-300">·</span>
+                      Produk Unggulan
                     </span>
                   )}
                 </div>
@@ -1443,13 +1485,42 @@ export function PublicCatalogView({
 
               <div className="flex-1 overflow-y-auto grid grid-cols-1 sm:grid-cols-12">
                 <div className="sm:col-span-5 bg-slate-50 border-b sm:border-b-0 sm:border-r border-slate-200 p-3 space-y-2.5">
-                  <div className="rounded-lg overflow-hidden border border-slate-200 bg-white">
+                  <div className="relative rounded-lg overflow-hidden border border-slate-200 bg-white">
                     <CatalogProductImage
                       src={activePhotoSrc}
                       alt={detailItem.name}
                       categoryName={detailItem.categoryName}
                       aspectClassName="aspect-[4/3]"
                     />
+                    {gallery.length > 1 && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setActiveDetailPhotoIdx(
+                              (idx) => (idx - 1 + gallery.length) % gallery.length
+                            )
+                          }
+                          aria-label="Foto sebelumnya"
+                          className="absolute left-2 top-1/2 -translate-y-1/2 h-8 w-8 rounded-full bg-[#0B1B3A]/75 text-white flex items-center justify-center hover:bg-[#0B1B3A] cursor-pointer"
+                        >
+                          <ChevronLeft className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setActiveDetailPhotoIdx((idx) => (idx + 1) % gallery.length)
+                          }
+                          aria-label="Foto berikutnya"
+                          className="absolute right-2 top-1/2 -translate-y-1/2 h-8 w-8 rounded-full bg-[#0B1B3A]/75 text-white flex items-center justify-center hover:bg-[#0B1B3A] cursor-pointer"
+                        >
+                          <ChevronRight className="h-4 w-4" />
+                        </button>
+                        <span className="absolute bottom-2 right-2 rounded bg-[#0B1B3A]/85 px-1.5 py-0.5 text-[10px] font-semibold text-white tabular-nums">
+                          {safeIdx + 1} / {gallery.length}
+                        </span>
+                      </>
+                    )}
                   </div>
                   {gallery.length > 1 && (
                     <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
@@ -1469,6 +1540,7 @@ export function PublicCatalogView({
                           <img
                             src={url}
                             alt={`${detailItem.name} ${idx + 1}`}
+                            referrerPolicy="no-referrer"
                             className="h-full w-full object-cover"
                           />
                         </button>
@@ -1482,9 +1554,9 @@ export function PublicCatalogView({
                     <h3 className="text-lg font-bold text-[#0B1B3A] leading-snug">
                       {detailItem.name}
                     </h3>
-                    {formatCatalogMetaLine(detailItem, { includePrice: false }) && (
+                    {metaLine && (
                       <div className="text-xs font-mono font-semibold text-[#1B5E99] tabular-nums">
-                        {formatCatalogMetaLine(detailItem, { includePrice: false })}
+                        {metaLine}
                       </div>
                     )}
                   </div>
@@ -1501,26 +1573,45 @@ export function PublicCatalogView({
                   )}
 
                   {detailItem.variants && detailItem.variants.length > 0 && (
-                    <div className="space-y-1.5">
+                    <div className="space-y-2">
                       <div className="text-xs font-bold text-[#0B1B3A]">
-                        Pilihan Variasi / Tipe
+                        Pilihan Variasi / Tipe (Klik untuk memilih)
                       </div>
                       <div className="flex flex-wrap gap-1.5">
-                        {detailItem.variants.map((v) => (
-                          <span
-                            key={v.id}
-                            className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-700"
-                          >
-                            <span className="font-semibold text-[#1B5E99]">{v.attributeType}:</span>
-                            <span className="font-medium text-[#0B1B3A]">{v.name}</span>
-                            {v.sku && (
-                              <span className="font-mono text-[10px] text-slate-500">
-                                ({v.sku})
-                              </span>
-                            )}
-                          </span>
-                        ))}
+                        {detailItem.variants.map((v) => {
+                          const isVarActive = activeVariant?.id === v.id;
+                          return (
+                            <button
+                              key={v.id}
+                              type="button"
+                              onClick={() =>
+                                setSelectedDetailVariantId((cur) => (cur === v.id ? null : v.id))
+                              }
+                              aria-pressed={isVarActive}
+                              className={cn(
+                                'inline-flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-xs transition-colors cursor-pointer',
+                                isVarActive
+                                  ? 'border-[#1B5E99] bg-[#EFF5FB] ring-2 ring-[#1B5E99]/20 text-[#0B1B3A]'
+                                  : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                              )}
+                            >
+                              <span className="font-semibold text-[#1B5E99]">{v.attributeType}:</span>
+                              <span className="font-medium text-[#0B1B3A]">{v.name}</span>
+                              {v.sku && (
+                                <span className="font-mono text-[10px] text-slate-500">
+                                  ({v.sku})
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
                       </div>
+                      {activeVariant && (
+                        <div className="text-[11px] font-medium text-[#1B5E99]">
+                          Variasi terpilih: {activeVariant.attributeType} — {activeVariant.name}
+                          {activeVariant.sku ? ` · SKU ${activeVariant.sku}` : ''}
+                        </div>
+                      )}
                     </div>
                   )}
 
@@ -1552,8 +1643,8 @@ export function PublicCatalogView({
                     </Button>
                     <a
                       href={`mailto:${company.email || 'sales@domestiqhub.co.id'}?subject=${encodeURIComponent(
-                        `Permintaan Penawaran: ${detailItem.name}${detailItem.sku ? ` (${detailItem.sku})` : ''}`
-                      )}`}
+                        inquirySubject
+                      )}&body=${encodeURIComponent(inquiryBody)}`}
                       className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B1B3A] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#162d5c]"
                     >
                       <Mail className="h-3.5 w-3.5" />

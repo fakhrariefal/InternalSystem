@@ -60,8 +60,11 @@ import {
   type SupplierImportRow,
 } from '../models/erpUpgrades';
 import {
+  buildCatalogItemPayloadFromProduct,
   buildPublicCompanyProfile,
   computeMissingLegacyL1Categories,
+  findMatchingCatalogItemForProduct,
+  isCatalogItemOutOfSyncWithProduct,
   loadPublicCatalogCache,
   resolveUnifiedProductCategoryFields,
   savePublicCatalogCache,
@@ -1549,20 +1552,100 @@ export function useErpController() {
         createdAt: existing?.createdAt || now,
         updatedAt: now,
       };
+      const matchedCatalog = findMatchingCatalogItemForProduct(product, state.catalogItems);
+      let syncedCatalogItem: CatalogItem | null = null;
+      if (matchedCatalog) {
+        const syncedPayload = buildCatalogItemPayloadFromProduct({
+          product,
+          catalogCategories: state.catalogCategories,
+          existingItem: matchedCatalog,
+        });
+        const l1Node = state.catalogCategories.find((c) => c.id === syncedPayload.categoryId);
+        const l2Node = syncedPayload.subCategoryId
+          ? state.catalogCategories.find((c) => c.id === syncedPayload.subCategoryId)
+          : undefined;
+        const l3Node = syncedPayload.subSubCategoryId
+          ? state.catalogCategories.find((c) => c.id === syncedPayload.subSubCategoryId)
+          : undefined;
+        syncedCatalogItem = {
+          ...matchedCatalog,
+          categoryId: syncedPayload.categoryId,
+          categoryName: l1Node?.name || product.categoryName || matchedCatalog.categoryName || 'Umum',
+          subCategoryId: syncedPayload.subCategoryId,
+          subCategoryName: l2Node?.name || '',
+          subSubCategoryId: syncedPayload.subSubCategoryId,
+          subSubCategoryName: l3Node?.name || '',
+          brand: syncedPayload.brand,
+          sourceProductId: product.id,
+          name: syncedPayload.name,
+          sku: syncedPayload.sku,
+          description: syncedPayload.description,
+          descriptionHtml: syncedPayload.descriptionHtml,
+          highlights: syncedPayload.highlights,
+          unitLabel: syncedPayload.unitLabel,
+          priceDisplay: '',
+          imageUrl: syncedPayload.imageUrl,
+          galleryImages: syncedPayload.galleryImages,
+          variants: syncedPayload.variants,
+          updatedAt: now,
+        };
+      }
+
       const prevSnapshot = state.products;
+      const prevCatalogSnapshot = state.catalogItems;
       setState((prev) => ({
         ...prev,
         products: input.isNew
           ? [product, ...prev.products]
           : prev.products.map((p) => (p.id === product.id ? { ...p, ...product, createdAt: p.createdAt } : p)),
+        ...(syncedCatalogItem
+          ? {
+              catalogItems: prev.catalogItems.map((ci) =>
+                ci.id === syncedCatalogItem!.id ? syncedCatalogItem! : ci
+              ),
+            }
+          : {}),
       }));
+      if (syncedCatalogItem && authMode === 'preview' && typeof window !== 'undefined' && window.localStorage) {
+        try {
+          window.localStorage.setItem('domestiq_preview_catalog_customized', '1');
+        } catch {
+          // Ignore storage errors
+        }
+      }
       if (authMode === 'supabase' && activeCompanyId) {
         try {
           await saveSupabaseRecord('products', product.id, { ...product }, input.isNew, activeCompanyId);
         } catch (err) {
-          setState((prev) => ({ ...prev, products: prevSnapshot }));
+          setState((prev) => ({
+            ...prev,
+            products: prevSnapshot,
+            catalogItems: prevCatalogSnapshot,
+          }));
           toast.error(`Gagal menyimpan produk: ${err instanceof Error ? err.message : 'Kesalahan database'}`);
           return false;
+        }
+        if (syncedCatalogItem) {
+          try {
+            await saveSupabaseRecord(
+              'catalogItems',
+              syncedCatalogItem.id,
+              {
+                ...syncedCatalogItem,
+                sku: syncedCatalogItem.sku || '',
+                highlights: syncedCatalogItem.highlights || '',
+                unitLabel: syncedCatalogItem.unitLabel || '',
+                priceDisplay: '',
+                imageUrl: syncedCatalogItem.imageUrl || '',
+              },
+              false,
+              activeCompanyId
+            );
+          } catch {
+            toast.warning(
+              `Produk ${product.sku} tersimpan, namun sinkronisasi ke E-Katalog tertunda.`
+            );
+          }
         }
       }
       const prodDiffs = !input.isNew
@@ -1589,10 +1672,14 @@ export function useErpController() {
           prodDiffs
         )
       );
-      toast.success(`Produk ${product.sku} tersimpan.`);
+      toast.success(
+        syncedCatalogItem
+          ? `Produk ${product.sku} tersimpan & disinkronkan ke E-Katalog.`
+          : `Produk ${product.sku} tersimpan.`
+      );
       return true;
     },
-    [activeCompanyId, authMode, currentUser, recordAudit, state.catalogCategories, state.categories, state.products]
+    [activeCompanyId, authMode, currentUser, recordAudit, state.catalogCategories, state.catalogItems, state.categories, state.products]
   );
 
   const deleteProduct = useCallback(
@@ -8301,6 +8388,315 @@ export function useErpController() {
     [activeCompanyId, authMode, currentUser, markPreviewCatalogCustomized, state.catalogItems]
   );
 
+  const toggleCatalogItemFeatured = useCallback(
+    async (itemId: string, isFeatured: boolean): Promise<boolean> => {
+      if (!currentUser || !hasPermission(currentUser.role, 'catalog:write')) {
+        toast.error('Anda tidak memiliki izin mengubah status unggulan E-Katalog.');
+        return false;
+      }
+      const target = state.catalogItems.find((i) => i.id === itemId);
+      if (!target) return false;
+      const now = new Date().toISOString();
+      const prevItems = state.catalogItems;
+      setState((prev) => ({
+        ...prev,
+        catalogItems: prev.catalogItems.map((i) =>
+          i.id === itemId ? { ...i, isFeatured, updatedAt: now } : i
+        ),
+      }));
+      markPreviewCatalogCustomized();
+
+      if (authMode === 'supabase' && activeCompanyId) {
+        try {
+          await saveSupabaseRecord('catalogItems', itemId, { isFeatured }, false, activeCompanyId);
+        } catch (err) {
+          setState((prev) => ({ ...prev, catalogItems: prevItems }));
+          toast.error(
+            `Gagal mengubah status unggulan: ${err instanceof Error ? err.message : 'Kesalahan database'}`
+          );
+          return false;
+        }
+      }
+
+      toast.success(
+        isFeatured
+          ? `"${target.name}" ditandai sebagai Produk Unggulan.`
+          : `"${target.name}" dihapus dari daftar Produk Unggulan.`
+      );
+      return true;
+    },
+    [activeCompanyId, authMode, currentUser, markPreviewCatalogCustomized, state.catalogItems]
+  );
+
+  const addMasterProductsToCatalog = useCallback(
+    async (
+      productIds: string[],
+      options: { published?: boolean; isFeatured?: boolean } = {}
+    ): Promise<number> => {
+      if (!currentUser || !hasPermission(currentUser.role, 'catalog:write')) {
+        toast.error('Anda tidak memiliki izin menambahkan produk ke E-Katalog.');
+        return 0;
+      }
+      const uniqueIds = Array.from(new Set(productIds.filter(Boolean)));
+      if (uniqueIds.length === 0) {
+        toast.error('Pilih minimal 1 produk dari Master Data terlebih dahulu.');
+        return 0;
+      }
+
+      const now = new Date().toISOString();
+      const nextSortBase = state.catalogItems.reduce(
+        (maxVal, it) => Math.max(maxVal, Number(it.sortOrder) || 0),
+        state.catalogItems.length
+      );
+      const createdItems: CatalogItem[] = [];
+      let skippedExisting = 0;
+
+      uniqueIds.forEach((productId) => {
+        const product = state.products.find((p) => p.id === productId && p.active);
+        if (!product) return;
+        const alreadyInCatalog = findMatchingCatalogItemForProduct(product, [
+          ...state.catalogItems,
+          ...createdItems,
+        ]);
+        if (alreadyInCatalog) {
+          skippedExisting += 1;
+          return;
+        }
+        const payload = buildCatalogItemPayloadFromProduct({
+          product,
+          catalogCategories: state.catalogCategories,
+          published: options.published ?? true,
+          isFeatured: options.isFeatured ?? false,
+          sortOrder: nextSortBase + createdItems.length + 1,
+        });
+        const l1Node = state.catalogCategories.find((c) => c.id === payload.categoryId);
+        const l2Node = payload.subCategoryId
+          ? state.catalogCategories.find((c) => c.id === payload.subCategoryId)
+          : undefined;
+        const l3Node = payload.subSubCategoryId
+          ? state.catalogCategories.find((c) => c.id === payload.subSubCategoryId)
+          : undefined;
+
+        const newItem: CatalogItem = {
+          id: makeId('ecit'),
+          categoryId: payload.categoryId,
+          categoryName: l1Node?.name || product.categoryName || 'Produk Lainnya',
+          subCategoryId: payload.subCategoryId,
+          subCategoryName: l2Node?.name || '',
+          subSubCategoryId: payload.subSubCategoryId,
+          subSubCategoryName: l3Node?.name || '',
+          brand: payload.brand,
+          sourceProductId: product.id,
+          name: payload.name,
+          sku: payload.sku,
+          description: payload.description,
+          descriptionHtml: payload.descriptionHtml,
+          highlights: payload.highlights,
+          unitLabel: payload.unitLabel,
+          priceDisplay: '',
+          imageUrl: payload.imageUrl,
+          galleryImages: payload.galleryImages,
+          variants: payload.variants,
+          isFeatured: payload.isFeatured,
+          published: payload.published,
+          sortOrder: payload.sortOrder,
+          createdBy: currentUser.uid,
+          createdAt: now,
+          updatedAt: now,
+        };
+        createdItems.push(newItem);
+      });
+
+      if (createdItems.length === 0) {
+        if (skippedExisting > 0) {
+          toast.info('Produk yang dipilih sudah terdaftar di E-Katalog.');
+        }
+        return 0;
+      }
+
+      const prevItems = state.catalogItems;
+      setState((prev) => ({
+        ...prev,
+        catalogItems: [...createdItems, ...prev.catalogItems],
+      }));
+      markPreviewCatalogCustomized();
+
+      if (authMode === 'supabase' && activeCompanyId) {
+        try {
+          for (const item of createdItems) {
+            await saveSupabaseRecord(
+              'catalogItems',
+              item.id,
+              {
+                ...item,
+                sku: item.sku || '',
+                highlights: item.highlights || '',
+                unitLabel: item.unitLabel || '',
+                priceDisplay: '',
+                imageUrl: item.imageUrl || '',
+              },
+              true,
+              activeCompanyId
+            );
+          }
+        } catch (err) {
+          setState((prev) => ({ ...prev, catalogItems: prevItems }));
+          toast.error(
+            `Gagal menyimpan pilihan ke E-Katalog: ${err instanceof Error ? err.message : 'Kesalahan database'}`
+          );
+          return 0;
+        }
+      }
+
+      await recordAudit(
+        'E-Katalog',
+        'Pilih Produk dari Master Data',
+        createdItems[0].id,
+        `${createdItems.length} produk`,
+        createdItems.map((c) => c.sku || c.name).join(', ')
+      );
+      toast.success(
+        `${createdItems.length} produk dari Master Data ditambahkan ke E-Katalog${skippedExisting > 0 ? ` (${skippedExisting} sudah ada dilewati)` : ''}.`
+      );
+      return createdItems.length;
+    },
+    [
+      activeCompanyId,
+      authMode,
+      currentUser,
+      markPreviewCatalogCustomized,
+      recordAudit,
+      state.catalogCategories,
+      state.catalogItems,
+      state.products,
+    ]
+  );
+
+  const syncCatalogItemsFromMasterData = useCallback(
+    async (itemIds?: string[]): Promise<number> => {
+      if (!currentUser || !hasPermission(currentUser.role, 'catalog:write')) {
+        toast.error('Anda tidak memiliki izin menyinkronkan E-Katalog.');
+        return 0;
+      }
+      const targetIdSet = itemIds ? new Set(itemIds) : null;
+      const now = new Date().toISOString();
+      const updates: CatalogItem[] = [];
+
+      for (const item of state.catalogItems) {
+        if (targetIdSet && !targetIdSet.has(item.id)) continue;
+        const linkedProduct =
+          (item.sourceProductId
+            ? state.products.find((p) => p.id === item.sourceProductId)
+            : undefined) ||
+          ((item.sku || '').trim()
+            ? state.products.find(
+                (p) => (p.sku || '').trim().toLowerCase() === (item.sku || '').trim().toLowerCase()
+              )
+            : undefined);
+        if (!linkedProduct) continue;
+        if (
+          !targetIdSet &&
+          !isCatalogItemOutOfSyncWithProduct(item, linkedProduct, state.catalogCategories)
+        ) {
+          continue;
+        }
+        const payload = buildCatalogItemPayloadFromProduct({
+          product: linkedProduct,
+          catalogCategories: state.catalogCategories,
+          existingItem: item,
+        });
+        const l1Node = state.catalogCategories.find((c) => c.id === payload.categoryId);
+        const l2Node = payload.subCategoryId
+          ? state.catalogCategories.find((c) => c.id === payload.subCategoryId)
+          : undefined;
+        const l3Node = payload.subSubCategoryId
+          ? state.catalogCategories.find((c) => c.id === payload.subSubCategoryId)
+          : undefined;
+        updates.push({
+          ...item,
+          categoryId: payload.categoryId,
+          categoryName: l1Node?.name || linkedProduct.categoryName || item.categoryName || 'Produk Lainnya',
+          subCategoryId: payload.subCategoryId,
+          subCategoryName: l2Node?.name || '',
+          subSubCategoryId: payload.subSubCategoryId,
+          subSubCategoryName: l3Node?.name || '',
+          brand: payload.brand,
+          sourceProductId: linkedProduct.id,
+          name: payload.name,
+          sku: payload.sku,
+          description: payload.description,
+          descriptionHtml: payload.descriptionHtml,
+          highlights: payload.highlights,
+          unitLabel: payload.unitLabel,
+          priceDisplay: '',
+          imageUrl: payload.imageUrl,
+          galleryImages: payload.galleryImages,
+          variants: payload.variants,
+          updatedAt: now,
+        });
+      }
+
+      if (updates.length === 0) {
+        toast.info('Seluruh item E-Katalog sudah sinkron dengan Master Data.');
+        return 0;
+      }
+
+      const updateMap = new Map(updates.map((u) => [u.id, u]));
+      const prevItems = state.catalogItems;
+      setState((prev) => ({
+        ...prev,
+        catalogItems: prev.catalogItems.map((i) => updateMap.get(i.id) || i),
+      }));
+      markPreviewCatalogCustomized();
+
+      if (authMode === 'supabase' && activeCompanyId) {
+        try {
+          for (const updated of updates) {
+            await saveSupabaseRecord(
+              'catalogItems',
+              updated.id,
+              {
+                ...updated,
+                sku: updated.sku || '',
+                highlights: updated.highlights || '',
+                unitLabel: updated.unitLabel || '',
+                priceDisplay: '',
+                imageUrl: updated.imageUrl || '',
+              },
+              false,
+              activeCompanyId
+            );
+          }
+        } catch (err) {
+          setState((prev) => ({ ...prev, catalogItems: prevItems }));
+          toast.error(
+            `Gagal menyinkronkan E-Katalog: ${err instanceof Error ? err.message : 'Kesalahan database'}`
+          );
+          return 0;
+        }
+      }
+
+      await recordAudit(
+        'E-Katalog',
+        'Sinkronkan E-Katalog dari Master Data',
+        updates[0].id,
+        `${updates.length} produk`
+      );
+      toast.success(`${updates.length} produk E-Katalog berhasil disinkronkan dari Master Data.`);
+      return updates.length;
+    },
+    [
+      activeCompanyId,
+      authMode,
+      currentUser,
+      markPreviewCatalogCustomized,
+      recordAudit,
+      state.catalogCategories,
+      state.catalogItems,
+      state.products,
+    ]
+  );
+
   const resetTotalDatabase = useCallback(async (): Promise<boolean> => {
     if (!currentUser || !hasPermission(currentUser.role, 'master:users')) {
       toast.error('Hanya Direktur yang berhak mengosongkan seluruh database.');
@@ -8453,6 +8849,9 @@ export function useErpController() {
     saveCatalogItem,
     deleteCatalogItem,
     toggleCatalogItemPublished,
+    toggleCatalogItemFeatured,
+    addMasterProductsToCatalog,
+    syncCatalogItemsFromMasterData,
   };
 }
 export type ErpController = ReturnType<typeof useErpController>;
