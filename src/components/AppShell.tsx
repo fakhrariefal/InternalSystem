@@ -1,6 +1,7 @@
 import {
   BarChart3,
   Bell,
+  BookOpen,
   Boxes,
   ChevronLeft,
   ChevronRight,
@@ -45,6 +46,7 @@ const NAV_ITEMS: Array<{
 }> = [
   { id: 'dashboard', icon: LayoutDashboard },
   { id: 'master', icon: Database },
+  { id: 'catalog', icon: BookOpen },
   { id: 'purchasing', icon: ShoppingCart },
   { id: 'inventory', icon: Boxes },
   { id: 'sales', icon: ClipboardList },

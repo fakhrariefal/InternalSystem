@@ -1,3 +1,4 @@
+import { createInitialCatalogSeed } from './catalogSeedData';
 import {
   getDefaultPurchaseOrderTerms,
   getDefaultQuotationOpeningText,
@@ -2262,6 +2263,8 @@ export function createInitialSeedState(): ErpState {
     },
   ];
 
+  const { catalogCategories, catalogItems } = createInitialCatalogSeed(now);
+
   return {
     users,
     suppliers,
@@ -2270,6 +2273,8 @@ export function createInitialSeedState(): ErpState {
     categories,
     uoms,
     products,
+    catalogCategories,
+    catalogItems,
     purchaseOrders,
     salesOrders,
     salesQuotations,
@@ -2297,6 +2302,8 @@ export function createEmptyErpState(): ErpState {
     categories: [],
     uoms: [],
     products: [],
+    catalogCategories: [],
+    catalogItems: [],
     purchaseOrders: [],
     salesOrders: [],
     salesQuotations: [],

@@ -11,11 +11,18 @@ import {
   fileToCompressedDataUrl,
   isCompressibleImageFile,
 } from '../utils/mediaUtils';
+import {
+  buildPublicCompanyProfile,
+  loadPublicCatalogCache,
+  type PublicCatalogSnapshot,
+} from '../models/catalogModel';
 import type {
   AccountingInvoice,
   AccountingPeriodLock,
   AppNotification,
   AuditLog,
+  CatalogCategory,
+  CatalogItem,
   Category,
   ChartAccount,
   CompanySettings,
@@ -63,7 +70,9 @@ export type ErpTableName =
   | 'accounting_period_locks'
   | 'monthly_budgets'
   | 'audit_logs'
-  | 'notifications';
+  | 'notifications'
+  | 'catalog_categories'
+  | 'catalog_items';
 
 export type LogicalCollectionKey =
   | 'users'
@@ -73,6 +82,8 @@ export type LogicalCollectionKey =
   | 'categories'
   | 'uoms'
   | 'products'
+  | 'catalogCategories'
+  | 'catalogItems'
   | 'purchaseOrders'
   | 'salesOrders'
   | 'salesQuotations'
@@ -97,6 +108,8 @@ const COLLECTION_TO_TABLE: Record<LogicalCollectionKey, ErpTableName> = {
   categories: 'categories',
   uoms: 'uoms',
   products: 'products',
+  catalogCategories: 'catalog_categories',
+  catalogItems: 'catalog_items',
   purchaseOrders: 'purchase_orders',
   salesOrders: 'sales_orders',
   salesQuotations: 'sales_quotations',
@@ -220,14 +233,14 @@ export async function deleteStorageFilesByUrls(
 }
 
 export async function uploadFileToStorage(
-  folder: 'products' | 'po-documents' | 'company' | 'partner-docs' | 'pod-docs',
+  folder: 'products' | 'catalog' | 'po-documents' | 'company' | 'partner-docs' | 'pod-docs',
   file: File,
   companyId?: string
 ): Promise<string> {
   const preparedFile = isCompressibleImageFile(file)
     ? await compressImageFile(file, {
-        maxDimension: folder === 'products' ? 960 : 1280,
-        targetBytes: folder === 'products' ? 110 * 1024 : 160 * 1024,
+        maxDimension: folder === 'products' || folder === 'catalog' ? 900 : 1280,
+        targetBytes: folder === 'products' || folder === 'catalog' ? 100 * 1024 : 160 * 1024,
       })
     : file;
 
@@ -304,6 +317,37 @@ export async function uploadPodDocument(
   companyId?: string
 ): Promise<{ url: string; fileName: string }> {
   return uploadPartnerDocument(file, mode, 'pod-docs', companyId);
+}
+
+export async function uploadCatalogImage(
+  file: File,
+  mode: 'supabase' | 'preview',
+  companyId?: string
+): Promise<string> {
+  if (!isCompressibleImageFile(file) && !file.type.startsWith('image/')) {
+    throw new Error('File foto produk katalog harus berupa gambar (JPG, PNG, WEBP).');
+  }
+  if (file.size > 15 * 1024 * 1024) {
+    throw new Error(`Ukuran gambar "${file.name}" melebihi batas 15 MB.`);
+  }
+  if (mode === 'preview') {
+    return fileToCompressedDataUrl(file, {
+      maxDimension: 720,
+      targetBytes: 85 * 1024,
+    });
+  }
+  try {
+    return await uploadFileToStorage('catalog', file, companyId);
+  } catch {
+    const compressed = await fileToCompressedDataUrl(file, {
+      maxDimension: 720,
+      targetBytes: 85 * 1024,
+    });
+    if (compressed.length <= 250000) {
+      return compressed;
+    }
+    throw new Error('Foto katalog terlalu besar untuk disimpan. Gunakan resolusi gambar lebih kecil.');
+  }
 }
 
 // ============================================================================
@@ -834,6 +878,40 @@ function mapNotificationRow(row: Record<string, unknown>): AppNotification {
   };
 }
 
+function mapCatalogCategoryRow(row: Record<string, unknown>): CatalogCategory {
+  return {
+    id: str(row.id),
+    name: str(row.name),
+    description: str(row.description),
+    sortOrder: num(row.sort_order, 1),
+    active: row.active !== false,
+    createdBy: str(row.created_by),
+    createdAt: iso(row.created_at),
+    updatedAt: iso(row.updated_at),
+  };
+}
+
+function mapCatalogItemRow(row: Record<string, unknown>): CatalogItem {
+  return {
+    id: str(row.id),
+    categoryId: str(row.category_id),
+    categoryName: str(row.category_name),
+    name: str(row.name),
+    ...(row.sku ? { sku: str(row.sku) } : {}),
+    description: str(row.description),
+    ...(row.highlights ? { highlights: str(row.highlights) } : {}),
+    ...(row.unit_label ? { unitLabel: str(row.unit_label) } : {}),
+    ...(row.price_display ? { priceDisplay: str(row.price_display) } : {}),
+    ...(row.image_url ? { imageUrl: str(row.image_url) } : {}),
+    isFeatured: row.is_featured === true,
+    published: row.published !== false,
+    sortOrder: num(row.sort_order, 1),
+    createdBy: str(row.created_by),
+    createdAt: iso(row.created_at),
+    updatedAt: iso(row.updated_at),
+  };
+}
+
 // ============================================================================
 // Domain Model -> PostgreSQL Snake-Case Row Serializers
 // ============================================================================
@@ -1001,6 +1079,10 @@ const CAMEL_TO_SNAKE_FIELD: Record<string, string> = {
   targetRoles: 'target_roles',
   readBy: 'read_by',
   linkModule: 'link_module',
+  sortOrder: 'sort_order',
+  unitLabel: 'unit_label',
+  priceDisplay: 'price_display',
+  isFeatured: 'is_featured',
 };
 
 const NULLABLE_UUID_COLUMNS = new Set([
@@ -1162,6 +1244,15 @@ export const TABLE_ALLOWED_COLUMNS: Record<ErpTableName, ReadonlySet<string>> = 
   notifications: new Set([
     'id', 'company_id', 'title', 'message', 'severity', 'target_roles', 'read_by',
     'link_module', 'created_at',
+  ]),
+  catalog_categories: new Set([
+    'id', 'company_id', 'name', 'description', 'sort_order', 'active',
+    'created_by', 'created_at', 'updated_at',
+  ]),
+  catalog_items: new Set([
+    'id', 'company_id', 'category_id', 'category_name', 'name', 'sku', 'description',
+    'highlights', 'unit_label', 'price_display', 'image_url', 'is_featured',
+    'published', 'sort_order', 'created_by', 'created_at', 'updated_at',
   ]),
 };
 
@@ -1338,6 +1429,8 @@ export async function fetchAllErpData(
     budgetsRes,
     auditsRes,
     notifsRes,
+    catalogCatsRes,
+    catalogItemsRes,
   ] = await Promise.all([
     supabase.from('companies').select('*').eq('id', companyId).maybeSingle(),
     options?.includeUsers
@@ -1365,6 +1458,8 @@ export async function fetchAllErpData(
     supabase.from('monthly_budgets').select('*').eq('company_id', companyId).order('period_key', { ascending: false }),
     supabase.from('audit_logs').select('*').eq('company_id', companyId).order('created_at', { ascending: false }).limit(500),
     supabase.from('notifications').select('*').eq('company_id', companyId).order('created_at', { ascending: false }).limit(200),
+    supabase.from('catalog_categories').select('*').eq('company_id', companyId).order('sort_order', { ascending: true }),
+    supabase.from('catalog_items').select('*').eq('company_id', companyId).order('sort_order', { ascending: true }),
   ]);
 
   throwIfError(companyRes.error, 'companies');
@@ -1391,6 +1486,12 @@ export async function fetchAllErpData(
   throwIfError(budgetsRes.error, 'monthly_budgets');
   throwIfError(auditsRes.error, 'audit_logs');
   throwIfError(notifsRes.error, 'notifications');
+  if (catalogCatsRes.error && !isTableMissingError(catalogCatsRes.error)) {
+    throwIfError(catalogCatsRes.error, 'catalog_categories');
+  }
+  if (catalogItemsRes.error && !isTableMissingError(catalogItemsRes.error)) {
+    throwIfError(catalogItemsRes.error, 'catalog_items');
+  }
 
   const logsByPo = new Map<string, OrderLog[]>();
   for (const row of poLogsRes.data || []) {
@@ -1418,6 +1519,8 @@ export async function fetchAllErpData(
     suppliers: (suppliersRes.data || []).map((r) => mapSupplierRow(r as Record<string, unknown>)),
     customers: (customersRes.data || []).map((r) => mapCustomerRow(r as Record<string, unknown>)),
     products: (productsRes.data || []).map((r) => mapProductRow(r as Record<string, unknown>)),
+    catalogCategories: (catalogCatsRes.data || []).map((r) => mapCatalogCategoryRow(r as Record<string, unknown>)),
+    catalogItems: (catalogItemsRes.data || []).map((r) => mapCatalogItemRow(r as Record<string, unknown>)),
     purchaseOrders: (posRes.data || []).map((r) => mapPoRow(r as Record<string, unknown>, logsByPo)),
     salesQuotations: (quotationsRes.data || []).map((r) => mapQuotationRow(r as Record<string, unknown>)),
     salesOrders: (sosRes.data || []).map((r) => mapSoRow(r as Record<string, unknown>)),
@@ -1666,6 +1769,28 @@ export async function refreshErpTables(
       })()
     );
   }
+  if (tableSet.has('catalog_categories')) {
+    tasks.push(
+      (async () => {
+        const res = await supabase.from('catalog_categories').select('*').eq('company_id', companyId).order('sort_order', { ascending: true });
+        if (res.error && !isTableMissingError(res.error)) throwIfError(res.error, 'catalog_categories');
+        if (!res.error) {
+          partial.catalogCategories = (res.data || []).map((r) => mapCatalogCategoryRow(r as Record<string, unknown>));
+        }
+      })()
+    );
+  }
+  if (tableSet.has('catalog_items')) {
+    tasks.push(
+      (async () => {
+        const res = await supabase.from('catalog_items').select('*').eq('company_id', companyId).order('sort_order', { ascending: true });
+        if (res.error && !isTableMissingError(res.error)) throwIfError(res.error, 'catalog_items');
+        if (!res.error) {
+          partial.catalogItems = (res.data || []).map((r) => mapCatalogItemRow(r as Record<string, unknown>));
+        }
+      })()
+    );
+  }
 
   await Promise.all(tasks);
   return partial;
@@ -1763,6 +1888,15 @@ export function subscribeErpCollections(
   };
 }
 
+function isTableMissingError(error: { code?: string; message: string } | null): boolean {
+  if (!error) return false;
+  return (
+    error.code === '42P01' ||
+    error.code === 'PGRST205' ||
+    /does not exist|schema cache/i.test(error.message)
+  );
+}
+
 function isRpcMissingError(error: { code?: string; message: string } | null): boolean {
   if (!error) return false;
   return (
@@ -1770,6 +1904,101 @@ function isRpcMissingError(error: { code?: string; message: string } | null): bo
     error.code === 'PGRST202' ||
     /could not find the function|does not exist/i.test(error.message)
   );
+}
+
+export async function fetchPublicCatalogSnapshot(
+  companyId?: string
+): Promise<PublicCatalogSnapshot> {
+  const cached = loadPublicCatalogCache();
+  const isPreviewCustomized =
+    typeof window !== 'undefined' &&
+    window.localStorage?.getItem('domestiq_preview_catalog_customized') === '1';
+
+  if (!companyId && isPreviewCustomized && cached) {
+    return cached;
+  }
+
+  try {
+    const rpcRes = await supabase.rpc('get_public_catalog', {
+      p_company_id: companyId || null,
+    });
+    if (!rpcRes.error && rpcRes.data && typeof rpcRes.data === 'object') {
+      const payload = rpcRes.data as {
+        company?: Record<string, unknown> | null;
+        categories?: Array<Record<string, unknown>>;
+        items?: Array<Record<string, unknown>>;
+      };
+      const categories = Array.isArray(payload.categories)
+        ? payload.categories.map((r) => mapCatalogCategoryRow(r))
+        : [];
+      const items = Array.isArray(payload.items)
+        ? payload.items.map((r) => mapCatalogItemRow(r))
+        : [];
+      if (categories.length > 0 || items.length > 0 || payload.company) {
+        const empty = createEmptyErpState();
+        const fallbackProfile = buildPublicCompanyProfile(empty.settings);
+        return {
+          company: payload.company
+            ? {
+                id: str(payload.company.id, fallbackProfile.id),
+                companyName: str(payload.company.companyName, fallbackProfile.companyName),
+                tagline: str(payload.company.tagline, fallbackProfile.tagline),
+                address: str(payload.company.address, fallbackProfile.address),
+                phone: str(payload.company.phone, fallbackProfile.phone),
+                email: str(payload.company.email, fallbackProfile.email),
+                logoUrl: str(payload.company.logoUrl, fallbackProfile.logoUrl),
+              }
+            : cached?.company || fallbackProfile,
+          categories,
+          items,
+          updatedAt: new Date().toISOString(),
+        };
+      }
+    }
+  } catch {
+    // Ignore anonymous RPC failure when running preview or un-migrated project
+  }
+
+  try {
+    let catQuery = supabase
+      .from('catalog_categories')
+      .select('*')
+      .eq('active', true)
+      .order('sort_order', { ascending: true });
+    let itemQuery = supabase
+      .from('catalog_items')
+      .select('*')
+      .eq('published', true)
+      .order('sort_order', { ascending: true });
+    if (companyId) {
+      catQuery = catQuery.eq('company_id', companyId);
+      itemQuery = itemQuery.eq('company_id', companyId);
+    }
+    const [catRes, itemRes] = await Promise.all([catQuery, itemQuery]);
+    if (!catRes.error && !itemRes.error && ((catRes.data?.length || 0) > 0 || (itemRes.data?.length || 0) > 0)) {
+      const empty = createEmptyErpState();
+      return {
+        company: cached?.company || buildPublicCompanyProfile(empty.settings),
+        categories: (catRes.data || []).map((r) => mapCatalogCategoryRow(r as Record<string, unknown>)),
+        items: (itemRes.data || []).map((r) => mapCatalogItemRow(r as Record<string, unknown>)),
+        updatedAt: new Date().toISOString(),
+      };
+    }
+  } catch {
+    // Fallback cleanly to local cache or default corporate showcase
+  }
+
+  if (cached) {
+    return cached;
+  }
+
+  const seed = createInitialSeedState();
+  return {
+    company: buildPublicCompanyProfile(seed.settings),
+    categories: seed.catalogCategories,
+    items: seed.catalogItems,
+    updatedAt: new Date().toISOString(),
+  };
 }
 
 export async function requestPasswordReset(email: string): Promise<void> {
@@ -2094,16 +2323,20 @@ export async function resetTotalDatabaseInSupabase(
   currentSettings: CompanySettings
 ): Promise<void> {
   // Collect all attached storage file URLs before wiping records
-  const [prdMedia, supMedia, cusMedia, poMedia, soMedia] = await Promise.all([
+  const [prdMedia, supMedia, cusMedia, poMedia, soMedia, catMedia] = await Promise.all([
     supabase.from('products').select('image_url').eq('company_id', companyId),
     supabase.from('suppliers').select('nib_doc_url, npwp_doc_url, ktp_director_doc_url').eq('company_id', companyId),
     supabase.from('customers').select('nib_doc_url, npwp_doc_url').eq('company_id', companyId),
     supabase.from('purchase_orders').select('attachment_urls').eq('company_id', companyId),
     supabase.from('sales_orders').select('pod_image_url').eq('company_id', companyId),
+    supabase.from('catalog_items').select('image_url').eq('company_id', companyId),
   ]);
 
   const mediaUrlsToDelete: string[] = [];
   for (const r of prdMedia.data || []) {
+    if (r.image_url) mediaUrlsToDelete.push(str(r.image_url));
+  }
+  for (const r of catMedia.data || []) {
     if (r.image_url) mediaUrlsToDelete.push(str(r.image_url));
   }
   for (const r of supMedia.data || []) {
@@ -2127,6 +2360,8 @@ export async function resetTotalDatabaseInSupabase(
   }
 
   const tablesToClear: ErpTableName[] = [
+    'catalog_items',
+    'catalog_categories',
     'purchase_order_logs',
     'invoice_payments',
     'purchase_orders',
@@ -2153,6 +2388,9 @@ export async function resetTotalDatabaseInSupabase(
 
   for (const tbl of tablesToClear) {
     const { error } = await supabase.from(tbl).delete().eq('company_id', companyId);
+    if ((tbl === 'catalog_items' || tbl === 'catalog_categories') && isTableMissingError(error)) {
+      continue;
+    }
     throwIfError(error, `${tbl}.reset`);
   }
 
@@ -2267,9 +2505,15 @@ export async function seedInitialDataToSupabase(
   await upsertBatch('accounting_period_locks', seed.periodClosings as unknown as Array<Record<string, unknown>>);
   await upsertBatch('monthly_budgets', seed.budgets as unknown as Array<Record<string, unknown>>);
 
-  // 5. Audit Logs & Notifications
+  // 5. Audit Logs, Notifications & E-Katalog Showcase
   await upsertBatch('audit_logs', seed.auditLogs as unknown as Array<Record<string, unknown>>);
   await upsertBatch('notifications', seed.notifications as unknown as Array<Record<string, unknown>>);
+  try {
+    await upsertBatch('catalog_categories', seed.catalogCategories as unknown as Array<Record<string, unknown>>);
+    await upsertBatch('catalog_items', seed.catalogItems as unknown as Array<Record<string, unknown>>);
+  } catch (err) {
+    console.warn('[Seed catalog warning]', err);
+  }
 
   // 6. Update company metadata & mark initial seed complete
   await saveSupabaseRecord(

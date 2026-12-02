@@ -33,13 +33,13 @@ function parseSchemaTables(sql: string): Record<string, string[]> {
   return tables;
 }
 
-test('TABLE_ALLOWED_COLUMNS matches all 24 ERP tables and every SQL column in supabase/schema.sql', () => {
+test('TABLE_ALLOWED_COLUMNS matches all 26 ERP tables and every SQL column in supabase/schema.sql', () => {
   const schemaPath = path.resolve(process.cwd(), 'supabase/schema.sql');
   const sql = fs.readFileSync(schemaPath, 'utf8');
   const parsedTables = parseSchemaTables(sql);
 
   const erpTables = Object.keys(TABLE_ALLOWED_COLUMNS) as ErpTableName[];
-  assert.equal(erpTables.length, 24, 'Expected 24 tables in TABLE_ALLOWED_COLUMNS');
+  assert.equal(erpTables.length, 26, 'Expected 26 tables in TABLE_ALLOWED_COLUMNS');
 
   for (const table of erpTables) {
     const sqlCols = parsedTables[table];
@@ -213,3 +213,58 @@ test('atomic ERP RPC SQL expectations align with serialized column names', () =>
     assert.ok(rpcSql.includes(`'${key}'`), `RPC SQL missing stock movement key ${key}`);
   }
 });
+
+test('serializePayload maps catalog_categories and catalog_items fields accurately', () => {
+  const companyId = '11111111-1111-4111-8111-111111111111';
+  const catId = '22222222-2222-4222-8222-222222222222';
+  const itemId = '33333333-3333-4333-8333-333333333333';
+
+  const catRow = serializePayload(
+    'catalog_categories',
+    {
+      id: catId,
+      name: 'Safety & APD',
+      description: 'Perlengkapan K3 proyek',
+      sortOrder: 2,
+      active: true,
+      createdBy: 'usr_superadmin_01',
+    },
+    companyId
+  );
+  assert.equal(catRow.id, catId);
+  assert.equal(catRow.company_id, companyId);
+  assert.equal(catRow.sort_order, 2);
+  assert.equal(catRow.created_by, null);
+
+  const itemRow = serializePayload(
+    'catalog_items',
+    {
+      id: itemId,
+      categoryId: catId,
+      categoryName: 'Safety & APD',
+      name: 'Helm Proyek MSA',
+      sku: 'APD-001',
+      description: 'Helm safety industri',
+      highlights: 'SNI & ANSI',
+      unitLabel: 'PCS',
+      priceDisplay: 'Rp 135.000 / Pcs',
+      imageUrl: 'data:image/png;base64,AAA',
+      isFeatured: true,
+      published: true,
+      sortOrder: 1,
+      createdBy: '77777777-7777-4777-8777-777777777777',
+    },
+    companyId
+  );
+  assert.equal(itemRow.id, itemId);
+  assert.equal(itemRow.category_id, catId);
+  assert.equal(itemRow.category_name, 'Safety & APD');
+  assert.equal(itemRow.unit_label, 'PCS');
+  assert.equal(itemRow.price_display, 'Rp 135.000 / Pcs');
+  assert.equal(itemRow.image_url, 'data:image/png;base64,AAA');
+  assert.equal(itemRow.is_featured, true);
+  assert.equal(itemRow.published, true);
+  assert.equal(itemRow.sort_order, 1);
+  assert.equal(itemRow.created_by, '77777777-7777-4777-8777-777777777777');
+});
+

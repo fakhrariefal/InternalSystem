@@ -3,6 +3,8 @@ import type {
   AccountingPeriodLock,
   AppNotification,
   AuditLog,
+  CatalogCategory,
+  CatalogItem,
   Category,
   ChartAccount,
   Customer,
@@ -91,6 +93,8 @@ export function remapSeedStateForCompany(
   for (const s of seed.suppliers) registerId('supplier', s.id);
   for (const cu of seed.customers) registerId('customer', cu.id);
   for (const p of seed.products) registerId('product', p.id);
+  for (const cc of seed.catalogCategories || []) registerId('catalog_category', cc.id);
+  for (const ci of seed.catalogItems || []) registerId('catalog_item', ci.id);
   for (const a of seed.chartOfAccounts) registerId('coa', a.id);
   for (const q of seed.salesQuotations) registerId('quotation', q.id);
   for (const po of seed.purchaseOrders) {
@@ -317,6 +321,19 @@ export function remapSeedStateForCompany(
     readBy: [],
   }));
 
+  const catalogCategories: CatalogCategory[] = (seed.catalogCategories || []).map((cc) => ({
+    ...cc,
+    id: idMap.get(cc.id)!,
+    createdBy: safeActorId,
+  }));
+
+  const catalogItems: CatalogItem[] = (seed.catalogItems || []).map((ci) => ({
+    ...ci,
+    id: idMap.get(ci.id)!,
+    categoryId: idMap.get(ci.categoryId) || ci.categoryId,
+    createdBy: safeActorId,
+  }));
+
   return {
     ...seed,
     warehouses,
@@ -325,6 +342,8 @@ export function remapSeedStateForCompany(
     suppliers,
     customers,
     products,
+    catalogCategories,
+    catalogItems,
     chartOfAccounts,
     salesQuotations,
     purchaseOrders,

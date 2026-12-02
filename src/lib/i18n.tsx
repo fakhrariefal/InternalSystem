@@ -82,6 +82,7 @@ export const MODULE_LABELS: Record<
 > = {
   dashboard: { id: 'Beranda Eksekutif', en: 'Executive Dashboard', shortId: 'Beranda', shortEn: 'Home' },
   master: { id: 'Master Data', en: 'Master Data', shortId: 'Master', shortEn: 'Master' },
+  catalog: { id: 'E-Katalog', en: 'E-Catalog', shortId: 'Katalog', shortEn: 'Catalog' },
   purchasing: { id: 'Purchase Order', en: 'Purchase Orders', shortId: 'PO', shortEn: 'PO' },
   inventory: { id: 'Inventory & Gudang', en: 'Inventory & Warehouse', shortId: 'Stok', shortEn: 'Stock' },
   sales: { id: 'Sales Order', en: 'Sales Orders', shortId: 'SO', shortEn: 'Sales' },

@@ -20,6 +20,7 @@ export type PermissionAction =
   | 'accounting:write'
   | 'period:close'
   | 'budget:write'
+  | 'catalog:write'
   | 'reports:export'
   | 'system:settings';
 
@@ -64,6 +65,7 @@ const ROLE_PERMISSIONS: Record<UserRole, Set<PermissionAction>> = {
     'accounting:write',
     'period:close',
     'budget:write',
+    'catalog:write',
     'reports:export',
     'system:settings',
   ]),
@@ -81,12 +83,13 @@ const ROLE_PERMISSIONS: Record<UserRole, Set<PermissionAction>> = {
     'accounting:write',
     'period:close',
     'budget:write',
+    'catalog:write',
     'reports:export',
     'system:settings',
   ]),
-  Purchasing: new Set(['master:write', 'supplier:write', 'po:create', 'rfq:write', 'return:write', 'reports:export']),
-  Warehouse: new Set(['master:write', 'po:receive', 'inventory:write', 'so:deliver', 'return:write', 'reports:export']),
-  Sales: new Set(['master:write', 'buyer:write', 'so:create', 'quotation:write', 'return:write', 'reports:export']),
+  Purchasing: new Set(['master:write', 'supplier:write', 'po:create', 'rfq:write', 'return:write', 'catalog:write', 'reports:export']),
+  Warehouse: new Set(['master:write', 'po:receive', 'inventory:write', 'so:deliver', 'return:write', 'catalog:write', 'reports:export']),
+  Sales: new Set(['master:write', 'buyer:write', 'so:create', 'quotation:write', 'return:write', 'catalog:write', 'reports:export']),
   Finance: new Set(['po:close', 'return:write', 'accounting:write', 'period:close', 'budget:write', 'reports:export']),
   Viewer: new Set([]),
   'Angel Investor': new Set([]),
@@ -97,6 +100,7 @@ const OPERATIONAL_ROLES: UserRole[] = ALL_ROLES.filter((r) => r !== 'Angel Inves
 export const MODULE_ACCESS: Record<AppModule, UserRole[]> = {
   dashboard: ALL_ROLES,
   master: OPERATIONAL_ROLES,
+  catalog: OPERATIONAL_ROLES,
   purchasing: OPERATIONAL_ROLES,
   inventory: OPERATIONAL_ROLES,
   sales: OPERATIONAL_ROLES,

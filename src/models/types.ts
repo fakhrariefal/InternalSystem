@@ -50,6 +50,7 @@ export type JournalStatus = 'Posted' | 'Void';
 export type AppModule =
   | 'dashboard'
   | 'master'
+  | 'catalog'
   | 'purchasing'
   | 'inventory'
   | 'sales'
@@ -618,6 +619,36 @@ export interface CompanySettings {
   updatedAt: string;
 }
 
+export interface CatalogCategory {
+  id: string;
+  name: string;
+  description: string;
+  sortOrder: number;
+  active: boolean;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CatalogItem {
+  id: string;
+  categoryId: string;
+  categoryName: string;
+  name: string;
+  sku?: string;
+  description: string;
+  highlights?: string;
+  unitLabel?: string;
+  priceDisplay?: string;
+  imageUrl?: string;
+  isFeatured: boolean;
+  published: boolean;
+  sortOrder: number;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface ErpState {
   users: UserProfile[];
   suppliers: Supplier[];
@@ -626,6 +657,8 @@ export interface ErpState {
   categories: Category[];
   uoms: Uom[];
   products: Product[];
+  catalogCategories: CatalogCategory[];
+  catalogItems: CatalogItem[];
   purchaseOrders: PurchaseOrder[];
   salesOrders: SalesOrder[];
   salesQuotations: SalesQuotation[];

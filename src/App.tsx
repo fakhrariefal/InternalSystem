@@ -1,4 +1,4 @@
-import React, { Suspense } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import { Toaster } from 'sonner';
 import { AppShell } from './components/AppShell';
 import { DocumentDetailDrawer } from './components/DocumentDetailDrawer';
@@ -10,6 +10,10 @@ import { ModuleSkeletonLoader } from './components/ui/DataTableEnhancements';
 import { useErpController } from './controllers/useErpController';
 import { LanguageProvider, useI18n } from './lib/i18n';
 import { UiPreferencesProvider } from './lib/uiPreferences';
+import {
+  buildPublicCompanyProfile,
+  isPublicCatalogLocation,
+} from './models/catalogModel';
 import { canAccessModule } from './models/rbac';
 
 const DashboardView = React.lazy(() =>
@@ -17,6 +21,12 @@ const DashboardView = React.lazy(() =>
 );
 const MasterDataView = React.lazy(() =>
   import('./views/MasterDataView').then((m) => ({ default: m.MasterDataView }))
+);
+const CatalogView = React.lazy(() =>
+  import('./views/CatalogView').then((m) => ({ default: m.CatalogView }))
+);
+const PublicCatalogView = React.lazy(() =>
+  import('./views/PublicCatalogView').then((m) => ({ default: m.PublicCatalogView }))
 );
 const PurchaseOrderView = React.lazy(() =>
   import('./views/PurchaseOrderView').then((m) => ({ default: m.PurchaseOrderView }))
@@ -37,9 +47,14 @@ const SystemView = React.lazy(() =>
   import('./views/SystemView').then((m) => ({ default: m.SystemView }))
 );
 
-function DomestiqHubApp() {
+function AuthenticatedErpApp({
+  onOpenPublicPreview,
+}: {
+  onOpenPublicPreview: () => void;
+}) {
   const erp = useErpController();
   const { tr } = useI18n();
+  const [internalPublicPreview, setInternalPublicPreview] = useState(false);
 
   if (erp.authMode === 'loading') {
     return (
@@ -81,6 +96,23 @@ function DomestiqHubApp() {
     );
   }
 
+  if (internalPublicPreview) {
+    return (
+      <Suspense fallback={<ModuleSkeletonLoader />}>
+        <PublicCatalogView
+          isInternalPreview
+          initialSnapshot={{
+            company: buildPublicCompanyProfile(erp.state.settings),
+            categories: erp.state.catalogCategories,
+            items: erp.state.catalogItems,
+            updatedAt: new Date().toISOString(),
+          }}
+          onExitPreview={() => setInternalPublicPreview(false)}
+        />
+      </Suspense>
+    );
+  }
+
   const effectiveModule = canAccessModule(erp.currentUser.role, erp.activeModule)
     ? erp.activeModule
     : 'dashboard';
@@ -101,6 +133,15 @@ function DomestiqHubApp() {
         <Suspense fallback={<ModuleSkeletonLoader />}>
           {effectiveModule === 'dashboard' && <DashboardView erp={erp} />}
           {effectiveModule === 'master' && <MasterDataView erp={erp} />}
+          {effectiveModule === 'catalog' && (
+            <CatalogView
+              erp={erp}
+              onOpenPublicPreview={() => {
+                onOpenPublicPreview();
+                setInternalPublicPreview(true);
+              }}
+            />
+          )}
           {effectiveModule === 'purchasing' && <PurchaseOrderView erp={erp} />}
           {effectiveModule === 'inventory' && <InventoryView erp={erp} />}
           {effectiveModule === 'sales' && <SalesOrderView erp={erp} />}
@@ -122,6 +163,38 @@ function DomestiqHubApp() {
       />
     </>
   );
+}
+
+function DomestiqHubApp() {
+  const [isPublicRoute, setIsPublicRoute] = useState<boolean>(() =>
+    typeof window !== 'undefined'
+      ? isPublicCatalogLocation(window.location.search, window.location.hash)
+      : false
+  );
+
+  useEffect(() => {
+    const onLocationChange = () => {
+      setIsPublicRoute(
+        isPublicCatalogLocation(window.location.search, window.location.hash)
+      );
+    };
+    window.addEventListener('popstate', onLocationChange);
+    window.addEventListener('hashchange', onLocationChange);
+    return () => {
+      window.removeEventListener('popstate', onLocationChange);
+      window.removeEventListener('hashchange', onLocationChange);
+    };
+  }, []);
+
+  if (isPublicRoute) {
+    return (
+      <Suspense fallback={<ModuleSkeletonLoader />}>
+        <PublicCatalogView />
+      </Suspense>
+    );
+  }
+
+  return <AuthenticatedErpApp onOpenPublicPreview={() => undefined} />;
 }
 
 export default function App() {

@@ -59,6 +59,13 @@ import {
   type ProductImportRow,
   type SupplierImportRow,
 } from '../models/erpUpgrades';
+import {
+  buildPublicCompanyProfile,
+  loadPublicCatalogCache,
+  savePublicCatalogCache,
+  validateCatalogCategoryInput,
+  validateCatalogItemInput,
+} from '../models/catalogModel';
 import { canAccessModule, hasPermission } from '../models/rbac';
 import { createEmptyErpState, createInitialSeedState } from '../models/seedData';
 import { remapSeedStateForCompany } from '../models/seedRemapper';
@@ -69,6 +76,8 @@ import {
   type AccountingPeriodLock,
   type AppModule,
   type AuditLog,
+  type CatalogCategory,
+  type CatalogItem,
   type Category,
   type ChartAccount,
   type CompanySettings,
@@ -110,6 +119,7 @@ import {
   createImmutableRecord,
   deleteInvoicesWithPayments,
   deletePurchaseOrdersWithLogs,
+  deleteStorageFilesByUrls,
   deleteSupabaseMixedEntries,
   deleteSupabaseRecord,
   ensureAuthenticatedUserProfile,
@@ -124,6 +134,7 @@ import {
   saveSupabaseRecord,
   seedInitialDataToSupabase,
   subscribeErpCollections,
+  uploadCatalogImage,
   uploadFileToStorage,
   uploadPartnerDocument,
   uploadPodDocument,
@@ -216,7 +227,19 @@ export function useErpController() {
     const params = new URLSearchParams(window.location.search);
     if (params.get('autostart') === '1') {
       const seed = createInitialSeedState();
-      setState(seed);
+      const cachedPublic =
+        window.localStorage?.getItem('domestiq_preview_catalog_customized') === '1'
+          ? loadPublicCatalogCache()
+          : null;
+      setState(
+        cachedPublic
+          ? {
+              ...seed,
+              catalogCategories: cachedPublic.categories,
+              catalogItems: cachedPublic.items,
+            }
+          : seed
+      );
       setCurrentUser(seed.users[0]);
       setAuthMode('preview');
       return;
@@ -321,6 +344,9 @@ export function useErpController() {
     }
     if (authMode !== 'supabase' || !activeCompanyId) {
       const seed = createInitialSeedState();
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.removeItem('domestiq_preview_catalog_customized');
+      }
       setState(seed);
       toast.success('Data awal ERP berhasil dimuat ke mode preview.');
       return true;
@@ -554,8 +580,21 @@ export function useErpController() {
 
   const enterPreviewMode = useCallback((role: UserRole = 'Direktur') => {
     const seed = createInitialSeedState();
+    const cachedPublic =
+      typeof window !== 'undefined' &&
+      window.localStorage?.getItem('domestiq_preview_catalog_customized') === '1'
+        ? loadPublicCatalogCache()
+        : null;
     const matched = seed.users.find((u) => u.role === role) || seed.users[0];
-    setState(seed);
+    setState(
+      cachedPublic
+        ? {
+            ...seed,
+            catalogCategories: cachedPublic.categories,
+            catalogItems: cachedPublic.items,
+          }
+        : seed
+    );
     setCurrentUser(matched);
     setAuthMode('preview');
     toast.success(`Masuk dalam Mode Preview sebagai ${matched.role}`);
@@ -7385,6 +7424,350 @@ export function useErpController() {
     return res.repairedCount;
   }, [auditAndSyncErpIntegrations]);
 
+  useEffect(() => {
+    if (authMode !== 'preview' && authMode !== 'supabase') return;
+    if (state.catalogCategories.length === 0 && state.catalogItems.length === 0) return;
+    savePublicCatalogCache({
+      company: buildPublicCompanyProfile(state.settings),
+      categories: state.catalogCategories,
+      items: state.catalogItems,
+      updatedAt: new Date().toISOString(),
+    });
+  }, [authMode, state.catalogCategories, state.catalogItems, state.settings]);
+
+  const markPreviewCatalogCustomized = useCallback(() => {
+    if (authMode === 'preview' && typeof window !== 'undefined' && window.localStorage) {
+      try {
+        window.localStorage.setItem('domestiq_preview_catalog_customized', '1');
+      } catch {
+        // Ignore storage errors
+      }
+    }
+  }, [authMode]);
+
+  const saveCatalogCategory = useCallback(
+    async (input: {
+      id?: string;
+      name: string;
+      description: string;
+      sortOrder?: number;
+      active?: boolean;
+      isNew: boolean;
+    }): Promise<CatalogCategory | null> => {
+      if (!currentUser || !hasPermission(currentUser.role, 'catalog:write')) {
+        toast.error('Anda tidak memiliki izin mengelola kategori E-Katalog.');
+        return null;
+      }
+      const errMsg = validateCatalogCategoryInput(input);
+      if (errMsg) {
+        toast.error(errMsg);
+        return null;
+      }
+      const now = new Date().toISOString();
+      const existing = input.id
+        ? state.catalogCategories.find((c) => c.id === input.id)
+        : undefined;
+      const category: CatalogCategory = {
+        id: existing?.id || input.id || makeId('ecat'),
+        name: sanitizeString(input.name, 100),
+        description: sanitizeString(input.description, 320),
+        sortOrder: Math.max(1, Math.round(Number(input.sortOrder) || (state.catalogCategories.length + 1))),
+        active: input.active ?? true,
+        createdBy: existing?.createdBy || currentUser.uid,
+        createdAt: existing?.createdAt || now,
+        updatedAt: now,
+      };
+      const prevCats = state.catalogCategories;
+      const prevItems = state.catalogItems;
+      const affectedItems = !input.isNew
+        ? state.catalogItems.filter((item) => item.categoryId === category.id && item.categoryName !== category.name)
+        : [];
+
+      setState((prev) => ({
+        ...prev,
+        catalogCategories: input.isNew
+          ? [...prev.catalogCategories, category]
+          : prev.catalogCategories.map((c) => (c.id === category.id ? category : c)),
+        catalogItems:
+          affectedItems.length > 0
+            ? prev.catalogItems.map((item) =>
+                item.categoryId === category.id
+                  ? { ...item, categoryName: category.name, updatedAt: now }
+                  : item
+              )
+            : prev.catalogItems,
+      }));
+      markPreviewCatalogCustomized();
+
+      if (authMode === 'supabase' && activeCompanyId) {
+        try {
+          await saveSupabaseRecord(
+            'catalogCategories',
+            category.id,
+            { ...category },
+            input.isNew,
+            activeCompanyId
+          );
+          for (const item of affectedItems) {
+            await saveSupabaseRecord(
+              'catalogItems',
+              item.id,
+              { categoryName: category.name },
+              false,
+              activeCompanyId
+            );
+          }
+        } catch (err) {
+          setState((prev) => ({
+            ...prev,
+            catalogCategories: prevCats,
+            catalogItems: prevItems,
+          }));
+          toast.error(
+            `Gagal menyimpan kategori katalog: ${err instanceof Error ? err.message : 'Kesalahan database'}`
+          );
+          return null;
+        }
+      }
+
+      await recordAudit(
+        'E-Katalog',
+        input.isNew ? 'Tambah Kategori Katalog' : 'Update Kategori Katalog',
+        category.id,
+        category.name
+      );
+      toast.success(`Kategori "${category.name}" tersimpan di E-Katalog.`);
+      return category;
+    },
+    [activeCompanyId, authMode, currentUser, markPreviewCatalogCustomized, recordAudit, state.catalogCategories, state.catalogItems]
+  );
+
+  const deleteCatalogCategory = useCallback(
+    async (categoryId: string): Promise<boolean> => {
+      if (!currentUser || !hasPermission(currentUser.role, 'catalog:write')) {
+        toast.error('Anda tidak memiliki izin menghapus kategori E-Katalog.');
+        return false;
+      }
+      const target = state.catalogCategories.find((c) => c.id === categoryId);
+      if (!target) return false;
+      const linkedCount = state.catalogItems.filter((i) => i.categoryId === categoryId).length;
+      if (linkedCount > 0) {
+        toast.error(`Kategori "${target.name}" masih digunakan oleh ${linkedCount} produk katalog. Pindahkan atau hapus produknya terlebih dahulu.`);
+        return false;
+      }
+      const prevCats = state.catalogCategories;
+      setState((prev) => ({
+        ...prev,
+        catalogCategories: prev.catalogCategories.filter((c) => c.id !== categoryId),
+      }));
+      markPreviewCatalogCustomized();
+
+      if (authMode === 'supabase' && activeCompanyId) {
+        try {
+          await deleteSupabaseRecord('catalogCategories', categoryId, activeCompanyId);
+        } catch (err) {
+          setState((prev) => ({ ...prev, catalogCategories: prevCats }));
+          toast.error(
+            `Gagal menghapus kategori katalog: ${err instanceof Error ? err.message : 'Kesalahan database'}`
+          );
+          return false;
+        }
+      }
+
+      await recordAudit('E-Katalog', 'Hapus Kategori Katalog', target.id, target.name);
+      toast.success(`Kategori "${target.name}" dihapus.`);
+      return true;
+    },
+    [activeCompanyId, authMode, currentUser, markPreviewCatalogCustomized, recordAudit, state.catalogCategories, state.catalogItems]
+  );
+
+  const saveCatalogItem = useCallback(
+    async (input: {
+      id?: string;
+      categoryId: string;
+      name: string;
+      sku?: string;
+      description: string;
+      highlights?: string;
+      unitLabel?: string;
+      priceDisplay?: string;
+      imageUrl?: string;
+      photoFile?: File | null;
+      isFeatured?: boolean;
+      published?: boolean;
+      sortOrder?: number;
+      isNew: boolean;
+    }): Promise<CatalogItem | null> => {
+      if (!currentUser || !hasPermission(currentUser.role, 'catalog:write')) {
+        toast.error('Anda tidak memiliki izin mengelola produk E-Katalog.');
+        return null;
+      }
+      const errMsg = validateCatalogItemInput(input);
+      if (errMsg) {
+        toast.error(errMsg);
+        return null;
+      }
+      let resolvedImageUrl = (input.imageUrl || '').trim();
+      if (input.photoFile) {
+        try {
+          resolvedImageUrl = await uploadCatalogImage(
+            input.photoFile,
+            authMode === 'supabase' ? 'supabase' : 'preview',
+            activeCompanyId
+          );
+        } catch (err) {
+          toast.error(
+            `Gagal memproses foto produk: ${err instanceof Error ? err.message : 'Kesalahan unggah'}`
+          );
+          return null;
+        }
+      }
+
+      const matchedCategory = state.catalogCategories.find((c) => c.id === input.categoryId);
+      const now = new Date().toISOString();
+      const existing = input.id ? state.catalogItems.find((i) => i.id === input.id) : undefined;
+      const item: CatalogItem = {
+        id: existing?.id || input.id || makeId('ecit'),
+        categoryId: input.categoryId,
+        categoryName: matchedCategory?.name || existing?.categoryName || 'Umum',
+        name: sanitizeString(input.name, 180),
+        ...(input.sku?.trim() ? { sku: sanitizeString(input.sku, 48).toUpperCase() } : {}),
+        description: sanitizeString(input.description, 800),
+        ...(input.highlights?.trim() ? { highlights: sanitizeString(input.highlights, 260) } : {}),
+        ...(input.unitLabel?.trim() ? { unitLabel: sanitizeString(input.unitLabel, 32).toUpperCase() } : {}),
+        ...(input.priceDisplay?.trim() ? { priceDisplay: sanitizeString(input.priceDisplay, 80) } : {}),
+        ...(resolvedImageUrl ? { imageUrl: resolvedImageUrl } : {}),
+        isFeatured: Boolean(input.isFeatured),
+        published: input.published ?? true,
+        sortOrder: Math.max(1, Math.round(Number(input.sortOrder) || (state.catalogItems.length + 1))),
+        createdBy: existing?.createdBy || currentUser.uid,
+        createdAt: existing?.createdAt || now,
+        updatedAt: now,
+      };
+
+      const prevItems = state.catalogItems;
+      setState((prev) => ({
+        ...prev,
+        catalogItems: input.isNew
+          ? [item, ...prev.catalogItems]
+          : prev.catalogItems.map((i) => (i.id === item.id ? item : i)),
+      }));
+      markPreviewCatalogCustomized();
+
+      if (authMode === 'supabase' && activeCompanyId) {
+        try {
+          await saveSupabaseRecord(
+            'catalogItems',
+            item.id,
+            {
+              ...item,
+              sku: item.sku || '',
+              highlights: item.highlights || '',
+              unitLabel: item.unitLabel || '',
+              priceDisplay: item.priceDisplay || '',
+              imageUrl: item.imageUrl || '',
+            },
+            input.isNew,
+            activeCompanyId
+          );
+        } catch (err) {
+          setState((prev) => ({ ...prev, catalogItems: prevItems }));
+          toast.error(
+            `Gagal menyimpan produk katalog: ${err instanceof Error ? err.message : 'Kesalahan database'}`
+          );
+          return null;
+        }
+      }
+
+      await recordAudit(
+        'E-Katalog',
+        input.isNew ? 'Tambah Produk Katalog' : 'Update Produk Katalog',
+        item.id,
+        item.name
+      );
+      toast.success(`Produk katalog "${item.name}" berhasil disimpan.`);
+      return item;
+    },
+    [activeCompanyId, authMode, currentUser, markPreviewCatalogCustomized, recordAudit, state.catalogCategories, state.catalogItems]
+  );
+
+  const deleteCatalogItem = useCallback(
+    async (itemId: string): Promise<boolean> => {
+      if (!currentUser || !hasPermission(currentUser.role, 'catalog:write')) {
+        toast.error('Anda tidak memiliki izin menghapus produk E-Katalog.');
+        return false;
+      }
+      const target = state.catalogItems.find((i) => i.id === itemId);
+      if (!target) return false;
+      const prevItems = state.catalogItems;
+      setState((prev) => ({
+        ...prev,
+        catalogItems: prev.catalogItems.filter((i) => i.id !== itemId),
+      }));
+      markPreviewCatalogCustomized();
+
+      if (authMode === 'supabase' && activeCompanyId) {
+        try {
+          await deleteSupabaseRecord('catalogItems', itemId, activeCompanyId);
+          if (target.imageUrl) {
+            await deleteStorageFilesByUrls([target.imageUrl]);
+          }
+        } catch (err) {
+          setState((prev) => ({ ...prev, catalogItems: prevItems }));
+          toast.error(
+            `Gagal menghapus produk katalog: ${err instanceof Error ? err.message : 'Kesalahan database'}`
+          );
+          return false;
+        }
+      }
+
+      await recordAudit('E-Katalog', 'Hapus Produk Katalog', target.id, target.name);
+      toast.success(`Produk "${target.name}" dihapus dari E-Katalog.`);
+      return true;
+    },
+    [activeCompanyId, authMode, currentUser, markPreviewCatalogCustomized, recordAudit, state.catalogItems]
+  );
+
+  const toggleCatalogItemPublished = useCallback(
+    async (itemId: string, published: boolean): Promise<boolean> => {
+      if (!currentUser || !hasPermission(currentUser.role, 'catalog:write')) {
+        toast.error('Anda tidak memiliki izin mengubah visibilitas katalog.');
+        return false;
+      }
+      const target = state.catalogItems.find((i) => i.id === itemId);
+      if (!target) return false;
+      const now = new Date().toISOString();
+      const prevItems = state.catalogItems;
+      setState((prev) => ({
+        ...prev,
+        catalogItems: prev.catalogItems.map((i) =>
+          i.id === itemId ? { ...i, published, updatedAt: now } : i
+        ),
+      }));
+      markPreviewCatalogCustomized();
+
+      if (authMode === 'supabase' && activeCompanyId) {
+        try {
+          await saveSupabaseRecord('catalogItems', itemId, { published }, false, activeCompanyId);
+        } catch (err) {
+          setState((prev) => ({ ...prev, catalogItems: prevItems }));
+          toast.error(
+            `Gagal mengubah status tayang: ${err instanceof Error ? err.message : 'Kesalahan database'}`
+          );
+          return false;
+        }
+      }
+
+      toast.success(
+        published
+          ? `"${target.name}" ditayangkan di Katalog Publik & Brosur PDF.`
+          : `"${target.name}" disimpan sebagai Draft Internal.`
+      );
+      return true;
+    },
+    [activeCompanyId, authMode, currentUser, markPreviewCatalogCustomized, state.catalogItems]
+  );
+
   const resetTotalDatabase = useCallback(async (): Promise<boolean> => {
     if (!currentUser || !hasPermission(currentUser.role, 'master:users')) {
       toast.error('Hanya Direktur yang berhak mengosongkan seluruh database.');
@@ -7394,6 +7777,10 @@ export function useErpController() {
     try {
       if (authMode === 'supabase' && activeCompanyId) {
         await resetTotalDatabaseInSupabase(activeCompanyId, currentUser.uid, state.settings);
+      }
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.removeItem('domestiq_preview_catalog_customized');
+        window.localStorage.removeItem('domestiq_public_catalog_v1');
       }
       setState((prev) => ({
         ...createEmptyErpState(),
@@ -7525,6 +7912,11 @@ export function useErpController() {
     resetTotalDatabase,
     syncMissingPoApInvoices,
     auditAndSyncErpIntegrations,
+    saveCatalogCategory,
+    deleteCatalogCategory,
+    saveCatalogItem,
+    deleteCatalogItem,
+    toggleCatalogItemPublished,
   };
 }
 export type ErpController = ReturnType<typeof useErpController>;
