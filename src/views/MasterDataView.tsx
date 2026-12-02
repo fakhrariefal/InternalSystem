@@ -61,6 +61,8 @@ import {
   resolveBuyerTermDays,
   resolveSupplierTermDays,
 } from '../models/erpLogic';
+import { RichTextDescriptionEditor } from '../components/RichTextDescriptionEditor';
+import { getCategoriesByLevel, getEffectiveCatalogBrands } from '../models/catalogModel';
 import {
   paginateItems,
   parseMasterImportCsv,
@@ -74,6 +76,7 @@ import { ALL_ROLES, getRoleDescription, hasPermission } from '../models/rbac';
 import { createInitialSeedState } from '../models/seedData';
 import type {
   BuyerPaymentScheme,
+  CatalogVariation,
   CurrencyCode,
   Customer,
   PartnerVerificationStatus,
@@ -92,6 +95,7 @@ import {
   exportSuratJalanPdf,
   exportTableToCsv,
 } from '../services/exportService';
+import { compressCatalogPhotoWithStats, formatFileSizeLabel } from '../utils/mediaUtils';
 
 const TAX_PKP_OPTIONS: TaxPkpStatus[] = ['PKP', 'Non-PKP'];
 const SUPPLIER_PAYMENT_SCHEMES: SupplierPaymentScheme[] = ['CBD', 'COD', 'TOP'];
@@ -178,6 +182,9 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
   const [pName, setPName] = useState('');
   const [pIsService, setPIsService] = useState(false);
   const [pCatId, setPCatId] = useState(state.categories[0]?.id || 'cat_ppe');
+  const [pSubCatId, setPSubCatId] = useState('');
+  const [pSubSubCatId, setPSubSubCatId] = useState('');
+  const [pBrand, setPBrand] = useState('');
   const [pUom, setPUom] = useState(state.uoms[0]?.code || 'PCS');
   const [pCurr, setPCurr] = useState<CurrencyCode>('IDR');
   const [pBuy, setPBuy] = useState('0');
@@ -185,7 +192,33 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
   const [pMin, setPMin] = useState('10');
   const [pMax, setPMax] = useState('200');
   const [pDesc, setPDesc] = useState('');
+  const [pDescHtml, setPDescHtml] = useState('');
+  const [pGalleryImages, setPGalleryImages] = useState<string[]>([]);
+  const [pVariants, setPVariants] = useState<CatalogVariation[]>([]);
+  const [variantAttrDraft, setVariantAttrDraft] = useState('Warna');
+  const [variantNameDraft, setVariantNameDraft] = useState('');
+  const [variantSkuDraft, setVariantSkuDraft] = useState('');
+  const [compressionStatsLabel, setCompressionStatsLabel] = useState('');
   const [pPhotoFile, setPPhotoFile] = useState<File | null>(null);
+
+  const masterL1Categories = useMemo(() => {
+    return getCategoriesByLevel(state.catalogCategories, 1, undefined, { onlyActive: false });
+  }, [state.catalogCategories]);
+
+  const masterL2Categories = useMemo(() => {
+    if (!pCatId) return [];
+    return getCategoriesByLevel(state.catalogCategories, 2, pCatId, { onlyActive: false });
+  }, [state.catalogCategories, pCatId]);
+
+  const masterL3Categories = useMemo(() => {
+    if (!pSubCatId) return [];
+    return getCategoriesByLevel(state.catalogCategories, 3, pSubCatId, { onlyActive: false });
+  }, [state.catalogCategories, pSubCatId]);
+
+  const effectiveMasterBrands = useMemo(
+    () => getEffectiveCatalogBrands(state.settings.catalogBrands || [], state.catalogItems),
+    [state.settings.catalogBrands, state.catalogItems]
+  );
 
   // Supplier registration form state
   const [sCode, setSCode] = useState('');
@@ -254,7 +287,10 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
     setPSku(prod?.sku || `PRD-${String(state.products.length + 1).padStart(3, '0')}`);
     setPName(prod?.name || '');
     setPIsService(Boolean(prod?.isService));
-    setPCatId(prod?.categoryId || state.categories[0]?.id || '');
+    setPCatId(prod?.categoryId || masterL1Categories[0]?.id || state.categories[0]?.id || '');
+    setPSubCatId(prod?.subCategoryId || '');
+    setPSubSubCatId(prod?.subSubCategoryId || '');
+    setPBrand(prod?.brand || '');
     setPUom(prod?.uomCode || state.uoms[0]?.code || 'PCS');
     setPCurr(prod?.currency || 'IDR');
     setPBuy(String(prod?.buyPrice ?? 0));
@@ -262,8 +298,25 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
     setPMin(String(prod?.isService ? 0 : (prod?.minStock ?? 10)));
     setPMax(String(prod?.isService ? 0 : (prod?.maxStock ?? 200)));
     setPDesc(prod?.description || '');
+    setPDescHtml(prod?.descriptionHtml || '');
+    setPGalleryImages(prod?.galleryImages?.length ? prod.galleryImages : (prod?.imageUrl ? [prod.imageUrl] : []));
+    setPVariants(prod?.variants || []);
     setPPhotoFile(null);
+    setCompressionStatsLabel('');
     setProductModalOpen(true);
+  };
+
+  const handleAddMasterVariant = () => {
+    if (!variantNameDraft.trim()) return;
+    const newVar: CatalogVariation = {
+      id: `var_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      attributeType: variantAttrDraft.trim() || 'Warna',
+      name: variantNameDraft.trim(),
+      ...(variantSkuDraft.trim() ? { sku: variantSkuDraft.trim().toUpperCase() } : {}),
+    };
+    setPVariants([...pVariants, newVar]);
+    setVariantNameDraft('');
+    setVariantSkuDraft('');
   };
 
   const openSupplierForm = (sup?: Supplier) => {
@@ -2698,7 +2751,7 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
               Lengkapi tipe item, kode SKU, harga beli/jual, stok minimum, dan foto produk.
             </DialogDescription>
           </DialogHeader>
-          <form
+           <form
             className="flex flex-col flex-1 min-h-0"
             onSubmit={async (e) => {
               e.preventDefault();
@@ -2715,6 +2768,9 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                 sku: pSku,
                 name: pName,
                 categoryId: pCatId,
+                subCategoryId: pSubCatId || null,
+                subSubCategoryId: pSubSubCatId || null,
+                brand: pBrand,
                 uomCode: pUom,
                 currency: pCurr,
                 buyPrice: Number(pBuy),
@@ -2723,7 +2779,10 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                 maxStock: pIsService ? 0 : Number(pMax),
                 isService: pIsService,
                 description: pDesc,
-                imageUrl: editingProduct?.imageUrl,
+                descriptionHtml: pDescHtml,
+                imageUrl: pGalleryImages[0] || editingProduct?.imageUrl || '',
+                galleryImages: pGalleryImages,
+                variants: pVariants,
                 warehouseStocks: defaultStocks,
                 active: true,
                 photoFile: pPhotoFile,
@@ -2733,7 +2792,7 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
               }
             }}
           >
-            <DialogBody>
+            <DialogBody className="space-y-6">
               {/* Tipe Item Segmented Switch */}
               <div className="space-y-2">
                 <Label htmlFor="prd-type">Tipe Item</Label>
@@ -2771,26 +2830,80 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                     </div>
                   </button>
                 </div>
-                <NativeSelect
-                  id="prd-type"
-                  className="sr-only"
-                  aria-label="Tipe Item"
-                  value={pIsService ? 'service' : 'stock'}
-                  onChange={(e) => {
-                    const nextIsService = e.target.value === 'service';
-                    setPIsService(nextIsService);
-                    if (nextIsService) {
-                      setPMin('0');
-                      setPMax('0');
-                    }
-                  }}
-                >
-                  <option value="stock">Barang Stok (Inventory — Memengaruhi Stok Gudang)</option>
-                  <option value="service">Service / Non-Stok (Ongkir, Packing, Jasa — Tidak Masuk Stok)</option>
-                </NativeSelect>
               </div>
 
-              <div className="border-t border-slate-100 pt-5 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              {/* Multi-level Category Hierarchy & Brand */}
+              <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 grid grid-cols-1 sm:grid-cols-4 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="m-cat-l1">Kategori Utama (Lv 1)</Label>
+                  <NativeSelect
+                    id="m-cat-l1"
+                    value={pCatId}
+                    onChange={(e) => {
+                      setPCatId(e.target.value);
+                      setPSubCatId('');
+                      setPSubSubCatId('');
+                    }}
+                  >
+                    {(masterL1Categories.length > 0 ? masterL1Categories : state.categories).map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="m-cat-l2">Sub-kategori (Lv 2)</Label>
+                  <NativeSelect
+                    id="m-cat-l2"
+                    value={pSubCatId}
+                    onChange={(e) => {
+                      setPSubCatId(e.target.value);
+                      setPSubSubCatId('');
+                    }}
+                  >
+                    <option value="">-- Pilih Sub-kategori --</option>
+                    {masterL2Categories.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="m-cat-l3">Sub-sub-kategori (Lv 3)</Label>
+                  <NativeSelect
+                    id="m-cat-l3"
+                    value={pSubSubCatId}
+                    onChange={(e) => setPSubSubCatId(e.target.value)}
+                    disabled={!pSubCatId}
+                  >
+                    <option value="">-- Opsional (Lv 3) --</option>
+                    {masterL3Categories.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="m-brand">Brand</Label>
+                  <NativeSelect
+                    id="m-brand"
+                    value={pBrand}
+                    onChange={(e) => setPBrand(e.target.value)}
+                  >
+                    <option value="">-- Pilih Brand --</option>
+                    {effectiveMasterBrands.map((b) => (
+                      <option key={b} value={b}>
+                        {b}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </div>
+              </div>
+
+              <div className="border-t border-slate-100 pt-4 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div className="space-y-1.5">
                   <Label htmlFor="prd-sku">Kode SKU *</Label>
                   <Input id="prd-sku" required value={pSku} onChange={(e) => setPSku(e.target.value)} />
@@ -2798,16 +2911,6 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                 <div className="space-y-1.5">
                   <Label htmlFor="prd-name">{pIsService ? 'Nama Layanan / Jasa *' : 'Nama Produk *'}</Label>
                   <Input id="prd-name" required value={pName} onChange={(e) => setPName(e.target.value)} />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="prd-cat">Kategori</Label>
-                  <NativeSelect id="prd-cat" value={pCatId} onChange={(e) => setPCatId(e.target.value)}>
-                    {state.categories.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </NativeSelect>
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="prd-uom">Satuan (UoM)</Label>
@@ -2855,7 +2958,7 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                   />
                 </div>
                 {!pIsService && (
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-2 gap-3 sm:col-span-2">
                     <div className="space-y-1.5">
                       <Label htmlFor="prd-min">Stok Min</Label>
                       <Input
@@ -2884,35 +2987,139 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                 )}
               </div>
 
-              <div className="border-t border-slate-100 pt-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <Label htmlFor="prd-desc">Deskripsi</Label>
-                  <Textarea
-                    id="prd-desc"
-                    rows={3}
-                    value={pDesc}
-                    onChange={(e) => setPDesc(e.target.value)}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="prd-photo">Foto Produk (Opsional)</Label>
-                  <label
-                    htmlFor="prd-photo"
-                    className="flex items-center gap-2.5 border border-dashed border-slate-300 rounded-lg p-3.5 text-xs text-slate-600 cursor-pointer hover:bg-slate-50 min-h-[82px]"
-                  >
-                    <Upload className="h-4 w-4 text-[#1B5E99] shrink-0" />
-                    <span className="truncate">
-                      {pPhotoFile ? pPhotoFile.name : 'Pilih file gambar (.jpg, .png)'}
+              {/* Rich Text Description Editor */}
+              <div className="border-t border-slate-100 pt-4 space-y-2">
+                <Label>Deskripsi Rich Text (Bergaya MS-Word)</Label>
+                <RichTextDescriptionEditor
+                  value={pDescHtml}
+                  onChange={(html) => setPDescHtml(html)}
+                  placeholder="Tuliskan spesifikasi teknis, keunggulan, &amp; informasi produk secara terformat..."
+                />
+                <input
+                  type="hidden"
+                  value={pDesc}
+                  onChange={(e) => setPDesc(e.target.value)}
+                />
+              </div>
+
+              {/* Multi-Photo Gallery & Compression */}
+              <div className="border-t border-slate-100 pt-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <Label>Galeri Foto Produk (Multi-upload &amp; Kompresi Otomatis)</Label>
+                  {compressionStatsLabel && (
+                    <span className="text-[11px] font-medium text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-md">
+                      {compressionStatsLabel}
                     </span>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  {pGalleryImages.map((imgUrl, idx) => {
+                    const isPrimary = pGalleryImages[0] === imgUrl;
+                    return (
+                      <div key={idx} className="relative group rounded-xl border border-slate-200 overflow-hidden bg-slate-50 aspect-square flex items-center justify-center">
+                        <img src={imgUrl} alt={`Foto ${idx + 1}`} className="w-full h-full object-cover" />
+                        {isPrimary && (
+                          <span className="absolute top-1.5 left-1.5 bg-[#1B5E99] text-white text-[9px] font-bold px-1.5 py-0.5 rounded shadow">
+                            Utama
+                          </span>
+                        )}
+                        <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition flex items-center justify-center gap-1.5">
+                          {!isPrimary && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const next = [imgUrl, ...pGalleryImages.filter((_, i) => i !== idx)];
+                                setPGalleryImages(next);
+                              }}
+                              className="px-2 py-1 bg-white text-slate-800 text-[10px] font-semibold rounded shadow hover:bg-slate-100"
+                            >
+                              Jadikan Utama
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setPGalleryImages(pGalleryImages.filter((_, i) => i !== idx))}
+                            className="p-1 bg-red-600 text-white rounded shadow hover:bg-red-700"
+                            aria-label="Hapus foto"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                  <label className="border border-dashed border-slate-300 rounded-xl aspect-square flex flex-col items-center justify-center p-2 text-center cursor-pointer hover:bg-slate-50 transition text-slate-500">
+                    <Upload className="h-5 w-5 text-[#1B5E99] mb-1" />
+                    <span className="text-[11px] font-semibold text-[#0B1B3A]">Tambah Foto</span>
+                    <span className="text-[9px] text-slate-400">Otomatis kompres</span>
                     <input
-                      id="prd-photo"
                       type="file"
                       accept="image/*"
+                      multiple
                       className="sr-only"
-                      onChange={(e) => setPPhotoFile(e.target.files?.[0] || null)}
+                      onChange={async (e) => {
+                        const files = e.target.files;
+                        if (!files || files.length === 0) return;
+                        const next = [...pGalleryImages];
+                        for (let i = 0; i < files.length; i++) {
+                          try {
+                            const res = await compressCatalogPhotoWithStats(files[i]);
+                            next.push(res.dataUrl);
+                            setCompressionStatsLabel(`Kompresi: ${formatFileSizeLabel(res.originalBytes)} → ${formatFileSizeLabel(res.compressedBytes)} (${res.savedPercent}% lebih kecil, ${res.width}x${res.height}px)`);
+                          } catch {
+                            next.push(URL.createObjectURL(files[i]));
+                          }
+                        }
+                        setPGalleryImages(next);
+                      }}
                     />
                   </label>
                 </div>
+              </div>
+
+              {/* Variations Builder */}
+              <div className="border-t border-slate-100 pt-4 space-y-3">
+                <Label>Variasi Produk (Contoh: Warna, Ukuran, Kapasitas)</Label>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <Input
+                    value={variantAttrDraft}
+                    onChange={(e) => setVariantAttrDraft(e.target.value)}
+                    placeholder="Tipe Atribut (Cth: Warna)"
+                  />
+                  <Input
+                    value={variantNameDraft}
+                    onChange={(e) => setVariantNameDraft(e.target.value)}
+                    placeholder="Nama Varian (Cth: Merah / XL)"
+                  />
+                  <div className="flex gap-2">
+                    <Input
+                      value={variantSkuDraft}
+                      onChange={(e) => setVariantSkuDraft(e.target.value)}
+                      placeholder="SKU Varian (Opsional)"
+                    />
+                    <Button type="button" onClick={handleAddMasterVariant} variant="outline">
+                      + Tambah
+                    </Button>
+                  </div>
+                </div>
+                {pVariants.length > 0 && (
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {pVariants.map((v) => (
+                      <div key={v.id} className="flex items-center gap-1.5 bg-slate-100 border border-slate-200 rounded-lg px-2.5 py-1 text-xs">
+                        <span className="font-semibold text-[#0B1B3A]">{v.attributeType}:</span>
+                        <span>{v.name}</span>
+                        {v.sku && <span className="text-[10px] text-slate-500 font-mono">({v.sku})</span>}
+                        <button
+                          type="button"
+                          onClick={() => setPVariants(pVariants.filter((item) => item.id !== v.id))}
+                          className="text-red-500 hover:text-red-700 ml-1"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </DialogBody>
 
