@@ -260,6 +260,70 @@ export async function fileToCompressedDataUrl(
   return fileToDataUrl(processed);
 }
 
+export interface CatalogPhotoCompressionResult {
+  file: File;
+  dataUrl: string;
+  originalBytes: number;
+  compressedBytes: number;
+  width: number;
+  height: number;
+  savedPercent: number;
+}
+
+export function formatFileSizeLabel(bytes: number): string {
+  const safe = Math.max(0, Number(bytes) || 0);
+  if (safe < 1024) return `${safe} B`;
+  const kb = safe / 1024;
+  if (kb < 1024) return `${Math.round(kb)} KB`;
+  return `${(kb / 1024).toFixed(2)} MB`;
+}
+
+/**
+ * Automatically compresses uploaded catalog photos into lightweight WebP/JPEG files
+ * (~95KB target at up to 1200px) while preserving crisp display clarity.
+ */
+export async function compressCatalogPhotoWithStats(
+  file: File
+): Promise<CatalogPhotoCompressionResult> {
+  const originalBytes = file.size;
+  const processed = await compressImageFile(file, {
+    maxDimension: 1200,
+    targetBytes: 95 * 1024,
+    initialQuality: 0.86,
+    minQuality: 0.54,
+  });
+  const dataUrl = await fileToDataUrl(processed);
+  let width = 0;
+  let height = 0;
+
+  if (typeof document !== 'undefined' && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+    try {
+      const { img, cleanup } = await loadImageElementFromFile(processed);
+      width = img.naturalWidth || img.width || 0;
+      height = img.naturalHeight || img.height || 0;
+      cleanup();
+    } catch {
+      // Ignore metadata inspection failure
+    }
+  }
+
+  const compressedBytes = processed.size || Math.round((dataUrl.length * 3) / 4);
+  const savedPercent =
+    originalBytes > 0 && compressedBytes < originalBytes
+      ? Math.round(((originalBytes - compressedBytes) / originalBytes) * 100)
+      : 0;
+
+  return {
+    file: processed,
+    dataUrl,
+    originalBytes,
+    compressedBytes,
+    width,
+    height,
+    savedPercent,
+  };
+}
+
 export function readSessionDraft<T>(key: string): T | null {
   try {
     if (typeof window === 'undefined' || !window.sessionStorage) return null;

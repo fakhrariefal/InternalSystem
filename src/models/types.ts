@@ -597,6 +597,21 @@ export interface AppNotification {
   createdAt: string;
 }
 
+export interface CatalogBrand {
+  id: string;
+  name: string;
+  description?: string;
+  active: boolean;
+}
+
+export interface CatalogVariation {
+  id: string;
+  attributeType: string;
+  name: string;
+  sku?: string;
+  note?: string;
+}
+
 export interface CompanySettings {
   id: string;
   companyName: string;
@@ -614,6 +629,7 @@ export interface CompanySettings {
   taxRatePercent: number;
   isPkp?: boolean;
   supplierCategories?: string[];
+  catalogBrands?: CatalogBrand[];
   initialSeedCompleted?: boolean;
   updatedBy: string;
   updatedAt: string;
@@ -623,6 +639,8 @@ export interface CatalogCategory {
   id: string;
   name: string;
   description: string;
+  parentId?: string | null;
+  level?: 1 | 2 | 3;
   sortOrder: number;
   active: boolean;
   createdBy: string;
@@ -634,13 +652,21 @@ export interface CatalogItem {
   id: string;
   categoryId: string;
   categoryName: string;
+  subCategoryId?: string | null;
+  subCategoryName?: string;
+  subSubCategoryId?: string | null;
+  subSubCategoryName?: string;
+  brand?: string;
   name: string;
   sku?: string;
   description: string;
+  descriptionHtml?: string;
   highlights?: string;
   unitLabel?: string;
   priceDisplay?: string;
   imageUrl?: string;
+  galleryImages?: string[];
+  variants?: CatalogVariation[];
   isFeatured: boolean;
   published: boolean;
   sortOrder: number;

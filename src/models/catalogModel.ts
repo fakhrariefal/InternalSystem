@@ -1,4 +1,10 @@
-import type { CatalogCategory, CatalogItem, CompanySettings } from './types';
+import type {
+  CatalogBrand,
+  CatalogCategory,
+  CatalogItem,
+  CatalogVariation,
+  CompanySettings,
+} from './types';
 
 export const PUBLIC_CATALOG_CACHE_KEY = 'domestiq_public_catalog_v1';
 
@@ -18,6 +24,7 @@ export interface PublicCatalogSnapshot {
   company: PublicCompanyProfile;
   categories: CatalogCategory[];
   items: CatalogItem[];
+  brands?: CatalogBrand[];
   updatedAt: string;
 }
 
@@ -93,6 +100,109 @@ export function sortCatalogItems(items: CatalogItem[]): CatalogItem[] {
   });
 }
 
+export function getCategoryLevel(cat: Pick<CatalogCategory, 'level'>): 1 | 2 | 3 {
+  if (cat.level === 2) return 2;
+  if (cat.level === 3) return 3;
+  return 1;
+}
+
+export function getCategoriesByLevel(
+  categories: CatalogCategory[],
+  level: 1 | 2 | 3,
+  parentId?: string | null,
+  options: { onlyActive?: boolean } = {}
+): CatalogCategory[] {
+  const { onlyActive = false } = options;
+  return sortCatalogCategories(categories).filter((cat) => {
+    if (getCategoryLevel(cat) !== level) return false;
+    if (onlyActive && !cat.active) return false;
+    if (parentId !== undefined && parentId !== null && parentId !== 'ALL') {
+      return (cat.parentId || '') === parentId;
+    }
+    return true;
+  });
+}
+
+export function getCategoryPathLabels(
+  categories: CatalogCategory[],
+  item: Pick<
+    CatalogItem,
+    | 'categoryId'
+    | 'categoryName'
+    | 'subCategoryId'
+    | 'subCategoryName'
+    | 'subSubCategoryId'
+    | 'subSubCategoryName'
+  >
+): string[] {
+  const byId = new Map(categories.map((c) => [c.id, c]));
+  const l1 = byId.get(item.categoryId)?.name || item.categoryName || '';
+  const l2 = item.subCategoryId
+    ? byId.get(item.subCategoryId)?.name || item.subCategoryName || ''
+    : item.subCategoryName || '';
+  const l3 = item.subSubCategoryId
+    ? byId.get(item.subSubCategoryId)?.name || item.subSubCategoryName || ''
+    : item.subSubCategoryName || '';
+  return [l1, l2, l3].map((v) => v.trim()).filter(Boolean);
+}
+
+export function getEffectiveCatalogBrands(
+  brands: CatalogBrand[] = [],
+  items: Pick<CatalogItem, 'brand'>[] = [],
+  options: { onlyActive?: boolean } = {}
+): string[] {
+  const { onlyActive = true } = options;
+  const seen = new Map<string, string>();
+  const addBrand = (raw?: string) => {
+    const clean = (raw || '').trim();
+    if (!clean) return;
+    const key = clean.toLowerCase();
+    if (!seen.has(key)) seen.set(key, clean);
+  };
+
+  for (const b of brands) {
+    if (onlyActive && b.active === false) continue;
+    addBrand(b.name);
+  }
+  for (const item of items) {
+    addBrand(item.brand);
+  }
+  return Array.from(seen.values()).sort((a, b) => a.localeCompare(b, 'id'));
+}
+
+export function getItemGalleryImages(
+  item: Pick<CatalogItem, 'imageUrl' | 'galleryImages'>
+): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  const push = (url?: string) => {
+    const clean = (url || '').trim();
+    if (!clean || seen.has(clean)) return;
+    seen.add(clean);
+    out.push(clean);
+  };
+  if (Array.isArray(item.galleryImages)) {
+    for (const img of item.galleryImages) {
+      push(img);
+    }
+  }
+  push(item.imageUrl);
+  return out;
+}
+
+export function formatVariantsSummary(
+  variants: CatalogVariation[] | undefined,
+  maxItems: number = 4
+): string {
+  if (!Array.isArray(variants) || variants.length === 0) return '';
+  const labels = variants
+    .map((v) => `${(v.attributeType || 'Varian').trim()}: ${(v.name || '').trim()}`)
+    .filter((s) => !s.endsWith(': '));
+  if (labels.length === 0) return '';
+  if (labels.length <= maxItems) return labels.join(' · ');
+  return `${labels.slice(0, maxItems).join(' · ')} (+${labels.length - maxItems} lainnya)`;
+}
+
 export function groupCatalogByCategories(
   categories: CatalogCategory[],
   items: CatalogItem[],
@@ -100,6 +210,9 @@ export function groupCatalogByCategories(
     onlyPublished?: boolean;
     onlyActiveCategories?: boolean;
     categoryId?: string;
+    subCategoryId?: string;
+    subSubCategoryId?: string;
+    brand?: string;
     searchQuery?: string;
     includeEmptyCategories?: boolean;
   } = {}
@@ -108,23 +221,36 @@ export function groupCatalogByCategories(
     onlyPublished = true,
     onlyActiveCategories = true,
     categoryId = 'ALL',
+    subCategoryId = 'ALL',
+    subSubCategoryId = 'ALL',
+    brand = 'ALL',
     searchQuery = '',
     includeEmptyCategories = false,
   } = options;
 
   const q = searchQuery.trim().toLowerCase();
+  const brandLower = brand !== 'ALL' ? brand.trim().toLowerCase() : '';
 
   const filteredItems = sortCatalogItems(items).filter((item) => {
     if (onlyPublished && !item.published) return false;
     if (categoryId !== 'ALL' && item.categoryId !== categoryId) return false;
+    if (subCategoryId !== 'ALL' && (item.subCategoryId || '') !== subCategoryId) return false;
+    if (subSubCategoryId !== 'ALL' && (item.subSubCategoryId || '') !== subSubCategoryId) {
+      return false;
+    }
+    if (brandLower && (item.brand || '').trim().toLowerCase() !== brandLower) return false;
     if (q) {
-      const hay = `${item.name} ${item.sku || ''} ${item.description} ${item.highlights || ''} ${item.categoryName}`.toLowerCase();
+      const variantHay = Array.isArray(item.variants)
+        ? item.variants.map((v) => `${v.attributeType} ${v.name} ${v.sku || ''}`).join(' ')
+        : '';
+      const hay = `${item.name} ${item.sku || ''} ${item.brand || ''} ${item.description} ${item.highlights || ''} ${item.categoryName} ${item.subCategoryName || ''} ${item.subSubCategoryName || ''} ${variantHay}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
   });
 
   const sortedCategories = sortCatalogCategories(categories).filter((cat) => {
+    if (getCategoryLevel(cat) !== 1) return false;
     if (onlyActiveCategories && !cat.active) return false;
     if (categoryId !== 'ALL' && cat.id !== categoryId) return false;
     return true;
@@ -165,6 +291,7 @@ export function groupCatalogByCategories(
         id: 'uncategorized',
         name: 'Produk Lainnya',
         description: 'Produk pilihan PT Domestiq Hub Indonesia',
+        level: 1,
         sortOrder: 999,
         active: true,
         createdBy: '',
