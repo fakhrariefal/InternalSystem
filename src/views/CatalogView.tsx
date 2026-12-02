@@ -1225,6 +1225,50 @@ export function CatalogView({ erp, onOpenPublicPreview }: CatalogViewProps) {
             </div>
 
             <form onSubmit={handleSaveItemSubmit} className="flex-1 overflow-y-auto p-6 space-y-6">
+              {itemForm.isNew && erp.state.products && erp.state.products.length > 0 && (
+                <div className="bg-[#EBF3FA] border border-[#1B5E99]/30 p-4 rounded-xl flex flex-col sm:flex-row items-center justify-between gap-3">
+                  <div>
+                    <div className="text-xs font-semibold text-[#0B1B3A]">Impor Data dari Master Produk ERP</div>
+                    <div className="text-[11px] text-slate-600">Pilih produk master agar hierarki, foto, &amp; deskripsi otomatis terisi.</div>
+                  </div>
+                  <div className="w-full sm:w-72">
+                    <NativeSelect
+                      className="text-xs bg-white"
+                      onChange={(e) => {
+                        const selectedProdId = e.target.value;
+                        if (!selectedProdId) return;
+                        const prod = erp.state.products.find((p) => p.id === selectedProdId);
+                        if (!prod) return;
+                        setItemForm({
+                          ...itemForm,
+                          categoryId: prod.categoryId || itemForm.categoryId,
+                          subCategoryId: prod.subCategoryId || '',
+                          subSubCategoryId: prod.subSubCategoryId || '',
+                          brand: prod.brand || '',
+                          name: prod.name || '',
+                          sku: prod.sku || '',
+                          unitLabel: prod.uomCode || 'PCS',
+                          description: prod.description || '',
+                          descriptionHtml: prod.descriptionHtml || '',
+                          highlights: prod.highlights || '',
+                          imageUrl: prod.imageUrl || '',
+                          galleryImages: prod.galleryImages?.length ? prod.galleryImages : (prod.imageUrl ? [prod.imageUrl] : []),
+                          variants: prod.variants || [],
+                        });
+                        toast.success(`Data produk ${prod.name} berhasil diimpor ke e-katalog.`);
+                      }}
+                      defaultValue=""
+                    >
+                      <option value="" disabled>-- Pilih Produk Master ERP --</option>
+                      {erp.state.products.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          [{p.sku}] {p.name}
+                        </option>
+                      ))}
+                    </NativeSelect>
+                  </div>
+                </div>
+              )}
               {/* Row 1: Hierarchy Selectors */}
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4 bg-slate-50 p-4 rounded-xl border border-slate-200">
                 {/* Level 1 */}

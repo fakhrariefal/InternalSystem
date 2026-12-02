@@ -1439,6 +1439,8 @@ export function useErpController() {
         }
       }
       const cat = state.categories.find((c) => c.id === input.categoryId);
+      const subCat = state.catalogCategories.find((c) => c.id === input.subCategoryId);
+      const subSubCat = state.catalogCategories.find((c) => c.id === input.subSubCategoryId);
       const now = new Date().toISOString();
       const existing = state.products.find((p) => p.id === input.id);
       const isService = Boolean(input.isService);
@@ -1448,9 +1450,18 @@ export function useErpController() {
         name: sanitizeString(input.name, BLUEPRINT_CONSTRAINTS.PRODUCT_NAME_MAX_LENGTH),
         categoryId: input.categoryId,
         categoryName: cat?.name || input.categoryName || '',
+        subCategoryId: input.subCategoryId || null,
+        subCategoryName: subCat?.name || input.subCategoryName || '',
+        subSubCategoryId: input.subSubCategoryId || null,
+        subSubCategoryName: subSubCat?.name || input.subSubCategoryName || '',
+        brand: input.brand?.trim() || '',
         uomCode: sanitizeString(input.uomCode, 16),
         description: sanitizeString(input.description, BLUEPRINT_CONSTRAINTS.NOTES_MAX_LENGTH),
+        descriptionHtml: input.descriptionHtml || '',
+        highlights: input.highlights || '',
         imageUrl,
+        galleryImages: input.galleryImages || [],
+        variants: input.variants || [],
         buyPrice: Math.max(0, Number(input.buyPrice) || 0),
         sellPrice: Math.max(0, Number(input.sellPrice) || 0),
         currency: input.currency,

@@ -212,9 +212,18 @@ export interface Product {
   name: string;
   categoryId: string;
   categoryName?: string;
+  subCategoryId?: string | null;
+  subCategoryName?: string;
+  subSubCategoryId?: string | null;
+  subSubCategoryName?: string;
+  brand?: string;
   uomCode: string;
   description?: string;
+  descriptionHtml?: string;
+  highlights?: string;
   imageUrl?: string;
+  galleryImages?: string[];
+  variants?: CatalogVariation[];
   buyPrice: number;
   sellPrice: number;
   currency: CurrencyCode;
