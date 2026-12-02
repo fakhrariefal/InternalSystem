@@ -36,7 +36,25 @@ jobs:
         run: |
           if [ -n "$SUPABASE_ACCESS_TOKEN" ] && [ -n "$SUPABASE_DB_PASSWORD" ]; then
             npx --yes supabase@latest link --project-ref yllwvnrrlmjnoktbvdlt
-            npx --yes supabase@latest db push --remote --yes --include-all
+            set +e
+            PUSH_OUT=$(npx --yes supabase@latest db push --remote --yes --include-all 2>&1)
+            PUSH_CODE=$?
+            set -e
+            echo "$PUSH_OUT"
+            if [ $PUSH_CODE -ne 0 ]; then
+              if echo "$PUSH_OUT" | grep -q "Remote migration versions not found in local migrations directory"; then
+                VERSIONS=$(echo "$PUSH_OUT" | grep -oE 'migration repair --status reverted [0-9, ]+' | sed 's/migration repair --status reverted //; s/,/ /g' | xargs)
+                if [ -n "$VERSIONS" ]; then
+                  echo "Repairing remote-only migration history versions: $VERSIONS"
+                  npx --yes supabase@latest migration repair --status reverted $VERSIONS --remote
+                  npx --yes supabase@latest db push --remote --yes --include-all
+                else
+                  exit $PUSH_CODE
+                fi
+              else
+                exit $PUSH_CODE
+              fi
+            fi
           else
             echo "Skipping automated supabase db push (SUPABASE_ACCESS_TOKEN / SUPABASE_DB_PASSWORD not configured)."
           fi
