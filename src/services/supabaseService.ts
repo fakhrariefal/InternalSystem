@@ -1918,6 +1918,10 @@ export async function fetchPublicCatalogSnapshot(
     return cached;
   }
 
+  const empty = createEmptyErpState();
+  const fallbackProfile = buildPublicCompanyProfile(empty.settings);
+  let resolvedCompany = cached?.company;
+
   try {
     const rpcRes = await supabase.rpc('get_public_catalog', {
       p_company_id: companyId || null,
@@ -1928,27 +1932,26 @@ export async function fetchPublicCatalogSnapshot(
         categories?: Array<Record<string, unknown>>;
         items?: Array<Record<string, unknown>>;
       };
+      if (payload.company) {
+        resolvedCompany = {
+          id: str(payload.company.id, fallbackProfile.id),
+          companyName: str(payload.company.companyName, fallbackProfile.companyName),
+          tagline: str(payload.company.tagline, fallbackProfile.tagline),
+          address: str(payload.company.address, fallbackProfile.address),
+          phone: str(payload.company.phone, fallbackProfile.phone),
+          email: str(payload.company.email, fallbackProfile.email),
+          logoUrl: str(payload.company.logoUrl, fallbackProfile.logoUrl),
+        };
+      }
       const categories = Array.isArray(payload.categories)
         ? payload.categories.map((r) => mapCatalogCategoryRow(r))
         : [];
       const items = Array.isArray(payload.items)
         ? payload.items.map((r) => mapCatalogItemRow(r))
         : [];
-      if (categories.length > 0 || items.length > 0 || payload.company) {
-        const empty = createEmptyErpState();
-        const fallbackProfile = buildPublicCompanyProfile(empty.settings);
+      if (items.length > 0) {
         return {
-          company: payload.company
-            ? {
-                id: str(payload.company.id, fallbackProfile.id),
-                companyName: str(payload.company.companyName, fallbackProfile.companyName),
-                tagline: str(payload.company.tagline, fallbackProfile.tagline),
-                address: str(payload.company.address, fallbackProfile.address),
-                phone: str(payload.company.phone, fallbackProfile.phone),
-                email: str(payload.company.email, fallbackProfile.email),
-                logoUrl: str(payload.company.logoUrl, fallbackProfile.logoUrl),
-              }
-            : cached?.company || fallbackProfile,
+          company: resolvedCompany || fallbackProfile,
           categories,
           items,
           updatedAt: new Date().toISOString(),
@@ -1975,10 +1978,9 @@ export async function fetchPublicCatalogSnapshot(
       itemQuery = itemQuery.eq('company_id', companyId);
     }
     const [catRes, itemRes] = await Promise.all([catQuery, itemQuery]);
-    if (!catRes.error && !itemRes.error && ((catRes.data?.length || 0) > 0 || (itemRes.data?.length || 0) > 0)) {
-      const empty = createEmptyErpState();
+    if (!catRes.error && !itemRes.error && (itemRes.data?.length || 0) > 0) {
       return {
-        company: cached?.company || buildPublicCompanyProfile(empty.settings),
+        company: resolvedCompany || fallbackProfile,
         categories: (catRes.data || []).map((r) => mapCatalogCategoryRow(r as Record<string, unknown>)),
         items: (itemRes.data || []).map((r) => mapCatalogItemRow(r as Record<string, unknown>)),
         updatedAt: new Date().toISOString(),
@@ -1988,13 +1990,13 @@ export async function fetchPublicCatalogSnapshot(
     // Fallback cleanly to local cache or default corporate showcase
   }
 
-  if (cached) {
+  if (cached && cached.items.length > 0) {
     return cached;
   }
 
   const seed = createInitialSeedState();
   return {
-    company: buildPublicCompanyProfile(seed.settings),
+    company: resolvedCompany || buildPublicCompanyProfile(seed.settings),
     categories: seed.catalogCategories,
     items: seed.catalogItems,
     updatedAt: new Date().toISOString(),

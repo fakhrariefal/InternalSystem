@@ -259,3 +259,83 @@ export function getCatalogMonogram(name: string): string {
   if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
   return `${words[0][0] || ''}${words[1][0] || ''}`.toUpperCase();
 }
+
+export function formatCatalogMetaLine(
+  item: Pick<CatalogItem, 'sku' | 'unitLabel' | 'priceDisplay'>,
+  options: { includePrice?: boolean } = {}
+): string {
+  const { includePrice = false } = options;
+  return [item.sku, item.unitLabel, includePrice ? item.priceDisplay : '']
+    .map((v) => (v || '').trim())
+    .filter(Boolean)
+    .join(' · ');
+}
+
+export function toggleCatalogSelectionId(
+  selectedIds: string[],
+  itemId: string
+): string[] {
+  const cleanId = (itemId || '').trim();
+  if (!cleanId) return selectedIds;
+  if (selectedIds.includes(cleanId)) {
+    return selectedIds.filter((id) => id !== cleanId);
+  }
+  return [...selectedIds, cleanId];
+}
+
+export function toggleCatalogCategorySelection(
+  selectedIds: string[],
+  categoryItems: Array<Pick<CatalogItem, 'id'>>
+): string[] {
+  if (categoryItems.length === 0) return selectedIds;
+  const currentSet = new Set(selectedIds);
+  const categoryIds = categoryItems.map((item) => item.id);
+  const allSelected = categoryIds.every((id) => currentSet.has(id));
+
+  if (allSelected) {
+    const removeSet = new Set(categoryIds);
+    return selectedIds.filter((id) => !removeSet.has(id));
+  }
+
+  const next = [...selectedIds];
+  for (const id of categoryIds) {
+    if (!currentSet.has(id)) {
+      next.push(id);
+      currentSet.add(id);
+    }
+  }
+  return next;
+}
+
+export function countSelectedInCategory(
+  selectedSet: ReadonlySet<string>,
+  categoryItems: Array<Pick<CatalogItem, 'id'>>
+): number {
+  let count = 0;
+  for (const item of categoryItems) {
+    if (selectedSet.has(item.id)) count += 1;
+  }
+  return count;
+}
+
+export function filterCatalogGroupsBySelectedIds(
+  groups: CatalogCategoryGroup[],
+  selectedIds: ReadonlySet<string> | string[]
+): CatalogCategoryGroup[] {
+  const idSet = selectedIds instanceof Set ? selectedIds : new Set(selectedIds);
+  if (idSet.size === 0) return [];
+
+  const filtered: CatalogCategoryGroup[] = [];
+  let nextIndex = 1;
+  for (const group of groups) {
+    const pickedItems = group.items.filter((item) => idSet.has(item.id));
+    if (pickedItems.length === 0) continue;
+    filtered.push({
+      category: group.category,
+      indexNumber: nextIndex++,
+      items: pickedItems,
+    });
+  }
+  return filtered;
+}
+

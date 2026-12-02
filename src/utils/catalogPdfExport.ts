@@ -2,6 +2,7 @@ import { jsPDF } from 'jspdf';
 import QRCode from 'qrcode';
 import {
   CATALOG_VALUE_PILLARS,
+  formatCatalogMetaLine,
   getCatalogMonogram,
   type CatalogCategoryGroup,
   type PublicCompanyProfile,
@@ -106,13 +107,30 @@ export interface ExportCatalogPdfOptions {
   groups: CatalogCategoryGroup[];
   publicUrl: string;
   fileName?: string;
+  hidePrices?: boolean;
+  recipientName?: string;
+  customNote?: string;
+  brochureTitle?: string;
 }
 
 export async function exportCatalogBrochurePdf(
   options: ExportCatalogPdfOptions
 ): Promise<void> {
-  const { company, groups, publicUrl } = options;
+  const {
+    company,
+    groups,
+    publicUrl,
+    hidePrices = true,
+    recipientName,
+    customNote,
+    brochureTitle,
+  } = options;
   const companyName = company.companyName || 'PT Domestiq Hub Indonesia';
+  const cleanRecipient = (recipientName || '').trim();
+  const cleanCustomNote = (customNote || '').trim();
+  const mainHeadline = (
+    brochureTitle || 'KATALOG PRODUK & SOLUSI BISNIS TERLENGKAP'
+  ).toUpperCase();
 
   const doc = new jsPDF({
     orientation: 'portrait',
@@ -226,9 +244,9 @@ export async function exportCatalogBrochurePdf(
 
   // Main Headline Title
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(16.5);
+  doc.setFontSize(16);
   doc.setTextColor(11, 27, 58);
-  doc.text('KATALOG PRODUK & SOLUSI BISNIS TERLENGKAP', pageWidth / 2, 28.5, {
+  doc.text(mainHeadline, pageWidth / 2, 28.5, {
     align: 'center',
   });
 
@@ -236,16 +254,30 @@ export async function exportCatalogBrochurePdf(
   doc.setFillColor(11, 27, 58);
   doc.roundedRect(margin + 6, 32, contentWidth - 12, 8.5, 1.5, 1.5, 'F');
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8.2);
+  doc.setFontSize(8);
   doc.setTextColor(255, 255, 255);
-  doc.text(
-    `ONE STOP BUSINESS SOLUTION UNTUK KEBUTUHAN PERUSAHAAN · ${companyName.toUpperCase()}`,
-    pageWidth / 2,
-    37.5,
-    { align: 'center' }
-  );
+  const ribbonText = cleanRecipient
+    ? `DISUSUN UNTUK: ${cleanRecipient.toUpperCase()} · ${companyName.toUpperCase()}`
+    : `ONE STOP BUSINESS SOLUTION UNTUK KEBUTUHAN PERUSAHAAN · ${companyName.toUpperCase()}`;
+  const ribbonFitted = doc.splitTextToSize(ribbonText, contentWidth - 20) as string[];
+  doc.text(ribbonFitted[0] || ribbonText, pageWidth / 2, 37.5, { align: 'center' });
 
   y = 49;
+
+  if (cleanCustomNote) {
+    const noteLines = doc.splitTextToSize(`Catatan: ${cleanCustomNote}`, contentWidth - 8) as string[];
+    const noteH = 5 + noteLines.slice(0, 2).length * 3.8;
+    doc.setFillColor(248, 250, 252);
+    doc.roundedRect(margin, y, contentWidth, noteH, 1.5, 1.5, 'F');
+    doc.setDrawColor(203, 213, 225);
+    doc.setLineWidth(0.25);
+    doc.roundedRect(margin, y, contentWidth, noteH, 1.5, 1.5, 'S');
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.5);
+    doc.setTextColor(51, 65, 85);
+    doc.text(noteLines.slice(0, 2), margin + 4, y + 4.5);
+    y += noteH + 4;
+  }
 
   // 3 Value Proposition Pillars
   const pillarGap = 4;
@@ -411,17 +443,15 @@ export async function exportCatalogBrochurePdf(
         const descLines = doc.splitTextToSize(item.description, cardW - 5) as string[];
         doc.text(descLines.slice(0, 3), cx + 2.5, descStartY);
 
-        // Bottom quiet metadata bar
-        const metaParts = [item.sku, item.unitLabel, item.priceDisplay]
-          .map((s) => (s || '').trim())
-          .filter(Boolean);
-        if (metaParts.length > 0) {
+        // Bottom quiet metadata bar (never exposes price when hidePrices is enabled)
+        const metaLineText = formatCatalogMetaLine(item, { includePrice: !hidePrices });
+        if (metaLineText) {
           doc.setDrawColor(241, 245, 249);
           doc.line(cx + 2.5, y + cardH - 6.2, cx + cardW - 2.5, y + cardH - 6.2);
           doc.setFont('helvetica', 'bold');
           doc.setFontSize(6.7);
           doc.setTextColor(27, 94, 153);
-          const metaText = doc.splitTextToSize(metaParts.join(' · '), cardW - 5) as string[];
+          const metaText = doc.splitTextToSize(metaLineText, cardW - 5) as string[];
           doc.text(metaText[0] || '', cx + 2.5, y + cardH - 2.4);
         }
       });

@@ -1,15 +1,21 @@
 import {
   ArrowLeft,
   Check,
+  CheckCircle2,
   Copy,
   Download,
+  FileDown,
+  Layers,
   Mail,
   MapPin,
   PackageCheck,
   Phone,
+  Plus,
   Search,
   ShieldCheck,
+  ShoppingBag,
   Sparkles,
+  Trash2,
   Truck,
   X,
 } from 'lucide-react';
@@ -21,8 +27,13 @@ import { cn } from '../lib/utils';
 import {
   buildPublicCatalogUrl,
   CATALOG_VALUE_PILLARS,
+  countSelectedInCategory,
   extractPublicCatalogCompanyId,
+  filterCatalogGroupsBySelectedIds,
+  formatCatalogMetaLine,
   groupCatalogByCategories,
+  toggleCatalogCategorySelection,
+  toggleCatalogSelectionId,
   type PublicCatalogSnapshot,
 } from '../models/catalogModel';
 import type { CatalogItem } from '../models/types';
@@ -36,6 +47,7 @@ interface PublicCatalogViewProps {
 }
 
 const PILLAR_ICONS = [PackageCheck, ShieldCheck, Truck] as const;
+const SELECTION_STORAGE_KEY = 'domestiq_public_catalog_selection_v1';
 
 export function PublicCatalogView({
   initialSnapshot = null,
@@ -45,10 +57,29 @@ export function PublicCatalogView({
   const [snapshot, setSnapshot] = useState<PublicCatalogSnapshot | null>(initialSnapshot);
   const [loading, setLoading] = useState(!initialSnapshot);
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('ALL');
+  const [showOnlySelected, setShowOnlySelected] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [detailItem, setDetailItem] = useState<CatalogItem | null>(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [exportingPdf, setExportingPdf] = useState(false);
   const [copiedContact, setCopiedContact] = useState(false);
+
+  // Client interactive selection & optional PDF cover personalization
+  const [selectedIds, setSelectedIds] = useState<string[]>(() => {
+    if (typeof window === 'undefined' || !window.sessionStorage) return [];
+    try {
+      const raw = window.sessionStorage.getItem(SELECTION_STORAGE_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed)
+        ? parsed.filter((id): id is string => typeof id === 'string')
+        : [];
+    } catch {
+      return [];
+    }
+  });
+  const [recipientName, setRecipientName] = useState('');
+  const [customNote, setCustomNote] = useState('');
 
   useEffect(() => {
     if (initialSnapshot) {
@@ -108,7 +139,35 @@ export function PublicCatalogView({
     [snapshot?.categories, snapshot?.items]
   );
 
-  const visibleGroups = useMemo(
+  // Prune any stale IDs no longer in published catalog
+  const validItemIdSet = useMemo(() => {
+    const set = new Set<string>();
+    for (const grp of allPublishedGroups) {
+      for (const item of grp.items) set.add(item.id);
+    }
+    return set;
+  }, [allPublishedGroups]);
+
+  const activeSelectedIds = useMemo(
+    () => selectedIds.filter((id) => validItemIdSet.has(id)),
+    [selectedIds, validItemIdSet]
+  );
+
+  const selectedSet = useMemo(() => new Set(activeSelectedIds), [activeSelectedIds]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.sessionStorage) return;
+    try {
+      window.sessionStorage.setItem(
+        SELECTION_STORAGE_KEY,
+        JSON.stringify(activeSelectedIds)
+      );
+    } catch {
+      // Ignore storage failures
+    }
+  }, [activeSelectedIds]);
+
+  const baseFilteredGroups = useMemo(
     () =>
       groupCatalogByCategories(snapshot?.categories || [], snapshot?.items || [], {
         onlyPublished: true,
@@ -118,6 +177,37 @@ export function PublicCatalogView({
       }),
     [searchQuery, selectedCategoryId, snapshot?.categories, snapshot?.items]
   );
+
+  const visibleGroups = useMemo(
+    () =>
+      showOnlySelected
+        ? filterCatalogGroupsBySelectedIds(baseFilteredGroups, selectedSet)
+        : baseFilteredGroups,
+    [baseFilteredGroups, selectedSet, showOnlySelected]
+  );
+
+  const selectedGroups = useMemo(
+    () => filterCatalogGroupsBySelectedIds(allPublishedGroups, selectedSet),
+    [allPublishedGroups, selectedSet]
+  );
+
+  const selectedItemsList = useMemo(() => {
+    const ordered: CatalogItem[] = [];
+    for (const grp of selectedGroups) {
+      for (const item of grp.items) ordered.push(item);
+    }
+    return ordered;
+  }, [selectedGroups]);
+
+  const featuredItems = useMemo(() => {
+    const list: CatalogItem[] = [];
+    for (const grp of allPublishedGroups) {
+      for (const item of grp.items) {
+        if (item.isFeatured) list.push(item);
+      }
+    }
+    return list;
+  }, [allPublishedGroups]);
 
   const totalVisibleItems = useMemo(
     () => visibleGroups.reduce((acc, grp) => acc + grp.items.length, 0),
@@ -129,27 +219,80 @@ export function PublicCatalogView({
     [allPublishedGroups]
   );
 
-  const logoSrc =
-    company.logoUrl && !company.logoUrl.startsWith('/src/assets/')
+  const brandMarkSrc =
+    company.logoUrl &&
+    !company.logoUrl.startsWith('/src/assets/') &&
+    !company.logoUrl.includes('image_21c89ab0')
       ? company.logoUrl
-      : '/assets/aistudio/image_21c89ab0.png';
+      : '/assets/aistudio/image_adf18c6a.png';
 
-  const handleDownloadBrochure = async () => {
-    if (allPublishedGroups.length === 0) {
-      toast.error('Belum ada item katalog yang tersedia untuk diunduh.');
+  const handleToggleItem = (itemId: string) => {
+    setSelectedIds((prev) => toggleCatalogSelectionId(prev, itemId));
+  };
+
+  const handleToggleCategory = (categoryItems: CatalogItem[]) => {
+    setSelectedIds((prev) => toggleCatalogCategorySelection(prev, categoryItems));
+  };
+
+  const handleSelectFeaturedStarter = () => {
+    if (featuredItems.length === 0) return;
+    setSelectedIds((prev) => {
+      const merged = new Set(prev);
+      for (const item of featuredItems) merged.add(item.id);
+      return Array.from(merged);
+    });
+    toast.success(`${featuredItems.length} produk unggulan ditambahkan ke daftar pilihan Anda.`);
+  };
+
+  const handleClearSelection = () => {
+    setSelectedIds([]);
+    setShowOnlySelected(false);
+    toast.info('Daftar pilihan produk dikosongkan.');
+  };
+
+  const handleDownloadPdf = async (mode: 'selected' | 'all') => {
+    const targetGroups = mode === 'selected' ? selectedGroups : allPublishedGroups;
+    if (targetGroups.length === 0) {
+      toast.error(
+        mode === 'selected'
+          ? 'Pilih minimal 1 produk terlebih dahulu untuk membuat PDF pilihan Anda.'
+          : 'Belum ada item katalog yang tersedia untuk diunduh.'
+      );
       return;
     }
+
+    const cleanClient = recipientName.trim();
+    const safeSlug = cleanClient
+      ? cleanClient.replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '')
+      : company.companyName.replace(/[^a-zA-Z0-9]+/g, '-');
+    const fileName =
+      mode === 'selected'
+        ? `Katalog-Pilihan-${safeSlug || 'Domestiq-Hub'}.pdf`
+        : `Katalog-Produk-${company.companyName.replace(/[^a-zA-Z0-9]+/g, '-')}.pdf`;
+
     setExportingPdf(true);
     try {
       await exportCatalogBrochurePdf({
         company,
-        groups: visibleGroups.length > 0 ? visibleGroups : allPublishedGroups,
+        groups: targetGroups,
         publicUrl,
+        fileName,
+        hidePrices: true,
+        recipientName: mode === 'selected' ? cleanClient : undefined,
+        customNote: mode === 'selected' ? customNote.trim() : undefined,
+        brochureTitle:
+          mode === 'selected'
+            ? 'KATALOG PRODUK PILIHAN KHUSUS'
+            : 'KATALOG PRODUK & SOLUSI BISNIS TERLENGKAP',
       });
-      toast.success('Brosur E-Katalog PDF PT Domestiq Hub Indonesia berhasil diunduh.');
+      toast.success(
+        mode === 'selected'
+          ? `PDF pilihan (${selectedItemsList.length} produk, tanpa harga) berhasil diunduh.`
+          : 'Brosur lengkap E-Katalog PDF berhasil diunduh.'
+      );
     } catch (err) {
       toast.error(
-        `Gagal mengunduh brosur PDF: ${err instanceof Error ? err.message : 'Kesalahan render'}`
+        `Gagal menyusun brosur PDF: ${err instanceof Error ? err.message : 'Kesalahan render'}`
       );
     } finally {
       setExportingPdf(false);
@@ -171,18 +314,43 @@ export function PublicCatalogView({
     }
   };
 
+  const selectionInquiryMailto = useMemo(() => {
+    const email = company.email || 'sales@domestiqhub.co.id';
+    const subject = recipientName.trim()
+      ? `Permintaan Penawaran Katalog - ${recipientName.trim()}`
+      : `Permintaan Penawaran Produk E-Katalog (${selectedItemsList.length} Item)`;
+    const lines = [
+      `Halo Tim Sales ${company.companyName},`,
+      '',
+      recipientName.trim()
+        ? `Kami dari ${recipientName.trim()} bermaksud meminta penawaran resmi untuk item berikut:`
+        : 'Mohon informasi ketersediaan dan penawaran resmi untuk daftar item berikut:',
+      '',
+      ...selectedItemsList.map((item, idx) => {
+        const meta = formatCatalogMetaLine(item, { includePrice: false });
+        return `${idx + 1}. ${item.name}${meta ? ` (${meta})` : ''}`;
+      }),
+      '',
+      customNote.trim() ? `Catatan kebutuhan: ${customNote.trim()}` : '',
+      'Terima kasih.',
+    ]
+      .filter((l, idx, arr) => !(l === '' && arr[idx - 1] === ''))
+      .join('\n');
+    return `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(lines)}`;
+  }, [company.companyName, company.email, customNote, recipientName, selectedItemsList]);
+
   return (
-    <div className="min-h-screen bg-[#F4F7FB] text-[#0B1B3A] flex flex-col">
-      {/* Optional Slim Internal Preview Banner (never shown to anonymous visitors) */}
+    <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#F4F7FB] text-[#0B1B3A] flex flex-col">
+      {/* Slim Internal Preview Return Strip (only visible inside ERP preview mode) */}
       {isInternalPreview && onExitPreview && (
         <div className="bg-[#0B1B3A] text-white px-4 py-2 text-xs flex items-center justify-between gap-3 border-b border-[#D9AA32]">
-          <span>
-            Mode Pratinjau Halaman Publik — Tampilan ini sama persis dengan yang dilihat klien tanpa login ERP.
+          <span className="min-w-0 truncate sm:whitespace-normal">
+            Mode Pratinjau Halaman Publik — Tampilan klien interaktif tanpa login ERP dan tanpa harga.
           </span>
           <button
             type="button"
             onClick={onExitPreview}
-            className="inline-flex items-center gap-1.5 rounded bg-[#D9AA32] px-3 py-1 text-xs font-bold text-[#0B1B3A] hover:bg-[#e5ba46] cursor-pointer shrink-0"
+            className="inline-flex items-center gap-1.5 rounded bg-[#D9AA32] px-3 py-1 text-xs font-bold text-[#0B1B3A] hover:bg-[#e5ba46] cursor-pointer whitespace-nowrap shrink-0"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             Kembali ke ERP
@@ -190,101 +358,198 @@ export function PublicCatalogView({
         </div>
       )}
 
-      {/* 3-Zone Public Top Bar */}
-      <header className="sticky top-0 z-30 h-16 bg-white/95 backdrop-blur border-b border-slate-200">
-        <div className="mx-auto max-w-7xl h-full px-4 sm:px-6 flex items-center justify-between gap-4">
-          {/* Zone 1: Brand Wordmark */}
+      {/* 3-Zone Top Bar Contract (non-sticky so mobile sticky dock stays well under 15% cap) */}
+      <header className="h-16 bg-white border-b border-slate-200">
+        <div className="mx-auto max-w-7xl h-full px-4 sm:px-6 flex items-center justify-between gap-3 md:gap-8">
+          {/* Zone 1: Single-line brand lockup with emblem + clean wordmark */}
           <a
             href="#top"
-            className="flex items-center gap-3 min-w-0 shrink-0"
+            className="inline-flex items-center gap-2 min-w-0 shrink whitespace-nowrap"
           >
             <img
-              src={logoSrc}
+              src={brandMarkSrc}
               alt={company.companyName}
               referrerPolicy="no-referrer"
-              className="h-9 w-auto object-contain"
+              className="h-6 sm:h-7 w-auto object-contain shrink-0"
             />
-            <div className="hidden sm:block border-l border-slate-200 pl-3 min-w-0">
-              <div className="text-sm font-bold tracking-tight text-[#0B1B3A] truncate">
-                {company.companyName}
-              </div>
-              <div className="text-[10px] font-medium text-slate-500 uppercase tracking-wider truncate">
-                E-Katalog B2B Resmi
-              </div>
-            </div>
+            <span className="text-sm sm:text-base font-bold tracking-tight text-[#0B1B3A] truncate">
+              {company.companyName}
+            </span>
           </a>
 
-          {/* Zone 2: Max 4 Single-Line Links */}
+          {/* Zone 2: 4 Clean Single-Line Text Nav Links */}
           <nav
             aria-label="Navigasi katalog publik"
             className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600"
           >
-            <a href="#katalog-produk" className="hover:text-[#0B1B3A] whitespace-nowrap">
+            <a href="#katalog-produk" className="hover:text-[#0B1B3A] hover:underline whitespace-nowrap shrink-0">
               Produk
             </a>
-            <a href="#kategori-list" className="hover:text-[#0B1B3A] whitespace-nowrap">
+            <a href="#kategori-list" className="hover:text-[#0B1B3A] hover:underline whitespace-nowrap shrink-0">
               Kategori
             </a>
-            <a href="#keunggulan" className="hover:text-[#0B1B3A] whitespace-nowrap">
+            <a href="#keunggulan" className="hover:text-[#0B1B3A] hover:underline whitespace-nowrap shrink-0">
               Keunggulan
             </a>
-            <a href="#konsultasi" className="hover:text-[#0B1B3A] whitespace-nowrap">
+            <a href="#konsultasi" className="hover:text-[#0B1B3A] hover:underline whitespace-nowrap shrink-0">
               Konsultasi
             </a>
           </nav>
 
-          {/* Zone 3: Single Primary CTA */}
-          <div className="flex items-center gap-2 shrink-0">
+          {/* Zone 3: Single Primary Interactive CTA */}
+          <div className="flex items-center shrink-0">
             <Button
               type="button"
               size="sm"
-              disabled={exportingPdf || totalAllItems === 0}
-              onClick={() => void handleDownloadBrochure()}
-              className="gap-1.5"
+              onClick={() => setDrawerOpen(true)}
+              className="gap-2 whitespace-nowrap shrink-0 tabular-nums"
+              aria-label={`Buka daftar pilihan produk (${activeSelectedIds.length} item)`}
             >
-              <Download className="h-4 w-4" />
-              <span>{exportingPdf ? 'Menyusun PDF...' : 'Unduh Brosur PDF'}</span>
+              <ShoppingBag className="h-4 w-4" />
+              <span>Pilihan Saya ({activeSelectedIds.length})</span>
             </Button>
           </div>
         </div>
       </header>
 
-      {/* Editorial Corporate Hero */}
+      {/* Interactive Split Corporate Hero */}
       <section
         id="top"
-        className="relative bg-[#0B1B3A] text-white border-b-4 border-[#D9AA32] overflow-hidden"
+        className="bg-[#0B1B3A] text-white border-b-4 border-[#D9AA32]"
       >
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 py-12 sm:py-16">
-          <div className="max-w-3xl space-y-5">
-            <div className="inline-flex items-center gap-2 text-xs font-bold tracking-widest uppercase text-[#D9AA32]">
-              <span>One Stop Business & Industrial Supply Solution</span>
-            </div>
-            <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.12] text-white">
-              Katalog Produk & Solusi Bisnis Terlengkap
-            </h1>
-            <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-2xl">
-              Jelajahi pilihan produk industri, perlengkapan K3, elektrikal, perpipaan, perkakas MRO, hingga kebutuhan operasional korporat dari{' '}
-              <strong className="text-white">{company.companyName}</strong>.
-            </p>
-
-            {/* Search & Action Row */}
-            <div className="pt-2 flex flex-col sm:flex-row gap-3 max-w-2xl">
-              <div className="relative flex-1">
-                <Search className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <Input
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Cari produk, kategori, atau kode SKU..."
-                  className="pl-10 h-11 bg-white text-[#0B1B3A] border-0"
-                  aria-label="Cari produk di katalog publik"
-                />
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 py-10 sm:py-14">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+            {/* Left Value & Search Column */}
+            <div className="lg:col-span-7 space-y-5">
+              <div className="text-xs font-semibold tracking-wider text-[#D9AA32]">
+                E-Katalog B2B Resmi · One Stop Business &amp; Industrial Supply
               </div>
-              <a
-                href="#katalog-produk"
-                className="h-11 px-5 rounded-lg bg-[#D9AA32] text-[#0B1B3A] text-sm font-bold inline-flex items-center justify-center hover:bg-[#e5ba46] transition-colors whitespace-nowrap"
-              >
-                Lihat {totalAllItems} Produk
-              </a>
+              <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.12] text-white max-w-2xl">
+                Pilih Produk Kebutuhan Anda &amp; Export Brosur PDF
+              </h1>
+              <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-xl">
+                Telusuri katalog lengkap <strong className="text-white">{company.companyName}</strong>, tandai item pilihan sesuai kebutuhan proyek Anda, lalu unduh sebagai dokumen PDF khusus yang rapi.
+              </p>
+
+              {/* Search & Direct Scroll Bar */}
+              <div className="pt-1 flex flex-col sm:flex-row gap-3 max-w-xl">
+                <div className="relative flex-1">
+                  <Search className="h-4 w-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Input
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Cari nama produk, kategori, atau kode SKU..."
+                    className="pl-10 h-11 bg-white text-[#0B1B3A] border-0"
+                    aria-label="Cari produk di katalog publik"
+                  />
+                </div>
+                <a
+                  href="#katalog-produk"
+                  className="h-11 px-5 rounded-lg bg-[#D9AA32] text-[#0B1B3A] text-sm font-bold inline-flex items-center justify-center hover:bg-[#e5ba46] transition-colors whitespace-nowrap shrink-0"
+                >
+                  Jelajahi {totalAllItems} Produk
+                </a>
+              </div>
+            </div>
+
+            {/* Right Interactive Guide & Selection Summary Card */}
+            <div className="lg:col-span-5">
+              <div className="rounded-xl bg-[#13284F] border border-white/15 p-5 sm:p-6 space-y-4">
+                <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/10">
+                  <div>
+                    <h2 className="text-sm font-bold text-white">
+                      Susun Brosur Pilihan Sendiri
+                    </h2>
+                    <p className="text-xs text-slate-300 mt-0.5">
+                      Cukup 3 langkah mudah tanpa login
+                    </p>
+                  </div>
+                  <span className="text-xs font-mono font-semibold text-[#D9AA32] tabular-nums whitespace-nowrap">
+                    {activeSelectedIds.length} Item Dipilih
+                  </span>
+                </div>
+
+                <ol className="space-y-3 text-xs">
+                  <li className="flex items-start gap-3">
+                    <span className="h-6 w-6 rounded-md bg-[#1B5E99] text-white font-bold flex items-center justify-center shrink-0 tabular-nums">
+                      1
+                    </span>
+                    <div>
+                      <div className="font-semibold text-white">Telusuri Kategori atau Cari Barang</div>
+                      <div className="text-slate-300 mt-0.5">
+                        Tersedia {totalAllItems} produk terkurasi dalam {allPublishedGroups.length} kategori industri.
+                      </div>
+                    </div>
+                  </li>
+                  <li className="flex items-start gap-3">
+                    <span className="h-6 w-6 rounded-md bg-[#1B5E99] text-white font-bold flex items-center justify-center shrink-0 tabular-nums">
+                      2
+                    </span>
+                    <div>
+                      <div className="font-semibold text-white">Klik Pilih pada Item Sesuka Anda</div>
+                      <div className="text-slate-300 mt-0.5">
+                        Pilih satuan maupun seluruh produk dalam kategori sekaligus.
+                      </div>
+                    </div>
+                  </li>
+                  <li className="flex items-start gap-3">
+                    <span className="h-6 w-6 rounded-md bg-[#D9AA32] text-[#0B1B3A] font-bold flex items-center justify-center shrink-0 tabular-nums">
+                      3
+                    </span>
+                    <div>
+                      <div className="font-semibold text-white">Unduh PDF Pilihan Klien</div>
+                      <div className="text-slate-300 mt-0.5">
+                        Hasil PDF otomatis rapi lengkap dengan foto, deskripsi, dan QR Code katalog.
+                      </div>
+                    </div>
+                  </li>
+                </ol>
+
+                <div className="pt-2 flex flex-wrap gap-2">
+                  {activeSelectedIds.length > 0 ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => void handleDownloadPdf('selected')}
+                        disabled={exportingPdf}
+                        className="flex-1 min-h-[40px] px-4 py-2 rounded-lg bg-[#D9AA32] text-[#0B1B3A] text-xs font-bold hover:bg-[#e5ba46] transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        <span>{exportingPdf ? 'Menyusun...' : `Export PDF (${activeSelectedIds.length})`}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDrawerOpen(true)}
+                        className="min-h-[40px] px-4 py-2 rounded-lg bg-white/10 text-white text-xs font-semibold hover:bg-white/20 transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        Kelola Daftar
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      {featuredItems.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleSelectFeaturedStarter}
+                          className="flex-1 min-h-[40px] px-4 py-2 rounded-lg bg-white/15 text-white text-xs font-semibold hover:bg-white/25 transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                        >
+                          <Sparkles className="h-3.5 w-3.5 text-[#D9AA32]" />
+                          <span>Pilih {featuredItems.length} Produk Unggulan</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => void handleDownloadPdf('all')}
+                        disabled={exportingPdf || totalAllItems === 0}
+                        className="min-h-[40px] px-4 py-2 rounded-lg border border-white/25 text-white text-xs font-semibold hover:bg-white/10 transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                      >
+                        <FileDown className="h-3.5 w-3.5" />
+                        <span>Semua PDF</span>
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -292,7 +557,7 @@ export function PublicCatalogView({
 
       {/* 3 Value Proposition Pillars Strip */}
       <section id="keunggulan" className="bg-white border-b border-slate-200">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 py-8">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 py-7">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {CATALOG_VALUE_PILLARS.map((pillar, index) => {
               const Icon = PILLAR_ICONS[index];
@@ -314,36 +579,82 @@ export function PublicCatalogView({
         </div>
       </section>
 
-      {/* Main Product Showcase */}
-      <main id="katalog-produk" className="flex-1 mx-auto w-full max-w-7xl px-4 sm:px-6 py-10 space-y-8">
-        {/* Category Filter Strip */}
-        <div id="kategori-list" className="space-y-3">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+      {/* Interactive Product Catalog Showcase */}
+      <main id="katalog-produk" className="flex-1 mx-auto w-full max-w-7xl px-4 sm:px-6 py-9 space-y-8">
+        {/* Category & Selection Filter Bar */}
+        <div id="kategori-list" className="space-y-4">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
             <div>
               <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-[#0B1B3A]">
                 Daftar Produk E-Katalog
               </h2>
               <p className="text-xs text-slate-500 tabular-nums mt-0.5">
-                Menampilkan {totalVisibleItems} produk dalam {visibleGroups.length} kategori
+                Menampilkan {totalVisibleItems} produk dalam {visibleGroups.length} kategori · Klik Pilih Item untuk memasukkan produk ke brosur PDF Anda
               </p>
             </div>
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                className="text-xs font-semibold text-[#1B5E99] hover:underline self-start sm:self-auto cursor-pointer"
+
+            {/* Interactive View Switcher & Reset */}
+            <div className="flex flex-wrap items-center gap-2">
+              <div
+                className="inline-flex items-center p-1 bg-slate-200/75 rounded-lg"
+                role="group"
+                aria-label="Filter tampilan item pilihan"
               >
-                Reset Pencarian
-              </button>
-            )}
+                <button
+                  type="button"
+                  onClick={() => setShowOnlySelected(false)}
+                  className={cn(
+                    'px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap',
+                    !showOnlySelected
+                      ? 'bg-white text-[#0B1B3A] shadow-xs'
+                      : 'text-slate-600 hover:text-[#0B1B3A]'
+                  )}
+                >
+                  Semua Produk
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowOnlySelected(true)}
+                  className={cn(
+                    'px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap tabular-nums',
+                    showOnlySelected
+                      ? 'bg-[#1B5E99] text-white shadow-xs'
+                      : 'text-slate-600 hover:text-[#0B1B3A]'
+                  )}
+                >
+                  Terpilih ({activeSelectedIds.length})
+                </button>
+              </div>
+
+              {activeSelectedIds.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleClearSelection}
+                  className="px-2.5 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  Reset Pilihan
+                </button>
+              )}
+
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="px-2.5 py-1.5 text-xs font-semibold text-[#1B5E99] hover:underline cursor-pointer whitespace-nowrap"
+                >
+                  Hapus Cari
+                </button>
+              )}
+            </div>
           </div>
 
+          {/* Horizontal Category Filter Buttons */}
           <div className="flex items-center gap-2 overflow-x-auto pb-1">
             <button
               type="button"
               onClick={() => setSelectedCategoryId('ALL')}
               className={cn(
-                'px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap border transition-colors cursor-pointer',
+                'px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 border transition-colors cursor-pointer tabular-nums',
                 selectedCategoryId === 'ALL'
                   ? 'bg-[#0B1B3A] text-white border-[#0B1B3A]'
                   : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
@@ -359,7 +670,7 @@ export function PublicCatalogView({
                   type="button"
                   onClick={() => setSelectedCategoryId(grp.category.id)}
                   className={cn(
-                    'px-3.5 py-2 rounded-lg text-xs font-medium whitespace-nowrap border transition-colors cursor-pointer',
+                    'px-3.5 py-2 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 border transition-colors cursor-pointer tabular-nums',
                     active
                       ? 'bg-[#1B5E99] text-white border-[#1B5E99]'
                       : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
@@ -372,117 +683,207 @@ export function PublicCatalogView({
           </div>
         </div>
 
-        {/* Loading / Empty / Grouped Card Sections */}
+        {/* Loading / Empty / Interactive Grouped Product Grid */}
         {loading ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
             {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
               <div
                 key={n}
-                className="h-72 rounded-xl bg-white border border-slate-200 animate-pulse"
+                className="h-80 rounded-xl bg-white border border-slate-200 animate-pulse"
               />
             ))}
           </div>
         ) : visibleGroups.length === 0 ? (
-          <div className="rounded-xl bg-white border border-slate-200 p-12 text-center space-y-2">
+          <div className="rounded-xl bg-white border border-slate-200 p-12 text-center space-y-3">
             <h3 className="text-base font-bold text-[#0B1B3A]">
-              Produk Tidak Ditemukan
+              {showOnlySelected
+                ? 'Belum Ada Produk yang Dipilih'
+                : 'Produk Tidak Ditemukan'}
             </h3>
-            <p className="text-xs text-slate-500">
-              Ubah kata kunci pencarian atau pilih kategori lain untuk melihat produk yang tersedia.
+            <p className="text-xs text-slate-500 max-w-md mx-auto">
+              {showOnlySelected
+                ? 'Kembali ke tampilan semua produk lalu klik tombol Pilih Item pada barang yang ingin Anda sertakan di brosur PDF.'
+                : 'Ubah kata kunci pencarian atau pilih kategori lain untuk melihat produk yang tersedia.'}
             </p>
+            <div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setShowOnlySelected(false);
+                  setSearchQuery('');
+                  setSelectedCategoryId('ALL');
+                }}
+              >
+                Tampilkan Semua Produk
+              </Button>
+            </div>
           </div>
         ) : (
           <div className="space-y-10">
-            {visibleGroups.map((group) => (
-              <section key={group.category.id} className="space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-slate-200">
-                  <div className="flex items-center gap-3">
-                    <span className="h-8 w-8 rounded-lg bg-[#0B1B3A] text-[#D9AA32] text-sm font-extrabold flex items-center justify-center shrink-0">
-                      {group.indexNumber}
-                    </span>
-                    <div>
-                      <h3 className="text-lg font-bold tracking-tight text-[#0B1B3A]">
-                        {group.category.name}
-                      </h3>
-                      {group.category.description && (
-                        <p className="text-xs text-slate-500">{group.category.description}</p>
+            {visibleGroups.map((group) => {
+              const catSelectedCount = countSelectedInCategory(selectedSet, group.items);
+              const allCategorySelected =
+                group.items.length > 0 && catSelectedCount === group.items.length;
+
+              return (
+                <section key={group.category.id} className="space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-200">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="h-8 w-8 rounded-lg bg-[#0B1B3A] text-[#D9AA32] text-sm font-extrabold flex items-center justify-center shrink-0 tabular-nums">
+                        {group.indexNumber}
+                      </span>
+                      <div className="min-w-0">
+                        <h3 className="text-lg font-bold tracking-tight text-[#0B1B3A] truncate">
+                          {group.category.name}
+                        </h3>
+                        {group.category.description && (
+                          <p className="text-xs text-slate-500 truncate">
+                            {group.category.description}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-3 shrink-0">
+                      <span className="text-xs font-mono text-slate-500 tabular-nums">
+                        {catSelectedCount > 0
+                          ? `${catSelectedCount}/${group.items.length} dipilih`
+                          : `${group.items.length} produk`}
+                      </span>
+                      {!showOnlySelected && group.items.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => handleToggleCategory(group.items)}
+                          className={cn(
+                            'px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap',
+                            allCategorySelected
+                              ? 'bg-[#1B5E99] text-white border-[#1B5E99]'
+                              : 'bg-white text-[#0B1B3A] border-slate-200 hover:bg-slate-50'
+                          )}
+                        >
+                          {allCategorySelected ? '✓ Semua Dipilih' : 'Pilih Semua Kategori'}
+                        </button>
                       )}
                     </div>
                   </div>
-                  <span className="text-xs font-mono text-slate-500 shrink-0">
-                    {group.items.length} Produk
-                  </span>
-                </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
-                  {group.items.map((item) => {
-                    const metaLine = [item.sku, item.unitLabel, item.priceDisplay]
-                      .map((v) => (v || '').trim())
-                      .filter(Boolean)
-                      .join(' · ');
-                    return (
-                      <article
-                        key={item.id}
-                        className="group bg-white rounded-xl border border-slate-200 overflow-hidden flex flex-col transition-all duration-200 hover:-translate-y-0.5 hover:border-slate-300"
-                      >
-                        <div className="relative">
-                          <CatalogProductImage
-                            src={item.imageUrl}
-                            alt={item.name}
-                            categoryName={group.category.name}
-                            aspectClassName="aspect-[4/3]"
-                          />
-                          {item.isFeatured && (
-                            <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 rounded bg-[#0B1B3A]/90 px-2 py-0.5 text-[10px] font-bold tracking-wider uppercase text-[#D9AA32]">
-                              <Sparkles className="h-2.5 w-2.5" />
-                              Unggulan
-                            </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+                    {group.items.map((item) => {
+                      const isSelected = selectedSet.has(item.id);
+                      const metaLine = formatCatalogMetaLine(item, { includePrice: false });
+
+                      return (
+                        <article
+                          key={item.id}
+                          className={cn(
+                            'group bg-white rounded-xl border overflow-hidden flex flex-col transition-all duration-150 hover:-translate-y-0.5',
+                            isSelected
+                              ? 'border-[#1B5E99] ring-2 ring-[#1B5E99]/20'
+                              : 'border-slate-200 hover:border-slate-300'
                           )}
-                        </div>
+                        >
+                          <div className="relative bg-[#F8FAFC]">
+                            <CatalogProductImage
+                              src={item.imageUrl}
+                              alt={item.name}
+                              categoryName={group.category.name}
+                              aspectClassName="aspect-[4/3]"
+                            />
+                            {isSelected && (
+                              <span
+                                aria-label="Produk terpilih"
+                                className="absolute top-2.5 right-2.5 h-7 w-7 rounded-full bg-[#1B5E99] text-white flex items-center justify-center shadow-sm"
+                              >
+                                <Check className="h-4 w-4" />
+                              </span>
+                            )}
+                          </div>
 
-                        <div className="p-4 flex-1 flex flex-col justify-between gap-3">
-                          <div className="space-y-1.5">
-                            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#1B5E99] truncate">
-                              {group.category.name}
+                          <div className="p-4 flex-1 flex flex-col justify-between gap-3.5">
+                            <div className="space-y-1.5">
+                              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#1B5E99] truncate">
+                                <span className="truncate">{group.category.name}</span>
+                                {item.isFeatured && (
+                                  <>
+                                    <span aria-hidden="true" className="text-slate-300">·</span>
+                                    <span className="text-[#B88918] shrink-0">Unggulan</span>
+                                  </>
+                                )}
+                              </div>
+                              <h4 className="text-[15px] font-bold text-[#0B1B3A] leading-snug line-clamp-2">
+                                {item.name}
+                              </h4>
+                              <p className="text-xs text-slate-600 leading-relaxed line-clamp-3">
+                                {item.description}
+                              </p>
                             </div>
-                            <h4 className="text-sm font-bold text-[#0B1B3A] leading-snug line-clamp-2">
-                              {item.name}
-                            </h4>
-                            <p className="text-xs text-slate-600 leading-relaxed line-clamp-3">
-                              {item.description}
-                            </p>
-                          </div>
 
-                          <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
-                            <span className="text-[11px] font-mono font-semibold text-[#0B1B3A] truncate">
-                              {metaLine || item.unitLabel || 'B2B Supply'}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => setDetailItem(item)}
-                              className="text-xs font-semibold text-[#1B5E99] hover:text-[#0B1B3A] whitespace-nowrap cursor-pointer"
-                            >
-                              Detail →
-                            </button>
+                            <div className="pt-3 border-t border-slate-100 space-y-2.5">
+                              <div className="text-[11px] font-mono text-slate-500 truncate tabular-nums">
+                                {metaLine || 'Standar Supply B2B'}
+                              </div>
+
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleItem(item.id)}
+                                  aria-pressed={isSelected}
+                                  className={cn(
+                                    'flex-1 min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 border transition-colors cursor-pointer whitespace-nowrap',
+                                    isSelected
+                                      ? 'bg-[#1B5E99] text-white border-[#1B5E99] hover:bg-[#154C7E]'
+                                      : 'bg-[#F4F7FB] text-[#0B1B3A] border-slate-200 hover:bg-slate-100'
+                                  )}
+                                >
+                                  {isSelected ? (
+                                    <>
+                                      <Check className="h-3.5 w-3.5" />
+                                      <span>Dipilih</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Plus className="h-3.5 w-3.5" />
+                                      <span>Pilih Item</span>
+                                    </>
+                                  )}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setDetailItem(item)}
+                                  aria-label={`Detail ${item.name}`}
+                                  className="min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 border border-slate-200 hover:bg-slate-50 hover:text-[#0B1B3A] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                                >
+                                  Detail
+                                </button>
+                              </div>
+                            </div>
                           </div>
-                        </div>
-                      </article>
-                    );
-                  })}
-                </div>
-              </section>
-            ))}
+                        </article>
+                      );
+                    })}
+                  </div>
+                </section>
+              );
+            })}
           </div>
         )}
       </main>
 
       {/* Consultation & Contact Footer */}
-      <footer id="konsultasi" className="bg-[#0B1B3A] text-white border-t-4 border-[#D9AA32]">
+      <footer
+        id="konsultasi"
+        className={cn(
+          'bg-[#0B1B3A] text-white border-t-4 border-[#D9AA32]',
+          activeSelectedIds.length > 0 && 'pb-20'
+        )}
+      >
         <div className="mx-auto max-w-7xl px-4 sm:px-6 py-10">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
             <div className="space-y-2.5 max-w-2xl">
               <div className="text-xs font-bold tracking-wider uppercase text-[#D9AA32]">
-                Konsultasi & Penawaran B2B
+                Konsultasi &amp; Penawaran B2B
               </div>
               <h2 className="text-xl sm:text-2xl font-bold tracking-tight">
                 Konsultasikan Kebutuhan Pengadaan Perusahaan Anda!
@@ -524,11 +925,19 @@ export function PublicCatalogView({
                 type="button"
                 variant="gold"
                 disabled={exportingPdf || totalAllItems === 0}
-                onClick={() => void handleDownloadBrochure()}
+                onClick={() =>
+                  void handleDownloadPdf(activeSelectedIds.length > 0 ? 'selected' : 'all')
+                }
                 className="gap-1.5"
               >
                 <Download className="h-4 w-4" />
-                <span>{exportingPdf ? 'Menyusun PDF...' : 'Unduh Brosur PDF'}</span>
+                <span>
+                  {exportingPdf
+                    ? 'Menyusun PDF...'
+                    : activeSelectedIds.length > 0
+                      ? `Unduh PDF Pilihan (${activeSelectedIds.length})`
+                      : 'Unduh Semua ke PDF'}
+                </span>
               </Button>
             </div>
           </div>
@@ -540,7 +949,253 @@ export function PublicCatalogView({
         </div>
       </footer>
 
-      {/* Public Product Detail Modal */}
+      {/* Compact Sticky Selection Dock (<= 56px tall, shown only when >= 1 item selected & drawer closed) */}
+      {activeSelectedIds.length > 0 && !drawerOpen && (
+        <div
+          role="region"
+          aria-label="Ringkasan item terpilih"
+          className="fixed bottom-3 inset-x-3 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:min-w-[460px] z-40"
+        >
+          <div className="bg-[#0B1B3A] text-white border border-[#D9AA32]/70 rounded-xl shadow-xl px-3.5 py-2 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="h-8 w-8 rounded-lg bg-[#D9AA32] text-[#0B1B3A] text-xs font-extrabold flex items-center justify-center shrink-0 tabular-nums">
+                {activeSelectedIds.length}
+              </span>
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-white whitespace-nowrap">
+                  <span className="sm:hidden">{activeSelectedIds.length} Dipilih</span>
+                  <span className="hidden sm:inline">{activeSelectedIds.length} Produk Dipilih</span>
+                </div>
+                <div className="text-[11px] text-slate-300 truncate hidden sm:block">
+                  Siap diexport ke PDF tanpa harga
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setDrawerOpen(true)}
+                className="min-h-[36px] px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold text-white transition-colors cursor-pointer whitespace-nowrap"
+              >
+                Lihat Daftar
+              </button>
+              <button
+                type="button"
+                disabled={exportingPdf}
+                onClick={() => void handleDownloadPdf('selected')}
+                className="min-h-[36px] px-3.5 py-1.5 rounded-lg bg-[#D9AA32] hover:bg-[#e5ba46] text-xs font-bold text-[#0B1B3A] inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>{exportingPdf ? 'Menyusun...' : 'Export PDF'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Slide-Over Interactive Selection Drawer */}
+      {drawerOpen && (
+        <div
+          className="fixed inset-0 z-50 flex justify-end bg-[#0B1B3A]/60 backdrop-blur-[1px]"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Daftar Pilihan Brosur E-Katalog"
+        >
+          <div className="bg-white w-full max-w-lg h-full flex flex-col shadow-2xl border-l border-slate-200">
+            {/* Drawer Header */}
+            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="text-base font-bold text-[#0B1B3A] truncate">
+                  Daftar Pilihan Brosur Anda
+                </h2>
+                <p className="text-xs text-slate-500 tabular-nums mt-0.5">
+                  {selectedItemsList.length} produk terpilih dalam {selectedGroups.length} kategori · Tanpa tampilan harga
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDrawerOpen(false)}
+                aria-label="Tutup daftar pilihan"
+                className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-[#0B1B3A] cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {/* Drawer Content */}
+            <div className="flex-1 overflow-y-auto p-5 space-y-5">
+              {/* Optional PDF Personalization */}
+              <div className="rounded-xl bg-[#F4F7FB] border border-slate-200 p-4 space-y-3">
+                <div className="flex items-center gap-2 text-xs font-bold text-[#0B1B3A]">
+                  <Layers className="h-4 w-4 text-[#1B5E99]" />
+                  <span>Personalisasi Sampul PDF (Opsional)</span>
+                </div>
+                <div className="space-y-2.5">
+                  <div>
+                    <label
+                      htmlFor="client-recipient-input"
+                      className="block text-[11px] font-semibold text-slate-600 mb-1"
+                    >
+                      Nama Perusahaan / Proyek Anda
+                    </label>
+                    <Input
+                      id="client-recipient-input"
+                      value={recipientName}
+                      onChange={(e) => setRecipientName(e.target.value)}
+                      placeholder="Contoh: PT Konstruksi Nusantara · Proyek Gudang"
+                      className="bg-white text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="client-note-input"
+                      className="block text-[11px] font-semibold text-slate-600 mb-1"
+                    >
+                      Catatan Kebutuhan Tambahan
+                    </label>
+                    <Input
+                      id="client-note-input"
+                      value={customNote}
+                      onChange={(e) => setCustomNote(e.target.value)}
+                      placeholder="Contoh: Kebutuhan pengadaan Q1 2027 · Pengiriman Cikarang"
+                      className="bg-white text-xs"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Selected Items List */}
+              {selectedItemsList.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-slate-300 p-8 text-center space-y-3">
+                  <div className="mx-auto h-11 w-11 rounded-xl bg-slate-100 text-slate-500 flex items-center justify-center">
+                    <ShoppingBag className="h-5 w-5" />
+                  </div>
+                  <div className="space-y-1">
+                    <h3 className="text-sm font-bold text-[#0B1B3A]">
+                      Daftar Pilihan Masih Kosong
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      Pilih produk yang diinginkan di halaman katalog untuk membuat brosur PDF khusus berisi item pilihan Anda saja.
+                    </p>
+                  </div>
+                  {featuredItems.length > 0 && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={handleSelectFeaturedStarter}
+                      className="gap-1.5"
+                    >
+                      <Sparkles className="h-3.5 w-3.5 text-[#D9AA32]" />
+                      Pilih {featuredItems.length} Produk Unggulan
+                    </Button>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                      Item Dipilih ({selectedItemsList.length})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleClearSelection}
+                      className="text-xs font-semibold text-rose-600 hover:underline cursor-pointer"
+                    >
+                      Kosongkan Semua
+                    </button>
+                  </div>
+
+                  <ul className="divide-y divide-slate-200 border border-slate-200 rounded-xl overflow-hidden bg-white">
+                    {selectedItemsList.map((item) => {
+                      const meta = formatCatalogMetaLine(item, { includePrice: false });
+                      return (
+                        <li key={item.id} className="p-3 flex items-center gap-3">
+                          <div className="w-16 shrink-0 rounded-lg overflow-hidden border border-slate-200 bg-slate-50">
+                            <CatalogProductImage
+                              src={item.imageUrl}
+                              alt={item.name}
+                              categoryName={item.categoryName}
+                              aspectClassName="aspect-[4/3]"
+                            />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="text-[10px] font-semibold uppercase tracking-wider text-[#1B5E99] truncate">
+                              {item.categoryName}
+                            </div>
+                            <div className="text-xs font-bold text-[#0B1B3A] line-clamp-1">
+                              {item.name}
+                            </div>
+                            {meta && (
+                              <div className="text-[11px] font-mono text-slate-500 truncate mt-0.5">
+                                {meta}
+                              </div>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleItem(item.id)}
+                            aria-label={`Hapus ${item.name} dari pilihan`}
+                            className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer shrink-0"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
+            </div>
+
+            {/* Drawer Actions Footer */}
+            <div className="p-4 sm:p-5 border-t border-slate-200 bg-slate-50 space-y-2.5">
+              <Button
+                type="button"
+                variant="gold"
+                disabled={exportingPdf || selectedItemsList.length === 0}
+                onClick={() => void handleDownloadPdf('selected')}
+                className="w-full gap-2"
+              >
+                <Download className="h-4 w-4" />
+                <span>
+                  {exportingPdf
+                    ? 'Menyusun Brosur PDF...'
+                    : `Export Pilihan ke PDF (${selectedItemsList.length} Item)`}
+                </span>
+              </Button>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {selectedItemsList.length > 0 ? (
+                  <a
+                    href={selectionInquiryMailto}
+                    className="min-h-[38px] px-3 py-2 rounded-lg bg-[#0B1B3A] text-white text-xs font-semibold hover:bg-[#162d5c] inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
+                  >
+                    <Mail className="h-3.5 w-3.5" />
+                    <span>Minta Penawaran Email</span>
+                  </a>
+                ) : (
+                  <span />
+                )}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={exportingPdf || totalAllItems === 0}
+                  onClick={() => void handleDownloadPdf('all')}
+                  className={cn('gap-1.5 bg-white', selectedItemsList.length === 0 && 'sm:col-span-2')}
+                >
+                  <FileDown className="h-3.5 w-3.5" />
+                  <span>Export Semua Produk ({totalAllItems})</span>
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Public Product Detail Modal (Strictly No Prices) */}
       {detailItem && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1B3A]/70 backdrop-blur-[1px] p-4"
@@ -577,11 +1232,9 @@ export function PublicCatalogView({
                   <h3 className="text-lg font-bold text-[#0B1B3A] leading-snug">
                     {detailItem.name}
                   </h3>
-                  {(detailItem.sku || detailItem.unitLabel || detailItem.priceDisplay) && (
-                    <div className="text-xs font-mono font-semibold text-[#1B5E99]">
-                      {[detailItem.sku, detailItem.unitLabel, detailItem.priceDisplay]
-                        .filter(Boolean)
-                        .join(' · ')}
+                  {formatCatalogMetaLine(detailItem, { includePrice: false }) && (
+                    <div className="text-xs font-mono font-semibold text-[#1B5E99] tabular-nums">
+                      {formatCatalogMetaLine(detailItem, { includePrice: false })}
                     </div>
                   )}
                 </div>
@@ -597,14 +1250,33 @@ export function PublicCatalogView({
                 )}
 
                 <div className="pt-2 flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    variant={selectedSet.has(detailItem.id) ? 'accent' : 'gold'}
+                    size="sm"
+                    onClick={() => handleToggleItem(detailItem.id)}
+                    className="gap-1.5"
+                  >
+                    {selectedSet.has(detailItem.id) ? (
+                      <>
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        <span>Sudah Dipilih (Hapus)</span>
+                      </>
+                    ) : (
+                      <>
+                        <Plus className="h-3.5 w-3.5" />
+                        <span>Tambahkan ke Pilihan</span>
+                      </>
+                    )}
+                  </Button>
                   <a
                     href={`mailto:${company.email || 'sales@domestiqhub.co.id'}?subject=${encodeURIComponent(
                       `Permintaan Penawaran: ${detailItem.name}${detailItem.sku ? ` (${detailItem.sku})` : ''}`
                     )}`}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B1B3A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#162d5c]"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B1B3A] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#162d5c]"
                   >
                     <Mail className="h-3.5 w-3.5" />
-                    Minta Penawaran via Email
+                    <span>Minta Penawaran</span>
                   </a>
                   <Button
                     type="button"

@@ -2,9 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildPublicCatalogUrl,
+  countSelectedInCategory,
   extractPublicCatalogCompanyId,
+  filterCatalogGroupsBySelectedIds,
+  formatCatalogMetaLine,
   groupCatalogByCategories,
   isPublicCatalogLocation,
+  toggleCatalogCategorySelection,
+  toggleCatalogSelectionId,
   validateCatalogCategoryInput,
   validateCatalogItemInput,
 } from './catalogModel';
@@ -139,3 +144,97 @@ test('validateCatalogCategoryInput & validateCatalogItemInput enforce clean cons
     null
   );
 });
+
+
+test('formatCatalogMetaLine omits price by default for public views and PDFs', () => {
+  const sample = {
+    sku: 'PPE-001',
+    unitLabel: 'PCS',
+    priceDisplay: 'Rp 135.000 / Pcs',
+  };
+  assert.equal(formatCatalogMetaLine(sample), 'PPE-001 · PCS');
+  assert.equal(formatCatalogMetaLine(sample, { includePrice: false }), 'PPE-001 · PCS');
+  assert.equal(
+    formatCatalogMetaLine(sample, { includePrice: true }),
+    'PPE-001 · PCS · Rp 135.000 / Pcs'
+  );
+});
+
+test('interactive item & category selection helpers and group renumbering work deterministically', () => {
+  let picked = toggleCatalogSelectionId([], 'item-2');
+  assert.deepEqual(picked, ['item-2']);
+  picked = toggleCatalogSelectionId(picked, 'item-1');
+  assert.deepEqual(picked, ['item-2', 'item-1']);
+  picked = toggleCatalogSelectionId(picked, 'item-2');
+  assert.deepEqual(picked, ['item-1']);
+
+  const catItems = [{ id: 'item-1' }, { id: 'item-3' }];
+  picked = toggleCatalogCategorySelection(picked, catItems);
+  assert.deepEqual(picked, ['item-1', 'item-3']);
+  assert.equal(countSelectedInCategory(new Set(picked), catItems), 2);
+
+  // Toggling again when all items in category are selected clears only those category items
+  picked = toggleCatalogCategorySelection(['item-2', ...picked], catItems);
+  assert.deepEqual(picked, ['item-2']);
+
+  const cat1: CatalogCategory = {
+    id: 'c1',
+    name: 'Safety',
+    description: 'APD Industri',
+    sortOrder: 1,
+    active: true,
+    createdBy: 'u1',
+    createdAt: '',
+    updatedAt: '',
+  };
+  const cat2: CatalogCategory = {
+    id: 'c2',
+    name: 'Elektrikal',
+    description: 'Panel Listrik',
+    sortOrder: 2,
+    active: true,
+    createdBy: 'u1',
+    createdAt: '',
+    updatedAt: '',
+  };
+  const groups = groupCatalogByCategories(
+    [cat1, cat2],
+    [
+      {
+        id: 'i1',
+        categoryId: 'c1',
+        categoryName: 'Safety',
+        name: 'Helm',
+        description: 'Helm safety',
+        isFeatured: false,
+        published: true,
+        sortOrder: 1,
+        createdBy: 'u1',
+        createdAt: '',
+        updatedAt: '',
+      },
+      {
+        id: 'i2',
+        categoryId: 'c2',
+        categoryName: 'Elektrikal',
+        name: 'Panel',
+        description: 'Panel listrik',
+        isFeatured: false,
+        published: true,
+        sortOrder: 1,
+        createdBy: 'u1',
+        createdAt: '',
+        updatedAt: '',
+      },
+    ],
+    { onlyPublished: true }
+  );
+
+  // Picking only item from category 2 renumbers that section to index 1
+  const customGroups = filterCatalogGroupsBySelectedIds(groups, ['i2']);
+  assert.equal(customGroups.length, 1);
+  assert.equal(customGroups[0].indexNumber, 1);
+  assert.equal(customGroups[0].category.id, 'c2');
+  assert.equal(customGroups[0].items.length, 1);
+});
+

@@ -3,6 +3,7 @@ import QRCode from 'qrcode';
 import React, { useEffect, useState } from 'react';
 import {
   CATALOG_VALUE_PILLARS,
+  formatCatalogMetaLine,
   type CatalogCategoryGroup,
   type PublicCompanyProfile,
 } from '../models/catalogModel';
@@ -183,10 +184,7 @@ export function CatalogBrochurePreviewModal({
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       {group.items.map((item) => {
-                        const meta = [item.sku, item.unitLabel, item.priceDisplay]
-                          .map((v) => (v || '').trim())
-                          .filter(Boolean)
-                          .join(' · ');
+                        const meta = formatCatalogMetaLine(item, { includePrice: false });
                         return (
                           <div
                             key={item.id}
