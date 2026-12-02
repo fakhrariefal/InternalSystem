@@ -66,6 +66,8 @@ import {
   validateCatalogCategoryInput,
   validateCatalogItemInput,
 } from '../models/catalogModel';
+import { richHtmlToPlainText, sanitizeRichHtml } from '../models/richTextSanitizer';
+import { compressCatalogPhotoWithStats } from '../utils/mediaUtils';
 import { canAccessModule, hasPermission } from '../models/rbac';
 import { createEmptyErpState, createInitialSeedState } from '../models/seedData';
 import { remapSeedStateForCompany } from '../models/seedRemapper';
@@ -76,8 +78,10 @@ import {
   type AccountingPeriodLock,
   type AppModule,
   type AuditLog,
+  type CatalogBrand,
   type CatalogCategory,
   type CatalogItem,
+  type CatalogVariation,
   type Category,
   type ChartAccount,
   type CompanySettings,
@@ -1417,26 +1421,88 @@ export function useErpController() {
       input: Omit<Product, 'createdBy' | 'createdAt' | 'updatedAt'> & {
         isNew: boolean;
         photoFile?: File | null;
+        galleryFiles?: File[];
       }
     ): Promise<boolean> => {
       if (!currentUser || !hasPermission(currentUser.role, 'master:write')) {
         toast.error('Akses ditolak.');
         return false;
       }
-      let imageUrl = input.imageUrl || '';
+
+      const mode: 'supabase' | 'preview' = authMode === 'supabase' ? 'supabase' : 'preview';
+      let imageUrl = (input.imageUrl || '').trim();
       if (input.photoFile) {
         try {
-          if (authMode === 'supabase') {
+          if (mode === 'supabase') {
             imageUrl = await uploadFileToStorage('products', input.photoFile, activeCompanyId);
           } else {
-            imageUrl = URL.createObjectURL(input.photoFile);
+            const compressed = await compressCatalogPhotoWithStats(input.photoFile);
+            imageUrl = compressed.dataUrl;
           }
         } catch (err) {
           toast.error(`Gagal mengunggah foto produk: ${err instanceof Error ? err.message : 'Kesalahan storage'}`);
           return false;
         }
       }
+
+      const resolvedGallery: string[] = [];
+      const seenGallery = new Set<string>();
+      const pushGalleryUrl = (url?: string) => {
+        const clean = (url || '').trim();
+        if (!clean || seenGallery.has(clean)) return;
+        seenGallery.add(clean);
+        resolvedGallery.push(clean);
+      };
+      for (const existingUrl of input.galleryImages || []) {
+        pushGalleryUrl(existingUrl);
+      }
+      if (input.galleryFiles && input.galleryFiles.length > 0) {
+        try {
+          for (const gFile of input.galleryFiles) {
+            if (mode === 'supabase') {
+              const uploadedUrl = await uploadFileToStorage('products', gFile, activeCompanyId);
+              pushGalleryUrl(uploadedUrl);
+            } else {
+              const compressed = await compressCatalogPhotoWithStats(gFile);
+              pushGalleryUrl(compressed.dataUrl);
+            }
+          }
+        } catch (err) {
+          toast.error(`Gagal mengunggah galeri foto produk: ${err instanceof Error ? err.message : 'Kesalahan storage'}`);
+          return false;
+        }
+      }
+      if (!imageUrl && resolvedGallery.length > 0) {
+        imageUrl = resolvedGallery[0];
+      }
+
       const cat = state.categories.find((c) => c.id === input.categoryId);
+      const l1Cat = input.catalogCategoryId
+        ? state.catalogCategories.find((c) => c.id === input.catalogCategoryId)
+        : undefined;
+      const l2Cat = input.subCategoryId
+        ? state.catalogCategories.find((c) => c.id === input.subCategoryId)
+        : undefined;
+      const l3Cat = input.subSubCategoryId
+        ? state.catalogCategories.find((c) => c.id === input.subSubCategoryId)
+        : undefined;
+
+      const cleanHtml = input.descriptionHtml ? sanitizeRichHtml(input.descriptionHtml) : '';
+      const fallbackPlainDesc = cleanHtml ? richHtmlToPlainText(cleanHtml) : '';
+      const cleanDescription = sanitizeString(
+        (input.description || '').trim() || fallbackPlainDesc,
+        BLUEPRINT_CONSTRAINTS.NOTES_MAX_LENGTH
+      );
+
+      const cleanVariants: CatalogVariation[] = (input.variants || [])
+        .map((v) => ({
+          id: v.id || makeId('var'),
+          attributeType: sanitizeString(v.attributeType || 'Tipe', 40) || 'Tipe',
+          name: sanitizeString(v.name, 80),
+          ...(v.sku?.trim() ? { sku: sanitizeString(v.sku, 48).toUpperCase() } : {}),
+        }))
+        .filter((v) => v.name.length > 0);
+
       const now = new Date().toISOString();
       const existing = state.products.find((p) => p.id === input.id);
       const isService = Boolean(input.isService);
@@ -1446,9 +1512,29 @@ export function useErpController() {
         name: sanitizeString(input.name, BLUEPRINT_CONSTRAINTS.PRODUCT_NAME_MAX_LENGTH),
         categoryId: input.categoryId,
         categoryName: cat?.name || input.categoryName || '',
+        ...(input.catalogCategoryId ? { catalogCategoryId: input.catalogCategoryId } : {}),
+        ...(input.subCategoryId
+          ? {
+              subCategoryId: input.subCategoryId,
+              subCategoryName: l2Cat?.name || input.subCategoryName || '',
+            }
+          : { subCategoryId: null, subCategoryName: '' }),
+        ...(input.subSubCategoryId
+          ? {
+              subSubCategoryId: input.subSubCategoryId,
+              subSubCategoryName: l3Cat?.name || input.subSubCategoryName || '',
+            }
+          : { subSubCategoryId: null, subSubCategoryName: '' }),
+        ...(input.brand?.trim() ? { brand: sanitizeString(input.brand, 80) } : { brand: '' }),
         uomCode: sanitizeString(input.uomCode, 16),
-        description: sanitizeString(input.description, BLUEPRINT_CONSTRAINTS.NOTES_MAX_LENGTH),
+        description: cleanDescription,
+        ...(cleanHtml ? { descriptionHtml: cleanHtml } : { descriptionHtml: '' }),
+        ...(input.highlights?.trim()
+          ? { highlights: sanitizeString(input.highlights, 260) }
+          : { highlights: '' }),
         imageUrl,
+        galleryImages: resolvedGallery,
+        variants: cleanVariants,
         buyPrice: Math.max(0, Number(input.buyPrice) || 0),
         sellPrice: Math.max(0, Number(input.sellPrice) || 0),
         currency: input.currency,
@@ -1484,6 +1570,7 @@ export function useErpController() {
             product as unknown as Record<string, unknown>,
             {
               name: 'Nama Produk',
+              brand: 'Brand',
               buyPrice: 'Harga Beli',
               sellPrice: 'Harga Jual',
               minStock: 'Stok Min',
@@ -1496,12 +1583,15 @@ export function useErpController() {
         input.isNew ? 'Tambah Produk' : 'Update Produk',
         product.id,
         product.sku,
-        formatAuditDiffDetails(`Harga Beli: ${product.buyPrice}, Harga Jual: ${product.sellPrice}`, prodDiffs)
+        formatAuditDiffDetails(
+          `${l1Cat ? `Kategori Katalog: ${l1Cat.name} · ` : ''}Harga Beli: ${product.buyPrice}, Harga Jual: ${product.sellPrice}`,
+          prodDiffs
+        )
       );
       toast.success(`Produk ${product.sku} tersimpan.`);
       return true;
     },
-    [activeCompanyId, authMode, currentUser, recordAudit, state.categories, state.products]
+    [activeCompanyId, authMode, currentUser, recordAudit, state.catalogCategories, state.categories, state.products]
   );
 
   const deleteProduct = useCallback(
@@ -1520,6 +1610,10 @@ export function useErpController() {
       if (authMode === 'supabase' && activeCompanyId) {
         try {
           await deleteSupabaseRecord('products', id, activeCompanyId);
+          const mediaToRemove = [target.imageUrl || '', ...(target.galleryImages || [])].filter(Boolean);
+          if (mediaToRemove.length > 0) {
+            await deleteStorageFilesByUrls(mediaToRemove);
+          }
         } catch (err) {
           setState((prev) => ({ ...prev, products: prevSnap }));
           toast.error(`Gagal menghapus produk: ${err instanceof Error ? err.message : 'Kesalahan database'}`);
@@ -7431,6 +7525,7 @@ export function useErpController() {
       company: buildPublicCompanyProfile(state.settings),
       categories: state.catalogCategories,
       items: state.catalogItems,
+      brands: state.settings.catalogBrands || [],
       updatedAt: new Date().toISOString(),
     });
   }, [authMode, state.catalogCategories, state.catalogItems, state.settings]);
@@ -7450,12 +7545,18 @@ export function useErpController() {
       id?: string;
       name: string;
       description: string;
+      parentId?: string | null;
+      level?: 1 | 2 | 3;
       sortOrder?: number;
       active?: boolean;
       isNew: boolean;
     }): Promise<CatalogCategory | null> => {
-      if (!currentUser || !hasPermission(currentUser.role, 'catalog:write')) {
-        toast.error('Anda tidak memiliki izin mengelola kategori E-Katalog.');
+      if (
+        !currentUser ||
+        (!hasPermission(currentUser.role, 'catalog:write') &&
+          !hasPermission(currentUser.role, 'master:write'))
+      ) {
+        toast.error('Anda tidak memiliki izin mengelola kategori produk.');
         return null;
       }
       const errMsg = validateCatalogCategoryInput(input);
@@ -7467,10 +7568,24 @@ export function useErpController() {
       const existing = input.id
         ? state.catalogCategories.find((c) => c.id === input.id)
         : undefined;
+      const cleanParentId = (input.parentId || '').trim() || null;
+      const parentCat = cleanParentId
+        ? state.catalogCategories.find((c) => c.id === cleanParentId)
+        : undefined;
+      const resolvedLevel: 1 | 2 | 3 = cleanParentId
+        ? parentCat?.level === 2
+          ? 3
+          : input.level === 3
+            ? 3
+            : 2
+        : 1;
+
       const category: CatalogCategory = {
         id: existing?.id || input.id || makeId('ecat'),
         name: sanitizeString(input.name, 100),
         description: sanitizeString(input.description, 320),
+        parentId: cleanParentId,
+        level: resolvedLevel,
         sortOrder: Math.max(1, Math.round(Number(input.sortOrder) || (state.catalogCategories.length + 1))),
         active: input.active ?? true,
         createdBy: existing?.createdBy || currentUser.uid,
@@ -7479,8 +7594,22 @@ export function useErpController() {
       };
       const prevCats = state.catalogCategories;
       const prevItems = state.catalogItems;
+      const prevProducts = state.products;
+
       const affectedItems = !input.isNew
-        ? state.catalogItems.filter((item) => item.categoryId === category.id && item.categoryName !== category.name)
+        ? state.catalogItems.filter(
+            (item) =>
+              (item.categoryId === category.id && item.categoryName !== category.name) ||
+              (item.subCategoryId === category.id && item.subCategoryName !== category.name) ||
+              (item.subSubCategoryId === category.id && item.subSubCategoryName !== category.name)
+          )
+        : [];
+      const affectedProducts = !input.isNew
+        ? state.products.filter(
+            (prd) =>
+              (prd.subCategoryId === category.id && prd.subCategoryName !== category.name) ||
+              (prd.subSubCategoryId === category.id && prd.subSubCategoryName !== category.name)
+          )
         : [];
 
       setState((prev) => ({
@@ -7490,12 +7619,37 @@ export function useErpController() {
           : prev.catalogCategories.map((c) => (c.id === category.id ? category : c)),
         catalogItems:
           affectedItems.length > 0
-            ? prev.catalogItems.map((item) =>
-                item.categoryId === category.id
-                  ? { ...item, categoryName: category.name, updatedAt: now }
-                  : item
-              )
+            ? prev.catalogItems.map((item) => {
+                if (
+                  item.categoryId !== category.id &&
+                  item.subCategoryId !== category.id &&
+                  item.subSubCategoryId !== category.id
+                ) {
+                  return item;
+                }
+                return {
+                  ...item,
+                  ...(item.categoryId === category.id ? { categoryName: category.name } : {}),
+                  ...(item.subCategoryId === category.id ? { subCategoryName: category.name } : {}),
+                  ...(item.subSubCategoryId === category.id ? { subSubCategoryName: category.name } : {}),
+                  updatedAt: now,
+                };
+              })
             : prev.catalogItems,
+        products:
+          affectedProducts.length > 0
+            ? prev.products.map((prd) => {
+                if (prd.subCategoryId !== category.id && prd.subSubCategoryId !== category.id) {
+                  return prd;
+                }
+                return {
+                  ...prd,
+                  ...(prd.subCategoryId === category.id ? { subCategoryName: category.name } : {}),
+                  ...(prd.subSubCategoryId === category.id ? { subSubCategoryName: category.name } : {}),
+                  updatedAt: now,
+                };
+              })
+            : prev.products,
       }));
       markPreviewCatalogCustomized();
 
@@ -7512,7 +7666,23 @@ export function useErpController() {
             await saveSupabaseRecord(
               'catalogItems',
               item.id,
-              { categoryName: category.name },
+              {
+                ...(item.categoryId === category.id ? { categoryName: category.name } : {}),
+                ...(item.subCategoryId === category.id ? { subCategoryName: category.name } : {}),
+                ...(item.subSubCategoryId === category.id ? { subSubCategoryName: category.name } : {}),
+              },
+              false,
+              activeCompanyId
+            );
+          }
+          for (const prd of affectedProducts) {
+            await saveSupabaseRecord(
+              'products',
+              prd.id,
+              {
+                ...(prd.subCategoryId === category.id ? { subCategoryName: category.name } : {}),
+                ...(prd.subSubCategoryId === category.id ? { subSubCategoryName: category.name } : {}),
+              },
               false,
               activeCompanyId
             );
@@ -7522,6 +7692,7 @@ export function useErpController() {
             ...prev,
             catalogCategories: prevCats,
             catalogItems: prevItems,
+            products: prevProducts,
           }));
           toast.error(
             `Gagal menyimpan kategori katalog: ${err instanceof Error ? err.message : 'Kesalahan database'}`
@@ -7536,23 +7707,57 @@ export function useErpController() {
         category.id,
         category.name
       );
-      toast.success(`Kategori "${category.name}" tersimpan di E-Katalog.`);
+      toast.success(`Kategori "${category.name}" (Level ${category.level}) tersimpan.`);
       return category;
     },
-    [activeCompanyId, authMode, currentUser, markPreviewCatalogCustomized, recordAudit, state.catalogCategories, state.catalogItems]
+    [
+      activeCompanyId,
+      authMode,
+      currentUser,
+      markPreviewCatalogCustomized,
+      recordAudit,
+      state.catalogCategories,
+      state.catalogItems,
+      state.products,
+    ]
   );
 
   const deleteCatalogCategory = useCallback(
     async (categoryId: string): Promise<boolean> => {
-      if (!currentUser || !hasPermission(currentUser.role, 'catalog:write')) {
-        toast.error('Anda tidak memiliki izin menghapus kategori E-Katalog.');
+      if (
+        !currentUser ||
+        (!hasPermission(currentUser.role, 'catalog:write') &&
+          !hasPermission(currentUser.role, 'master:write'))
+      ) {
+        toast.error('Anda tidak memiliki izin menghapus kategori produk.');
         return false;
       }
       const target = state.catalogCategories.find((c) => c.id === categoryId);
       if (!target) return false;
-      const linkedCount = state.catalogItems.filter((i) => i.categoryId === categoryId).length;
-      if (linkedCount > 0) {
-        toast.error(`Kategori "${target.name}" masih digunakan oleh ${linkedCount} produk katalog. Pindahkan atau hapus produknya terlebih dahulu.`);
+      const childCount = state.catalogCategories.filter((c) => c.parentId === categoryId).length;
+      if (childCount > 0) {
+        toast.error(
+          `Kategori "${target.name}" memiliki ${childCount} sub-kategori di bawahnya. Hapus sub-kategorinya terlebih dahulu.`
+        );
+        return false;
+      }
+      const linkedCatalogCount = state.catalogItems.filter(
+        (i) =>
+          i.categoryId === categoryId ||
+          i.subCategoryId === categoryId ||
+          i.subSubCategoryId === categoryId
+      ).length;
+      const linkedProductCount = state.products.filter(
+        (p) =>
+          p.catalogCategoryId === categoryId ||
+          p.subCategoryId === categoryId ||
+          p.subSubCategoryId === categoryId
+      ).length;
+      const totalLinked = linkedCatalogCount + linkedProductCount;
+      if (totalLinked > 0) {
+        toast.error(
+          `Kategori "${target.name}" masih dipakai oleh ${linkedProductCount} produk Master Data & ${linkedCatalogCount} item E-Katalog.`
+        );
         return false;
       }
       const prevCats = state.catalogCategories;
@@ -7578,21 +7783,157 @@ export function useErpController() {
       toast.success(`Kategori "${target.name}" dihapus.`);
       return true;
     },
-    [activeCompanyId, authMode, currentUser, markPreviewCatalogCustomized, recordAudit, state.catalogCategories, state.catalogItems]
+    [
+      activeCompanyId,
+      authMode,
+      currentUser,
+      markPreviewCatalogCustomized,
+      recordAudit,
+      state.catalogCategories,
+      state.catalogItems,
+      state.products,
+    ]
+  );
+
+  const saveCatalogBrand = useCallback(
+    async (input: {
+      id?: string;
+      name: string;
+      description?: string;
+      active?: boolean;
+      isNew?: boolean;
+    }): Promise<CatalogBrand | null> => {
+      if (
+        !currentUser ||
+        (!hasPermission(currentUser.role, 'catalog:write') &&
+          !hasPermission(currentUser.role, 'master:write'))
+      ) {
+        toast.error('Anda tidak memiliki izin mengelola brand produk.');
+        return null;
+      }
+      const cleanName = sanitizeString(input.name, 80);
+      if (cleanName.length < 2) {
+        toast.error('Nama brand/merek minimal 2 karakter.');
+        return null;
+      }
+      const currentBrands = state.settings.catalogBrands || [];
+      const duplicateByName = currentBrands.find(
+        (b) => b.name.toLowerCase() === cleanName.toLowerCase() && b.id !== input.id
+      );
+      if (duplicateByName && input.isNew !== false) {
+        toast.success(`Brand "${duplicateByName.name}" sudah tersedia.`);
+        return duplicateByName;
+      }
+      const brand: CatalogBrand = {
+        id: input.id || makeId('brand'),
+        name: cleanName,
+        ...(input.description?.trim() ? { description: sanitizeString(input.description, 180) } : {}),
+        active: input.active ?? true,
+      };
+      const existsById = currentBrands.some((b) => b.id === brand.id);
+      const nextBrands = existsById
+        ? currentBrands.map((b) => (b.id === brand.id ? brand : b))
+        : [...currentBrands, brand];
+      const prevBrands = state.settings.catalogBrands;
+      setState((prev) => ({
+        ...prev,
+        settings: { ...prev.settings, catalogBrands: nextBrands },
+      }));
+      markPreviewCatalogCustomized();
+
+      if (authMode === 'supabase' && activeCompanyId) {
+        try {
+          await saveSupabaseRecord(
+            'settings',
+            activeCompanyId,
+            { catalogBrands: nextBrands, updatedBy: currentUser.uid },
+            false,
+            activeCompanyId
+          );
+        } catch (err) {
+          setState((prev) => ({
+            ...prev,
+            settings: { ...prev.settings, catalogBrands: prevBrands },
+          }));
+          toast.error(`Gagal menyimpan brand: ${err instanceof Error ? err.message : 'Kesalahan database'}`);
+          return null;
+        }
+      }
+
+      await recordAudit('Master Data', existsById ? 'Update Brand' : 'Tambah Brand', brand.id, brand.name);
+      toast.success(`Brand "${brand.name}" tersimpan.`);
+      return brand;
+    },
+    [activeCompanyId, authMode, currentUser, markPreviewCatalogCustomized, recordAudit, state.settings.catalogBrands]
+  );
+
+  const deleteCatalogBrand = useCallback(
+    async (brandId: string): Promise<boolean> => {
+      if (
+        !currentUser ||
+        (!hasPermission(currentUser.role, 'catalog:write') &&
+          !hasPermission(currentUser.role, 'master:write'))
+      ) {
+        toast.error('Anda tidak memiliki izin menghapus brand produk.');
+        return false;
+      }
+      const currentBrands = state.settings.catalogBrands || [];
+      const target = currentBrands.find((b) => b.id === brandId);
+      if (!target) return false;
+      const nextBrands = currentBrands.filter((b) => b.id !== brandId);
+      const prevBrands = state.settings.catalogBrands;
+      setState((prev) => ({
+        ...prev,
+        settings: { ...prev.settings, catalogBrands: nextBrands },
+      }));
+      markPreviewCatalogCustomized();
+
+      if (authMode === 'supabase' && activeCompanyId) {
+        try {
+          await saveSupabaseRecord(
+            'settings',
+            activeCompanyId,
+            { catalogBrands: nextBrands, updatedBy: currentUser.uid },
+            false,
+            activeCompanyId
+          );
+        } catch (err) {
+          setState((prev) => ({
+            ...prev,
+            settings: { ...prev.settings, catalogBrands: prevBrands },
+          }));
+          toast.error(`Gagal menghapus brand: ${err instanceof Error ? err.message : 'Kesalahan database'}`);
+          return false;
+        }
+      }
+
+      await recordAudit('Master Data', 'Hapus Brand', target.id, target.name);
+      toast.success(`Brand "${target.name}" dihapus.`);
+      return true;
+    },
+    [activeCompanyId, authMode, currentUser, markPreviewCatalogCustomized, recordAudit, state.settings.catalogBrands]
   );
 
   const saveCatalogItem = useCallback(
     async (input: {
       id?: string;
       categoryId: string;
+      subCategoryId?: string | null;
+      subSubCategoryId?: string | null;
+      brand?: string;
+      sourceProductId?: string | null;
       name: string;
       sku?: string;
       description: string;
+      descriptionHtml?: string;
       highlights?: string;
       unitLabel?: string;
       priceDisplay?: string;
       imageUrl?: string;
+      galleryImages?: string[];
       photoFile?: File | null;
+      galleryFiles?: File[];
+      variants?: CatalogVariation[];
       isFeatured?: boolean;
       published?: boolean;
       sortOrder?: number;
@@ -7602,19 +7943,24 @@ export function useErpController() {
         toast.error('Anda tidak memiliki izin mengelola produk E-Katalog.');
         return null;
       }
-      const errMsg = validateCatalogItemInput(input);
+      const cleanHtml = input.descriptionHtml ? sanitizeRichHtml(input.descriptionHtml) : '';
+      const plainFromHtml = cleanHtml ? richHtmlToPlainText(cleanHtml) : '';
+      const normalizedDescription = (input.description || '').trim() || plainFromHtml;
+      const errMsg = validateCatalogItemInput({
+        name: input.name,
+        categoryId: input.categoryId,
+        description: normalizedDescription,
+      });
       if (errMsg) {
         toast.error(errMsg);
         return null;
       }
+
+      const mode: 'supabase' | 'preview' = authMode === 'supabase' ? 'supabase' : 'preview';
       let resolvedImageUrl = (input.imageUrl || '').trim();
       if (input.photoFile) {
         try {
-          resolvedImageUrl = await uploadCatalogImage(
-            input.photoFile,
-            authMode === 'supabase' ? 'supabase' : 'preview',
-            activeCompanyId
-          );
+          resolvedImageUrl = await uploadCatalogImage(input.photoFile, mode, activeCompanyId);
         } catch (err) {
           toast.error(
             `Gagal memproses foto produk: ${err instanceof Error ? err.message : 'Kesalahan unggah'}`
@@ -7623,20 +7969,81 @@ export function useErpController() {
         }
       }
 
+      const resolvedGallery: string[] = [];
+      const seenGallery = new Set<string>();
+      const pushGalleryUrl = (url?: string) => {
+        const clean = (url || '').trim();
+        if (!clean || seenGallery.has(clean)) return;
+        seenGallery.add(clean);
+        resolvedGallery.push(clean);
+      };
+      for (const existingUrl of input.galleryImages || []) {
+        pushGalleryUrl(existingUrl);
+      }
+      if (input.galleryFiles && input.galleryFiles.length > 0) {
+        try {
+          for (const gFile of input.galleryFiles) {
+            const uploadedUrl = await uploadCatalogImage(gFile, mode, activeCompanyId);
+            pushGalleryUrl(uploadedUrl);
+          }
+        } catch (err) {
+          toast.error(
+            `Gagal mengunggah galeri foto katalog: ${err instanceof Error ? err.message : 'Kesalahan unggah'}`
+          );
+          return null;
+        }
+      }
+      if (!resolvedImageUrl && resolvedGallery.length > 0) {
+        resolvedImageUrl = resolvedGallery[0];
+      }
+
       const matchedCategory = state.catalogCategories.find((c) => c.id === input.categoryId);
+      const matchedSubCat = input.subCategoryId
+        ? state.catalogCategories.find((c) => c.id === input.subCategoryId)
+        : undefined;
+      const matchedSubSubCat = input.subSubCategoryId
+        ? state.catalogCategories.find((c) => c.id === input.subSubCategoryId)
+        : undefined;
+
+      const cleanVariants: CatalogVariation[] = (input.variants || [])
+        .map((v) => ({
+          id: v.id || makeId('var'),
+          attributeType: sanitizeString(v.attributeType || 'Tipe', 40) || 'Tipe',
+          name: sanitizeString(v.name, 80),
+          ...(v.sku?.trim() ? { sku: sanitizeString(v.sku, 48).toUpperCase() } : {}),
+        }))
+        .filter((v) => v.name.length > 0);
+
       const now = new Date().toISOString();
       const existing = input.id ? state.catalogItems.find((i) => i.id === input.id) : undefined;
       const item: CatalogItem = {
         id: existing?.id || input.id || makeId('ecit'),
         categoryId: input.categoryId,
         categoryName: matchedCategory?.name || existing?.categoryName || 'Umum',
+        ...(input.subCategoryId
+          ? {
+              subCategoryId: input.subCategoryId,
+              subCategoryName: matchedSubCat?.name || '',
+            }
+          : { subCategoryId: null, subCategoryName: '' }),
+        ...(input.subSubCategoryId
+          ? {
+              subSubCategoryId: input.subSubCategoryId,
+              subSubCategoryName: matchedSubSubCat?.name || '',
+            }
+          : { subSubCategoryId: null, subSubCategoryName: '' }),
+        ...(input.brand?.trim() ? { brand: sanitizeString(input.brand, 80) } : { brand: '' }),
+        ...(input.sourceProductId ? { sourceProductId: input.sourceProductId } : {}),
         name: sanitizeString(input.name, 180),
         ...(input.sku?.trim() ? { sku: sanitizeString(input.sku, 48).toUpperCase() } : {}),
-        description: sanitizeString(input.description, 800),
+        description: sanitizeString(normalizedDescription, 1400),
+        ...(cleanHtml ? { descriptionHtml: cleanHtml } : { descriptionHtml: '' }),
         ...(input.highlights?.trim() ? { highlights: sanitizeString(input.highlights, 260) } : {}),
         ...(input.unitLabel?.trim() ? { unitLabel: sanitizeString(input.unitLabel, 32).toUpperCase() } : {}),
         ...(input.priceDisplay?.trim() ? { priceDisplay: sanitizeString(input.priceDisplay, 80) } : {}),
         ...(resolvedImageUrl ? { imageUrl: resolvedImageUrl } : {}),
+        galleryImages: resolvedGallery,
+        variants: cleanVariants,
         isFeatured: Boolean(input.isFeatured),
         published: input.published ?? true,
         sortOrder: Math.max(1, Math.round(Number(input.sortOrder) || (state.catalogItems.length + 1))),
@@ -7709,8 +8116,9 @@ export function useErpController() {
       if (authMode === 'supabase' && activeCompanyId) {
         try {
           await deleteSupabaseRecord('catalogItems', itemId, activeCompanyId);
-          if (target.imageUrl) {
-            await deleteStorageFilesByUrls([target.imageUrl]);
+          const mediaToRemove = [target.imageUrl || '', ...(target.galleryImages || [])].filter(Boolean);
+          if (mediaToRemove.length > 0) {
+            await deleteStorageFilesByUrls(mediaToRemove);
           }
         } catch (err) {
           setState((prev) => ({ ...prev, catalogItems: prevItems }));
@@ -7914,6 +8322,8 @@ export function useErpController() {
     auditAndSyncErpIntegrations,
     saveCatalogCategory,
     deleteCatalogCategory,
+    saveCatalogBrand,
+    deleteCatalogBrand,
     saveCatalogItem,
     deleteCatalogItem,
     toggleCatalogItemPublished,

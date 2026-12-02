@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS public.companies (
   tax_rate_percent NUMERIC(5,2) NOT NULL DEFAULT 11,
   is_pkp BOOLEAN NOT NULL DEFAULT FALSE,
   supplier_categories JSONB NOT NULL DEFAULT '["IT","Safety/MRO","Packaging","ATK"]'::jsonb,
+  catalog_brands JSONB NOT NULL DEFAULT '[]'::jsonb,
   initial_seed_completed BOOLEAN NOT NULL DEFAULT FALSE,
   updated_by UUID,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -195,9 +196,19 @@ CREATE TABLE IF NOT EXISTS public.products (
   name TEXT NOT NULL,
   category_id UUID REFERENCES public.categories(id) ON DELETE SET NULL,
   category_name TEXT DEFAULT '',
+  catalog_category_id UUID REFERENCES public.catalog_categories(id) ON DELETE SET NULL,
+  sub_category_id UUID REFERENCES public.catalog_categories(id) ON DELETE SET NULL,
+  sub_category_name TEXT DEFAULT '',
+  sub_sub_category_id UUID REFERENCES public.catalog_categories(id) ON DELETE SET NULL,
+  sub_sub_category_name TEXT DEFAULT '',
+  brand TEXT DEFAULT '',
   uom_code TEXT NOT NULL,
   description TEXT DEFAULT '',
+  description_html TEXT DEFAULT '',
+  highlights TEXT DEFAULT '',
   image_url TEXT DEFAULT '',
+  gallery_images JSONB NOT NULL DEFAULT '[]'::jsonb,
+  variants JSONB NOT NULL DEFAULT '[]'::jsonb,
   buy_price NUMERIC(18,2) NOT NULL DEFAULT 0,
   sell_price NUMERIC(18,2) NOT NULL DEFAULT 0,
   currency TEXT NOT NULL DEFAULT 'IDR' CHECK (currency IN ('IDR','USD')),
@@ -566,6 +577,8 @@ CREATE TABLE IF NOT EXISTS public.catalog_categories (
   company_id UUID NOT NULL REFERENCES public.companies(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
   description TEXT DEFAULT '',
+  parent_id UUID REFERENCES public.catalog_categories(id) ON DELETE SET NULL,
+  level INTEGER NOT NULL DEFAULT 1 CHECK (level IN (1, 2, 3)),
   sort_order INTEGER NOT NULL DEFAULT 1,
   active BOOLEAN NOT NULL DEFAULT TRUE,
   created_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
@@ -578,13 +591,22 @@ CREATE TABLE IF NOT EXISTS public.catalog_items (
   company_id UUID NOT NULL REFERENCES public.companies(id) ON DELETE CASCADE,
   category_id UUID REFERENCES public.catalog_categories(id) ON DELETE SET NULL,
   category_name TEXT DEFAULT '',
+  sub_category_id UUID REFERENCES public.catalog_categories(id) ON DELETE SET NULL,
+  sub_category_name TEXT DEFAULT '',
+  sub_sub_category_id UUID REFERENCES public.catalog_categories(id) ON DELETE SET NULL,
+  sub_sub_category_name TEXT DEFAULT '',
+  brand TEXT DEFAULT '',
+  source_product_id UUID REFERENCES public.products(id) ON DELETE SET NULL,
   name TEXT NOT NULL,
   sku TEXT DEFAULT '',
   description TEXT DEFAULT '',
+  description_html TEXT DEFAULT '',
   highlights TEXT DEFAULT '',
   unit_label TEXT DEFAULT '',
   price_display TEXT DEFAULT '',
   image_url TEXT DEFAULT '',
+  gallery_images JSONB NOT NULL DEFAULT '[]'::jsonb,
+  variants JSONB NOT NULL DEFAULT '[]'::jsonb,
   is_featured BOOLEAN NOT NULL DEFAULT FALSE,
   published BOOLEAN NOT NULL DEFAULT TRUE,
   sort_order INTEGER NOT NULL DEFAULT 1,
@@ -603,8 +625,13 @@ CREATE INDEX IF NOT EXISTS idx_uoms_company ON public.uoms (company_id);
 CREATE INDEX IF NOT EXISTS idx_suppliers_company ON public.suppliers (company_id);
 CREATE INDEX IF NOT EXISTS idx_customers_company ON public.customers (company_id);
 CREATE INDEX IF NOT EXISTS idx_products_company ON public.products (company_id);
+CREATE INDEX IF NOT EXISTS idx_products_hierarchy ON public.products (company_id, catalog_category_id, sub_category_id, sub_sub_category_id);
+CREATE INDEX IF NOT EXISTS idx_products_brand ON public.products (company_id, brand);
 CREATE INDEX IF NOT EXISTS idx_catalog_categories_company ON public.catalog_categories (company_id, sort_order ASC);
+CREATE INDEX IF NOT EXISTS idx_catalog_categories_parent ON public.catalog_categories (parent_id, level, sort_order ASC);
 CREATE INDEX IF NOT EXISTS idx_catalog_items_company_pub ON public.catalog_items (company_id, published, category_id, sort_order ASC);
+CREATE INDEX IF NOT EXISTS idx_catalog_items_brand ON public.catalog_items (company_id, brand);
+CREATE INDEX IF NOT EXISTS idx_catalog_items_subcat ON public.catalog_items (company_id, sub_category_id, sub_sub_category_id);
 CREATE INDEX IF NOT EXISTS idx_purchase_orders_company_created ON public.purchase_orders (company_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_po_logs_po ON public.purchase_order_logs (purchase_order_id, timestamp ASC);
 CREATE INDEX IF NOT EXISTS idx_sales_quotations_company_created ON public.sales_quotations (company_id, created_at DESC);
@@ -1379,6 +1406,7 @@ DECLARE
   v_company JSONB;
   v_categories JSONB;
   v_items JSONB;
+  v_brands JSONB;
 BEGIN
   v_company_id := COALESCE(
     p_company_id,
@@ -1389,7 +1417,8 @@ BEGIN
     RETURN jsonb_build_object(
       'company', NULL,
       'categories', '[]'::jsonb,
-      'items', '[]'::jsonb
+      'items', '[]'::jsonb,
+      'brands', '[]'::jsonb
     );
   END IF;
 
@@ -1407,6 +1436,12 @@ BEGIN
   WHERE c.id = v_company_id
   LIMIT 1;
 
+  SELECT COALESCE(c.catalog_brands, '[]'::jsonb)
+  INTO v_brands
+  FROM public.companies c
+  WHERE c.id = v_company_id
+  LIMIT 1;
+
   SELECT COALESCE(jsonb_agg(row_to_json(cc.*) ORDER BY cc.sort_order ASC, cc.name ASC), '[]'::jsonb)
   INTO v_categories
   FROM public.catalog_categories cc
@@ -1420,7 +1455,8 @@ BEGIN
   RETURN jsonb_build_object(
     'company', v_company,
     'categories', v_categories,
-    'items', v_items
+    'items', v_items,
+    'brands', COALESCE(v_brands, '[]'::jsonb)
   );
 END;
 $$;

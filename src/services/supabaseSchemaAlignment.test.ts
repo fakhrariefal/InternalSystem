@@ -268,3 +268,61 @@ test('serializePayload maps catalog_categories and catalog_items fields accurate
   assert.equal(itemRow.created_by, '77777777-7777-4777-8777-777777777777');
 });
 
+test('serializePayload maps Master Product and E-Catalog hierarchy, brand, rich HTML, gallery, and variants fields accurately', () => {
+  const companyId = '11111111-1111-4111-8111-111111111111';
+  const l1Id = '22222222-2222-4222-8222-222222222222';
+  const l2Id = '33333333-3333-4333-8333-333333333333';
+  const l3Id = '44444444-4444-4444-8444-444444444444';
+
+  const catL2 = serializePayload(
+    'catalog_categories',
+    {
+      id: l2Id,
+      name: 'Pelindung Kepala',
+      parentId: l1Id,
+      level: 2,
+      sortOrder: 2,
+      active: true,
+    },
+    companyId
+  );
+  assert.equal(catL2.parent_id, l1Id);
+  assert.equal(catL2.level, 2);
+
+  const prdRow = serializePayload(
+    'products',
+    {
+      sku: 'APD-100',
+      name: 'Helm Proyek V-Gard',
+      catalogCategoryId: l1Id,
+      subCategoryId: l2Id,
+      subCategoryName: 'Pelindung Kepala',
+      subSubCategoryId: l3Id,
+      subSubCategoryName: 'Helm MSA',
+      brand: 'MSA Safety',
+      descriptionHtml: '<p>Tahan benturan SNI</p>',
+      highlights: 'ANSI Z89.1',
+      galleryImages: ['https://example.com/1.webp'],
+      variants: [{ id: 'v1', attributeType: 'Warna', name: 'Kuning' }],
+    },
+    companyId
+  );
+  assert.equal(prdRow.catalog_category_id, l1Id);
+  assert.equal(prdRow.sub_category_id, l2Id);
+  assert.equal(prdRow.sub_sub_category_id, l3Id);
+  assert.equal(prdRow.brand, 'MSA Safety');
+  assert.equal(prdRow.description_html, '<p>Tahan benturan SNI</p>');
+  assert.deepEqual(prdRow.gallery_images, ['https://example.com/1.webp']);
+  assert.equal(Array.isArray(prdRow.variants), true);
+
+  const compRow = serializePayload(
+    'companies',
+    {
+      catalogBrands: [{ id: 'b1', name: 'MSA Safety', active: true }],
+    },
+    companyId
+  );
+  assert.equal(Array.isArray(compRow.catalog_brands), true);
+});
+
+

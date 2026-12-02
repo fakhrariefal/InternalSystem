@@ -4,9 +4,11 @@ import React, { useEffect, useState } from 'react';
 import {
   CATALOG_VALUE_PILLARS,
   formatCatalogMetaLine,
+  formatVariantsSummary,
   type CatalogCategoryGroup,
   type PublicCompanyProfile,
 } from '../models/catalogModel';
+import { richHtmlToPlainText } from '../models/richTextSanitizer';
 import { CatalogProductImage } from './CatalogProductImage';
 import { Button } from './ui/primitives';
 
@@ -185,6 +187,10 @@ export function CatalogBrochurePreviewModal({
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       {group.items.map((item) => {
                         const meta = formatCatalogMetaLine(item, { includePrice: false });
+                        const plainDesc =
+                          (item.descriptionHtml ? richHtmlToPlainText(item.descriptionHtml) : '') ||
+                          item.description;
+                        const varSummary = formatVariantsSummary(item.variants);
                         return (
                           <div
                             key={item.id}
@@ -198,12 +204,22 @@ export function CatalogBrochurePreviewModal({
                             />
                             <div className="p-3 flex-1 flex flex-col justify-between gap-2">
                               <div>
+                                {item.brand && (
+                                  <div className="text-[10px] font-bold uppercase tracking-wider text-[#1B5E99] mb-0.5 truncate">
+                                    {item.brand}
+                                  </div>
+                                )}
                                 <div className="text-xs font-bold text-[#0B1B3A] line-clamp-2">
                                   {item.name}
                                 </div>
                                 <p className="mt-1 text-[11px] text-slate-600 line-clamp-3 leading-relaxed">
-                                  {item.description}
+                                  {plainDesc}
                                 </p>
+                                {varSummary && (
+                                  <p className="mt-1 text-[10px] text-slate-500 truncate">
+                                    Varian: {varSummary}
+                                  </p>
+                                )}
                               </div>
                               {meta && (
                                 <div className="pt-1.5 border-t border-slate-100 text-[10px] font-mono font-semibold text-[#1B5E99] truncate">

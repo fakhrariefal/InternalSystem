@@ -21,8 +21,10 @@ import type {
   AccountingPeriodLock,
   AppNotification,
   AuditLog,
+  CatalogBrand,
   CatalogCategory,
   CatalogItem,
+  CatalogVariation,
   Category,
   ChartAccount,
   CompanySettings,
@@ -391,6 +393,9 @@ function mapCompanyRow(row: Record<string, unknown>): CompanySettings {
     supplierCategories: Array.isArray(row.supplier_categories)
       ? (row.supplier_categories as string[])
       : ['IT', 'Safety/MRO', 'Packaging', 'ATK'],
+    catalogBrands: Array.isArray(row.catalog_brands)
+      ? (row.catalog_brands as CatalogBrand[])
+      : [],
     initialSeedCompleted: row.initial_seed_completed !== false,
     updatedBy: str(row.updated_by),
     updatedAt: iso(row.updated_at),
@@ -506,9 +511,21 @@ function mapProductRow(row: Record<string, unknown>): Product {
     name: str(row.name),
     categoryId: str(row.category_id),
     categoryName: str(row.category_name),
+    ...(row.catalog_category_id ? { catalogCategoryId: str(row.catalog_category_id) } : {}),
+    ...(row.sub_category_id ? { subCategoryId: str(row.sub_category_id) } : {}),
+    ...(row.sub_category_name ? { subCategoryName: str(row.sub_category_name) } : {}),
+    ...(row.sub_sub_category_id ? { subSubCategoryId: str(row.sub_sub_category_id) } : {}),
+    ...(row.sub_sub_category_name ? { subSubCategoryName: str(row.sub_sub_category_name) } : {}),
+    ...(row.brand ? { brand: str(row.brand) } : {}),
     uomCode: str(row.uom_code),
     description: str(row.description),
+    ...(row.description_html ? { descriptionHtml: str(row.description_html) } : {}),
+    ...(row.highlights ? { highlights: str(row.highlights) } : {}),
     imageUrl: str(row.image_url),
+    galleryImages: Array.isArray(row.gallery_images)
+      ? (row.gallery_images as string[]).filter(Boolean)
+      : [],
+    variants: Array.isArray(row.variants) ? (row.variants as CatalogVariation[]) : [],
     buyPrice: num(row.buy_price, 0),
     sellPrice: num(row.sell_price, 0),
     currency: (row.currency as Product['currency']) || 'IDR',
@@ -879,10 +896,14 @@ function mapNotificationRow(row: Record<string, unknown>): AppNotification {
 }
 
 function mapCatalogCategoryRow(row: Record<string, unknown>): CatalogCategory {
+  const rawLevel = num(row.level, row.parent_id ? 2 : 1);
+  const level: 1 | 2 | 3 = rawLevel === 2 ? 2 : rawLevel === 3 ? 3 : 1;
   return {
     id: str(row.id),
     name: str(row.name),
     description: str(row.description),
+    parentId: row.parent_id ? str(row.parent_id) : null,
+    level,
     sortOrder: num(row.sort_order, 1),
     active: row.active !== false,
     createdBy: str(row.created_by),
@@ -896,13 +917,24 @@ function mapCatalogItemRow(row: Record<string, unknown>): CatalogItem {
     id: str(row.id),
     categoryId: str(row.category_id),
     categoryName: str(row.category_name),
+    ...(row.sub_category_id ? { subCategoryId: str(row.sub_category_id) } : {}),
+    ...(row.sub_category_name ? { subCategoryName: str(row.sub_category_name) } : {}),
+    ...(row.sub_sub_category_id ? { subSubCategoryId: str(row.sub_sub_category_id) } : {}),
+    ...(row.sub_sub_category_name ? { subSubCategoryName: str(row.sub_sub_category_name) } : {}),
+    ...(row.brand ? { brand: str(row.brand) } : {}),
+    ...(row.source_product_id ? { sourceProductId: str(row.source_product_id) } : {}),
     name: str(row.name),
     ...(row.sku ? { sku: str(row.sku) } : {}),
     description: str(row.description),
+    ...(row.description_html ? { descriptionHtml: str(row.description_html) } : {}),
     ...(row.highlights ? { highlights: str(row.highlights) } : {}),
     ...(row.unit_label ? { unitLabel: str(row.unit_label) } : {}),
     ...(row.price_display ? { priceDisplay: str(row.price_display) } : {}),
     ...(row.image_url ? { imageUrl: str(row.image_url) } : {}),
+    galleryImages: Array.isArray(row.gallery_images)
+      ? (row.gallery_images as string[]).filter(Boolean)
+      : [],
+    variants: Array.isArray(row.variants) ? (row.variants as CatalogVariation[]) : [],
     isFeatured: row.is_featured === true,
     published: row.published !== false,
     sortOrder: num(row.sort_order, 1),
@@ -1083,12 +1115,27 @@ const CAMEL_TO_SNAKE_FIELD: Record<string, string> = {
   unitLabel: 'unit_label',
   priceDisplay: 'price_display',
   isFeatured: 'is_featured',
+  catalogBrands: 'catalog_brands',
+  catalogCategoryId: 'catalog_category_id',
+  parentId: 'parent_id',
+  subCategoryId: 'sub_category_id',
+  subCategoryName: 'sub_category_name',
+  subSubCategoryId: 'sub_sub_category_id',
+  subSubCategoryName: 'sub_sub_category_name',
+  sourceProductId: 'source_product_id',
+  descriptionHtml: 'description_html',
+  galleryImages: 'gallery_images',
 };
 
 const NULLABLE_UUID_COLUMNS = new Set([
   'auth_user_id',
   'claimed_from_user_id',
   'category_id',
+  'catalog_category_id',
+  'parent_id',
+  'sub_category_id',
+  'sub_sub_category_id',
+  'source_product_id',
   'supplier_id',
   'customer_id',
   'warehouse_id',
@@ -1117,7 +1164,7 @@ export const TABLE_ALLOWED_COLUMNS: Record<ErpTableName, ReadonlySet<string>> = 
     'id', 'company_name', 'tagline', 'npwp', 'address', 'phone', 'email', 'logo_url',
     'bank_name', 'bank_account_number', 'bank_account_holder', 'manager_approval_limit_idr',
     'default_exchange_rate_usd_idr', 'tax_rate_percent', 'is_pkp', 'supplier_categories',
-    'initial_seed_completed', 'updated_by', 'created_at', 'updated_at',
+    'catalog_brands', 'initial_seed_completed', 'updated_by', 'created_at', 'updated_at',
   ]),
   profiles: new Set([
     'id', 'auth_user_id', 'company_id', 'email', 'display_name', 'role', 'department',
@@ -1147,8 +1194,11 @@ export const TABLE_ALLOWED_COLUMNS: Record<ErpTableName, ReadonlySet<string>> = 
     'created_by', 'created_at', 'updated_at',
   ]),
   products: new Set([
-    'id', 'company_id', 'sku', 'name', 'category_id', 'category_name', 'uom_code',
-    'description', 'image_url', 'buy_price', 'sell_price', 'currency', 'min_stock',
+    'id', 'company_id', 'sku', 'name', 'category_id', 'category_name',
+    'catalog_category_id', 'sub_category_id', 'sub_category_name',
+    'sub_sub_category_id', 'sub_sub_category_name', 'brand', 'uom_code',
+    'description', 'description_html', 'highlights', 'image_url', 'gallery_images',
+    'variants', 'buy_price', 'sell_price', 'currency', 'min_stock',
     'max_stock', 'track_serial_or_expiry', 'is_service', 'warehouse_stocks', 'active',
     'created_by', 'created_at', 'updated_at',
   ]),
@@ -1246,12 +1296,14 @@ export const TABLE_ALLOWED_COLUMNS: Record<ErpTableName, ReadonlySet<string>> = 
     'link_module', 'created_at',
   ]),
   catalog_categories: new Set([
-    'id', 'company_id', 'name', 'description', 'sort_order', 'active',
+    'id', 'company_id', 'name', 'description', 'parent_id', 'level', 'sort_order', 'active',
     'created_by', 'created_at', 'updated_at',
   ]),
   catalog_items: new Set([
-    'id', 'company_id', 'category_id', 'category_name', 'name', 'sku', 'description',
-    'highlights', 'unit_label', 'price_display', 'image_url', 'is_featured',
+    'id', 'company_id', 'category_id', 'category_name', 'sub_category_id', 'sub_category_name',
+    'sub_sub_category_id', 'sub_sub_category_name', 'brand', 'source_product_id',
+    'name', 'sku', 'description', 'description_html', 'highlights', 'unit_label',
+    'price_display', 'image_url', 'gallery_images', 'variants', 'is_featured',
     'published', 'sort_order', 'created_by', 'created_at', 'updated_at',
   ]),
 };
@@ -1931,6 +1983,7 @@ export async function fetchPublicCatalogSnapshot(
         company?: Record<string, unknown> | null;
         categories?: Array<Record<string, unknown>>;
         items?: Array<Record<string, unknown>>;
+        brands?: Array<CatalogBrand>;
       };
       if (payload.company) {
         resolvedCompany = {
@@ -1949,11 +2002,13 @@ export async function fetchPublicCatalogSnapshot(
       const items = Array.isArray(payload.items)
         ? payload.items.map((r) => mapCatalogItemRow(r))
         : [];
+      const brands = Array.isArray(payload.brands) ? payload.brands : cached?.brands;
       if (items.length > 0) {
         return {
           company: resolvedCompany || fallbackProfile,
           categories,
           items,
+          ...(brands ? { brands } : {}),
           updatedAt: new Date().toISOString(),
         };
       }
@@ -1983,6 +2038,7 @@ export async function fetchPublicCatalogSnapshot(
         company: resolvedCompany || fallbackProfile,
         categories: (catRes.data || []).map((r) => mapCatalogCategoryRow(r as Record<string, unknown>)),
         items: (itemRes.data || []).map((r) => mapCatalogItemRow(r as Record<string, unknown>)),
+        ...(cached?.brands ? { brands: cached.brands } : {}),
         updatedAt: new Date().toISOString(),
       };
     }
@@ -1999,6 +2055,7 @@ export async function fetchPublicCatalogSnapshot(
     company: resolvedCompany || buildPublicCompanyProfile(seed.settings),
     categories: seed.catalogCategories,
     items: seed.catalogItems,
+    brands: seed.settings.catalogBrands || [],
     updatedAt: new Date().toISOString(),
   };
 }
@@ -2326,20 +2383,30 @@ export async function resetTotalDatabaseInSupabase(
 ): Promise<void> {
   // Collect all attached storage file URLs before wiping records
   const [prdMedia, supMedia, cusMedia, poMedia, soMedia, catMedia] = await Promise.all([
-    supabase.from('products').select('image_url').eq('company_id', companyId),
+    supabase.from('products').select('image_url, gallery_images').eq('company_id', companyId),
     supabase.from('suppliers').select('nib_doc_url, npwp_doc_url, ktp_director_doc_url').eq('company_id', companyId),
     supabase.from('customers').select('nib_doc_url, npwp_doc_url').eq('company_id', companyId),
     supabase.from('purchase_orders').select('attachment_urls').eq('company_id', companyId),
     supabase.from('sales_orders').select('pod_image_url').eq('company_id', companyId),
-    supabase.from('catalog_items').select('image_url').eq('company_id', companyId),
+    supabase.from('catalog_items').select('image_url, gallery_images').eq('company_id', companyId),
   ]);
 
   const mediaUrlsToDelete: string[] = [];
   for (const r of prdMedia.data || []) {
     if (r.image_url) mediaUrlsToDelete.push(str(r.image_url));
+    if (Array.isArray(r.gallery_images)) {
+      for (const u of r.gallery_images) {
+        if (typeof u === 'string' && u) mediaUrlsToDelete.push(u);
+      }
+    }
   }
   for (const r of catMedia.data || []) {
     if (r.image_url) mediaUrlsToDelete.push(str(r.image_url));
+    if (Array.isArray(r.gallery_images)) {
+      for (const u of r.gallery_images) {
+        if (typeof u === 'string' && u) mediaUrlsToDelete.push(u);
+      }
+    }
   }
   for (const r of supMedia.data || []) {
     if (r.nib_doc_url) mediaUrlsToDelete.push(str(r.nib_doc_url));

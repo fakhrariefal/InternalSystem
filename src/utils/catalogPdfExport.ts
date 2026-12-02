@@ -3,10 +3,12 @@ import QRCode from 'qrcode';
 import {
   CATALOG_VALUE_PILLARS,
   formatCatalogMetaLine,
+  formatVariantsSummary,
   getCatalogMonogram,
   type CatalogCategoryGroup,
   type PublicCompanyProfile,
 } from '../models/catalogModel';
+import { richHtmlToStructuredLines } from '../models/richTextSanitizer';
 
 interface RasterImageResult {
   dataUrl: string;
@@ -427,29 +429,38 @@ export async function exportCatalogBrochurePdf(
           doc.text('UNGGULAN', cx + pad + 9.5, y + pad + 4.3, { align: 'center' });
         }
 
-        // Title
-        const textStartY = y + pad + imgBoxH + 4.5;
+        // Brand + Title
+        const textStartY = y + pad + imgBoxH + 4.2;
+        const cleanTitle = item.brand ? `[${item.brand}] ${item.name}` : item.name;
         doc.setFont('helvetica', 'bold');
-        doc.setFontSize(8.3);
+        doc.setFontSize(8.1);
         doc.setTextColor(11, 27, 58);
-        const titleLines = doc.splitTextToSize(item.name, cardW - 5) as string[];
+        const titleLines = doc.splitTextToSize(cleanTitle, cardW - 5) as string[];
         doc.text(titleLines.slice(0, 2), cx + 2.5, textStartY);
 
-        // Description
-        const descStartY = textStartY + (titleLines.length > 1 ? 7.2 : 4.2);
+        // Description (HTML tags cleanly converted to readable text)
+        const descStartY = textStartY + (titleLines.length > 1 ? 7.0 : 4.2);
         doc.setFont('helvetica', 'normal');
-        doc.setFontSize(6.9);
+        doc.setFontSize(6.8);
         doc.setTextColor(71, 85, 105);
-        const descLines = doc.splitTextToSize(item.description, cardW - 5) as string[];
+        const structuredText = item.descriptionHtml
+          ? richHtmlToStructuredLines(item.descriptionHtml).join(' ')
+          : '';
+        const cleanDesc = structuredText || item.description || '';
+        const descLines = doc.splitTextToSize(cleanDesc, cardW - 5) as string[];
         doc.text(descLines.slice(0, 3), cx + 2.5, descStartY);
 
         // Bottom quiet metadata bar (never exposes price when hidePrices is enabled)
-        const metaLineText = formatCatalogMetaLine(item, { includePrice: !hidePrices });
+        const varSummary = formatVariantsSummary(item.variants);
+        const rawMeta = formatCatalogMetaLine(item, { includePrice: !hidePrices });
+        const metaLineText = [rawMeta, varSummary ? `Varian: ${varSummary}` : '']
+          .filter(Boolean)
+          .join(' · ');
         if (metaLineText) {
           doc.setDrawColor(241, 245, 249);
           doc.line(cx + 2.5, y + cardH - 6.2, cx + cardW - 2.5, y + cardH - 6.2);
           doc.setFont('helvetica', 'bold');
-          doc.setFontSize(6.7);
+          doc.setFontSize(6.5);
           doc.setTextColor(27, 94, 153);
           const metaText = doc.splitTextToSize(metaLineText, cardW - 5) as string[];
           doc.text(metaText[0] || '', cx + 2.5, y + cardH - 2.4);

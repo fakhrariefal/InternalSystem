@@ -159,6 +159,9 @@ export function remapSeedStateForCompany(
       ...p,
       id: idMap.get(p.id)!,
       categoryId: idMap.get(p.categoryId) || p.categoryId,
+      ...(p.catalogCategoryId ? { catalogCategoryId: resolveOptionalId(p.catalogCategoryId) } : {}),
+      ...(p.subCategoryId ? { subCategoryId: resolveOptionalId(p.subCategoryId) || null } : {}),
+      ...(p.subSubCategoryId ? { subSubCategoryId: resolveOptionalId(p.subSubCategoryId) || null } : {}),
       warehouseStocks: remappedStocks,
       createdBy: safeActorId,
     };
@@ -324,6 +327,7 @@ export function remapSeedStateForCompany(
   const catalogCategories: CatalogCategory[] = (seed.catalogCategories || []).map((cc) => ({
     ...cc,
     id: idMap.get(cc.id)!,
+    ...(cc.parentId ? { parentId: resolveOptionalId(cc.parentId) || null } : {}),
     createdBy: safeActorId,
   }));
 
@@ -331,6 +335,9 @@ export function remapSeedStateForCompany(
     ...ci,
     id: idMap.get(ci.id)!,
     categoryId: idMap.get(ci.categoryId) || ci.categoryId,
+    ...(ci.subCategoryId ? { subCategoryId: resolveOptionalId(ci.subCategoryId) || null } : {}),
+    ...(ci.subSubCategoryId ? { subSubCategoryId: resolveOptionalId(ci.subSubCategoryId) || null } : {}),
+    ...(ci.sourceProductId ? { sourceProductId: resolveOptionalId(ci.sourceProductId) || null } : {}),
     createdBy: safeActorId,
   }));
 

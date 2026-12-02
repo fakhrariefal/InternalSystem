@@ -13,52 +13,96 @@ import {
   Plus,
   Search,
   Sparkles,
+  Tag,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react';
 import React, { useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { CatalogBrochurePreviewModal } from '../components/CatalogBrochurePreviewModal';
 import { CatalogProductImage } from '../components/CatalogProductImage';
-import { Button, Card, CardContent, CardHeader, CardTitle, Input, NativeSelect, Textarea } from '../components/ui/primitives';
+import { RichTextDescriptionEditor } from '../components/RichTextDescriptionEditor';
+import {
+  Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  Input,
+  NativeSelect,
+} from '../components/ui/primitives';
 import type { ErpController } from '../controllers/useErpController';
 import { cn } from '../lib/utils';
 import {
   buildPublicCatalogUrl,
   buildPublicCompanyProfile,
+  formatVariantsSummary,
+  getCategoriesByLevel,
+  getCategoryPathLabels,
+  getEffectiveCatalogBrands,
+  getItemGalleryImages,
   groupCatalogByCategories,
   sortCatalogCategories,
 } from '../models/catalogModel';
 import { hasPermission } from '../models/rbac';
-import type { CatalogCategory, CatalogItem } from '../models/types';
+import { richHtmlToPlainText } from '../models/richTextSanitizer';
+import type { CatalogCategory, CatalogItem, CatalogVariation } from '../models/types';
 import { exportCatalogBrochurePdf } from '../utils/catalogPdfExport';
+import { compressCatalogPhotoWithStats, formatFileSizeLabel } from '../utils/mediaUtils';
 
 interface CatalogViewProps {
   erp: ErpController;
   onOpenPublicPreview: () => void;
 }
 
+interface GalleryDraftEntry {
+  id: string;
+  url: string;
+  file?: File;
+  compressionBadge?: string;
+}
+
 interface ItemFormState {
   id?: string;
   isNew: boolean;
   categoryId: string;
+  subCategoryId: string;
+  subSubCategoryId: string;
+  brand: string;
+  sourceProductId: string;
   name: string;
   sku: string;
   description: string;
+  descriptionHtml: string;
   highlights: string;
   unitLabel: string;
   priceDisplay: string;
-  imageUrl: string;
-  photoFile: File | null;
-  previewObjectUrl: string;
+  galleryEntries: GalleryDraftEntry[];
+  variants: CatalogVariation[];
   isFeatured: boolean;
   published: boolean;
   sortOrder: number;
 }
 
-const EMPTY_CATEGORY_FORM = {
+interface CategoryFormState {
+  id: string;
+  isNew: boolean;
+  level: 1 | 2 | 3;
+  parentL1Id: string;
+  parentL2Id: string;
+  name: string;
+  description: string;
+  sortOrder: number;
+  active: boolean;
+}
+
+const EMPTY_CATEGORY_FORM: CategoryFormState = {
   id: '',
   isNew: true,
+  level: 1,
+  parentL1Id: '',
+  parentL2Id: '',
   name: '',
   description: '',
   sortOrder: 1,
@@ -73,6 +117,7 @@ export function CatalogView({ erp, onOpenPublicPreview }: CatalogViewProps) {
   const canWrite = hasPermission(currentUser?.role, 'catalog:write');
 
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('ALL');
+  const [selectedBrandFilter, setSelectedBrandFilter] = useState<string>('ALL');
   const [visibilityFilter, setVisibilityFilter] = useState<'ALL' | 'PUBLISHED' | 'DRAFT'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [copiedLink, setCopiedLink] = useState(false);
@@ -82,15 +127,18 @@ export function CatalogView({ erp, onOpenPublicPreview }: CatalogViewProps) {
   // Item modal state
   const [itemModalOpen, setItemModalOpen] = useState(false);
   const [savingItem, setSavingItem] = useState(false);
+  const [compressingPhotos, setCompressingPhotos] = useState(false);
   const [itemForm, setItemForm] = useState<ItemFormState | null>(null);
-  const [quickNewCategoryName, setQuickNewCategoryName] = useState('');
-  const [showQuickCategoryBox, setShowQuickCategoryBox] = useState(false);
+  const [manualImageUrlInput, setManualImageUrlInput] = useState('');
+  const [quickCreateTarget, setQuickCreateTarget] = useState<'L1' | 'L2' | 'L3' | 'BRAND' | null>(null);
+  const [quickCreateName, setQuickCreateName] = useState('');
+  const [quickCreateSaving, setQuickCreateSaving] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Category manager modal state
   const [categoryModalOpen, setCategoryModalOpen] = useState(false);
   const [savingCategory, setSavingCategory] = useState(false);
-  const [categoryForm, setCategoryForm] = useState(EMPTY_CATEGORY_FORM);
+  const [categoryForm, setCategoryForm] = useState<CategoryFormState>(EMPTY_CATEGORY_FORM);
 
   // Safe React delete confirmation modal state (avoids window.confirm)
   const [deleteTarget, setDeleteTarget] = useState<
@@ -103,6 +151,29 @@ export function CatalogView({ erp, onOpenPublicPreview }: CatalogViewProps) {
   const sortedCategories = useMemo(
     () => sortCatalogCategories(state.catalogCategories),
     [state.catalogCategories]
+  );
+
+  const l1Categories = useMemo(
+    () => getCategoriesByLevel(state.catalogCategories, 1),
+    [state.catalogCategories]
+  );
+
+  const effectiveBrands = useMemo(
+    () =>
+      getEffectiveCatalogBrands(
+        state.settings.catalogBrands,
+        state.catalogItems,
+        state.products
+      ),
+    [state.catalogItems, state.products, state.settings.catalogBrands]
+  );
+
+  const activeProductsForImport = useMemo(
+    () =>
+      state.products
+        .filter((p) => p.active)
+        .sort((a, b) => a.name.localeCompare(b.name, 'id')),
+    [state.products]
   );
 
   const publicUrl = useMemo(() => {
@@ -129,15 +200,23 @@ export function CatalogView({ erp, onOpenPublicPreview }: CatalogViewProps) {
 
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
+    const bFilter = selectedBrandFilter.trim().toLowerCase();
     return [...state.catalogItems]
       .filter((item) => {
         if (selectedCategoryId !== 'ALL' && item.categoryId !== selectedCategoryId) {
           return false;
         }
+        if (selectedBrandFilter !== 'ALL' && (item.brand || '').trim().toLowerCase() !== bFilter) {
+          return false;
+        }
         if (visibilityFilter === 'PUBLISHED' && !item.published) return false;
         if (visibilityFilter === 'DRAFT' && item.published) return false;
         if (q) {
-          const hay = `${item.name} ${item.sku || ''} ${item.description} ${item.highlights || ''} ${item.categoryName}`.toLowerCase();
+          const plainDesc = (item.descriptionHtml ? richHtmlToPlainText(item.descriptionHtml) : '') || item.description;
+          const variantsHay = (item.variants || [])
+            .map((v) => `${v.attributeType} ${v.name} ${v.sku || ''}`)
+            .join(' ');
+          const hay = `${item.name} ${item.sku || ''} ${item.brand || ''} ${plainDesc} ${item.highlights || ''} ${item.categoryName} ${item.subCategoryName || ''} ${item.subSubCategoryName || ''} ${variantsHay}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
@@ -146,7 +225,7 @@ export function CatalogView({ erp, onOpenPublicPreview }: CatalogViewProps) {
         if (a.isFeatured !== b.isFeatured) return a.isFeatured ? -1 : 1;
         return (Number(a.sortOrder) || 0) - (Number(b.sortOrder) || 0);
       });
-  }, [searchQuery, selectedCategoryId, state.catalogItems, visibilityFilter]);
+  }, [searchQuery, selectedBrandFilter, selectedCategoryId, state.catalogItems, visibilityFilter]);
 
   const publishedCount = useMemo(
     () => state.catalogItems.filter((i) => i.published).length,
@@ -175,6 +254,7 @@ export function CatalogView({ erp, onOpenPublicPreview }: CatalogViewProps) {
             onlyPublished: true,
             onlyActiveCategories: true,
             categoryId: selectedCategoryId,
+            brand: selectedBrandFilter,
           })
         : publishedGroups;
 
@@ -189,6 +269,7 @@ export function CatalogView({ erp, onOpenPublicPreview }: CatalogViewProps) {
         company: companyProfile,
         groups: exportGroups,
         publicUrl,
+        hidePrices: true,
       });
       toast.success('Brosur E-Katalog PDF PT Domestiq Hub Indonesia berhasil diunduh.');
     } catch (err) {
@@ -203,22 +284,28 @@ export function CatalogView({ erp, onOpenPublicPreview }: CatalogViewProps) {
   const openCreateItemModal = () => {
     const defaultCatId =
       (selectedCategoryId !== 'ALL' ? selectedCategoryId : '') ||
+      l1Categories[0]?.id ||
       sortedCategories[0]?.id ||
       '';
-    setShowQuickCategoryBox(sortedCategories.length === 0);
-    setQuickNewCategoryName('');
+    setQuickCreateTarget(l1Categories.length === 0 ? 'L1' : null);
+    setQuickCreateName('');
+    setManualImageUrlInput('');
     setItemForm({
       isNew: true,
       categoryId: defaultCatId,
+      subCategoryId: '',
+      subSubCategoryId: '',
+      brand: '',
+      sourceProductId: '',
       name: '',
       sku: '',
       description: '',
+      descriptionHtml: '',
       highlights: '',
       unitLabel: 'PCS',
       priceDisplay: '',
-      imageUrl: '',
-      photoFile: null,
-      previewObjectUrl: '',
+      galleryEntries: [],
+      variants: [],
       isFeatured: false,
       published: true,
       sortOrder: state.catalogItems.length + 1,
@@ -227,21 +314,35 @@ export function CatalogView({ erp, onOpenPublicPreview }: CatalogViewProps) {
   };
 
   const openEditItemModal = (item: CatalogItem) => {
-    setShowQuickCategoryBox(false);
-    setQuickNewCategoryName('');
+    setQuickCreateTarget(null);
+    setQuickCreateName('');
+    setManualImageUrlInput('');
+    const galleryUrls = getItemGalleryImages(item);
     setItemForm({
       id: item.id,
       isNew: false,
       categoryId: item.categoryId,
+      subCategoryId: item.subCategoryId || '',
+      subSubCategoryId: item.subSubCategoryId || '',
+      brand: item.brand || '',
+      sourceProductId: item.sourceProductId || '',
       name: item.name,
       sku: item.sku || '',
       description: item.description,
+      descriptionHtml: item.descriptionHtml || (item.description ? `<p>${item.description}</p>` : ''),
       highlights: item.highlights || '',
       unitLabel: item.unitLabel || '',
       priceDisplay: item.priceDisplay || '',
-      imageUrl: item.imageUrl || '',
-      photoFile: null,
-      previewObjectUrl: item.imageUrl || '',
+      galleryEntries: galleryUrls.map((url, idx) => ({
+        id: `existing_${idx}_${Date.now()}`,
+        url,
+      })),
+      variants: (item.variants || []).map((v, idx) => ({
+        id: v.id || `var_${idx}_${Date.now()}`,
+        attributeType: v.attributeType || 'Tipe',
+        name: v.name || '',
+        sku: v.sku || '',
+      })),
       isFeatured: item.isFeatured,
       published: item.published,
       sortOrder: item.sortOrder,
@@ -249,55 +350,192 @@ export function CatalogView({ erp, onOpenPublicPreview }: CatalogViewProps) {
     setItemModalOpen(true);
   };
 
-  const handlePhotoFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !itemForm) return;
-    if (itemForm.previewObjectUrl.startsWith('blob:')) {
-      URL.revokeObjectURL(itemForm.previewObjectUrl);
+  const handlePhotoFilesSelected = async (files: FileList | null) => {
+    if (!files || files.length === 0 || !itemForm) return;
+    setCompressingPhotos(true);
+    try {
+      const nextEntries: GalleryDraftEntry[] = [];
+      for (const file of Array.from(files)) {
+        const res = await compressCatalogPhotoWithStats(file);
+        const origLabel = formatFileSizeLabel(res.originalBytes);
+        const compLabel = formatFileSizeLabel(res.compressedBytes);
+        const badge =
+          res.savingsPercent > 0
+            ? `${origLabel} → ${compLabel} (-${res.savingsPercent}%)`
+            : `${compLabel} (Optimal)`;
+        nextEntries.push({
+          id: `up_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          url: res.dataUrl,
+          file: res.file,
+          compressionBadge: badge,
+        });
+      }
+      setItemForm((prev) =>
+        prev ? { ...prev, galleryEntries: [...prev.galleryEntries, ...nextEntries] } : prev
+      );
+      toast.success(`${nextEntries.length} foto produk otomatis dikompresi & ditambahkan.`);
+    } catch (err) {
+      toast.error(
+        `Gagal memproses foto produk: ${err instanceof Error ? err.message : 'Format gambar tidak didukung'}`
+      );
+    } finally {
+      setCompressingPhotos(false);
     }
-    const objUrl = URL.createObjectURL(file);
-    setItemForm({
-      ...itemForm,
-      photoFile: file,
-      previewObjectUrl: objUrl,
-    });
+  };
+
+  const handleAddManualImageUrl = () => {
+    const clean = manualImageUrlInput.trim();
+    if (!clean || !itemForm) return;
+    setItemForm((prev) =>
+      prev
+        ? {
+            ...prev,
+            galleryEntries: [
+              ...prev.galleryEntries,
+              { id: `url_${Date.now()}`, url: clean, compressionBadge: 'URL Eksternal' },
+            ],
+          }
+        : prev
+    );
+    setManualImageUrlInput('');
   };
 
   const handlePrefillFromMasterProduct = (productId: string) => {
     if (!productId || !itemForm) return;
     const prod = state.products.find((p) => p.id === productId);
     if (!prod) return;
+
+    const matchedL1 =
+      (prod.catalogCategoryId
+        ? l1Categories.find((c) => c.id === prod.catalogCategoryId)
+        : undefined) ||
+      l1Categories.find(
+        (c) => c.name.toLowerCase() === (prod.categoryName || '').trim().toLowerCase()
+      ) ||
+      l1Categories[0];
+
+    const resolvedL1Id = prod.catalogCategoryId || matchedL1?.id || itemForm.categoryId;
+    const resolvedL2Id = prod.subCategoryId || '';
+    const resolvedL3Id = prod.subSubCategoryId || '';
+
+    const galleryUrls = getItemGalleryImages({
+      imageUrl: prod.imageUrl,
+      galleryImages: prod.galleryImages,
+    });
+
     const formattedPrice =
       prod.sellPrice > 0
         ? prod.currency === 'USD'
           ? `$ ${prod.sellPrice.toLocaleString('en-US')}`
           : `Rp ${prod.sellPrice.toLocaleString('id-ID')} / ${prod.uomCode}`
         : '';
+
+    const richHtml =
+      prod.descriptionHtml ||
+      (prod.description ? `<p>${prod.description}</p>` : '');
+    const plainText =
+      (prod.descriptionHtml ? richHtmlToPlainText(prod.descriptionHtml) : '') ||
+      prod.description ||
+      `Produk B2B ${prod.name} standar ${companyProfile.companyName}.`;
+
     setItemForm({
       ...itemForm,
+      sourceProductId: prod.id,
+      categoryId: resolvedL1Id,
+      subCategoryId: resolvedL2Id,
+      subSubCategoryId: resolvedL3Id,
+      brand: prod.brand || itemForm.brand,
       name: prod.name,
       sku: prod.sku,
       unitLabel: prod.uomCode,
-      description: prod.description || `Produk B2B ${prod.name} standar PT Domestiq Hub Indonesia.`,
-      priceDisplay: formattedPrice,
-      imageUrl: prod.imageUrl || itemForm.imageUrl,
-      previewObjectUrl: prod.imageUrl || itemForm.previewObjectUrl,
+      description: plainText,
+      descriptionHtml: richHtml,
+      highlights: prod.highlights || itemForm.highlights,
+      priceDisplay: formattedPrice || itemForm.priceDisplay,
+      galleryEntries:
+        galleryUrls.length > 0
+          ? galleryUrls.map((url, idx) => ({
+              id: `master_${idx}_${Date.now()}`,
+              url,
+              compressionBadge: 'Dari Master Data',
+            }))
+          : itemForm.galleryEntries,
+      variants:
+        prod.variants && prod.variants.length > 0
+          ? prod.variants.map((v, idx) => ({
+              id: v.id || `var_${idx}_${Date.now()}`,
+              attributeType: v.attributeType || 'Tipe',
+              name: v.name || '',
+              sku: v.sku || '',
+            }))
+          : itemForm.variants,
     });
+    toast.success(`Data lengkap "${prod.name}" berhasil disinkronkan dari Master Data.`);
   };
 
-  const handleQuickCreateCategory = async () => {
-    if (!quickNewCategoryName.trim() || !itemForm) return;
-    const created = await erp.saveCatalogCategory({
-      name: quickNewCategoryName.trim(),
-      description: '',
-      sortOrder: sortedCategories.length + 1,
-      active: true,
-      isNew: true,
-    });
-    if (created) {
-      setItemForm({ ...itemForm, categoryId: created.id });
-      setQuickNewCategoryName('');
-      setShowQuickCategoryBox(false);
+  const handleQuickCreateHierarchyOrBrand = async () => {
+    if (!itemForm || !quickCreateTarget) return;
+    const clean = quickCreateName.trim();
+    if (!clean) return;
+    setQuickCreateSaving(true);
+    try {
+      if (quickCreateTarget === 'BRAND') {
+        const created = await erp.saveCatalogBrand({ name: clean, isNew: true });
+        if (created) {
+          setItemForm({ ...itemForm, brand: created.name });
+          setQuickCreateTarget(null);
+          setQuickCreateName('');
+        }
+        return;
+      }
+
+      const level: 1 | 2 | 3 =
+        quickCreateTarget === 'L3' ? 3 : quickCreateTarget === 'L2' ? 2 : 1;
+      const parentId =
+        level === 3
+          ? itemForm.subCategoryId
+          : level === 2
+            ? itemForm.categoryId
+            : null;
+      if ((level === 2 && !itemForm.categoryId) || (level === 3 && !itemForm.subCategoryId)) {
+        toast.error('Pilih kategori induknya terlebih dahulu.');
+        return;
+      }
+
+      const created = await erp.saveCatalogCategory({
+        name: clean,
+        description: '',
+        parentId,
+        level,
+        sortOrder: state.catalogCategories.length + 1,
+        active: true,
+        isNew: true,
+      });
+      if (created) {
+        if (level === 1) {
+          setItemForm({
+            ...itemForm,
+            categoryId: created.id,
+            subCategoryId: '',
+            subSubCategoryId: '',
+          });
+        } else if (level === 2) {
+          setItemForm({
+            ...itemForm,
+            subCategoryId: created.id,
+            subSubCategoryId: '',
+          });
+        } else {
+          setItemForm({
+            ...itemForm,
+            subSubCategoryId: created.id,
+          });
+        }
+        setQuickCreateTarget(null);
+        setQuickCreateName('');
+      }
+    } finally {
+      setQuickCreateSaving(false);
     }
   };
 
@@ -306,26 +544,37 @@ export function CatalogView({ erp, onOpenPublicPreview }: CatalogViewProps) {
     if (!itemForm) return;
     setSavingItem(true);
     try {
+      const coverEntry = itemForm.galleryEntries[0];
+      const restEntries = itemForm.galleryEntries.slice(1);
+      const plainFromHtml = itemForm.descriptionHtml
+        ? richHtmlToPlainText(itemForm.descriptionHtml)
+        : '';
+
       const saved = await erp.saveCatalogItem({
         id: itemForm.id,
         categoryId: itemForm.categoryId,
+        subCategoryId: itemForm.subCategoryId || null,
+        subSubCategoryId: itemForm.subSubCategoryId || null,
+        brand: itemForm.brand,
+        sourceProductId: itemForm.sourceProductId || null,
         name: itemForm.name,
         sku: itemForm.sku,
-        description: itemForm.description,
+        description: plainFromHtml || itemForm.description,
+        descriptionHtml: itemForm.descriptionHtml,
         highlights: itemForm.highlights,
         unitLabel: itemForm.unitLabel,
         priceDisplay: itemForm.priceDisplay,
-        imageUrl: itemForm.imageUrl,
-        photoFile: itemForm.photoFile,
+        imageUrl: coverEntry?.file ? '' : (coverEntry?.url || ''),
+        photoFile: coverEntry?.file || null,
+        galleryImages: restEntries.filter((entry) => !entry.file).map((entry) => entry.url),
+        galleryFiles: restEntries.filter((entry) => Boolean(entry.file)).map((entry) => entry.file!),
+        variants: itemForm.variants.filter((v) => v.name.trim().length > 0),
         isFeatured: itemForm.isFeatured,
         published: itemForm.published,
         sortOrder: itemForm.sortOrder,
         isNew: itemForm.isNew,
       });
       if (saved) {
-        if (itemForm.previewObjectUrl.startsWith('blob:')) {
-          URL.revokeObjectURL(itemForm.previewObjectUrl);
-        }
         setItemModalOpen(false);
         setItemForm(null);
       }
@@ -336,9 +585,23 @@ export function CatalogView({ erp, onOpenPublicPreview }: CatalogViewProps) {
 
   const handleOpenCategoryModal = (cat?: CatalogCategory) => {
     if (cat) {
+      const effectiveLevel: 1 | 2 | 3 =
+        cat.level === 2 || cat.level === 3 ? cat.level : cat.parentId ? 2 : 1;
+      let parentL1Id = '';
+      let parentL2Id = '';
+      if (effectiveLevel === 2) {
+        parentL1Id = cat.parentId || '';
+      } else if (effectiveLevel === 3) {
+        parentL2Id = cat.parentId || '';
+        const l2Node = state.catalogCategories.find((c) => c.id === parentL2Id);
+        parentL1Id = l2Node?.parentId || '';
+      }
       setCategoryForm({
         id: cat.id,
         isNew: false,
+        level: effectiveLevel,
+        parentL1Id,
+        parentL2Id,
         name: cat.name,
         description: cat.description,
         sortOrder: cat.sortOrder,
@@ -347,6 +610,7 @@ export function CatalogView({ erp, onOpenPublicPreview }: CatalogViewProps) {
     } else {
       setCategoryForm({
         ...EMPTY_CATEGORY_FORM,
+        parentL1Id: l1Categories[0]?.id || '',
         sortOrder: sortedCategories.length + 1,
       });
     }
@@ -355,12 +619,36 @@ export function CatalogView({ erp, onOpenPublicPreview }: CatalogViewProps) {
 
   const handleSaveCategorySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const parentId =
+      categoryForm.level === 3
+        ? categoryForm.parentL2Id
+        : categoryForm.level === 2
+          ? categoryForm.parentL1Id
+          : null;
+    if (
+      (categoryForm.level === 2 && !categoryForm.parentL1Id) ||
+      (categoryForm.level === 3 && !categoryForm.parentL2Id)
+    ) {
+      toast.error('Pilih kategori induknya terlebih dahulu.');
+      return;
+    }
+
     setSavingCategory(true);
     try {
-      const saved = await erp.saveCatalogCategory(categoryForm);
+      const saved = await erp.saveCatalogCategory({
+        id: categoryForm.id || undefined,
+        isNew: categoryForm.isNew,
+        level: categoryForm.level,
+        parentId,
+        name: categoryForm.name,
+        description: categoryForm.description,
+        sortOrder: categoryForm.sortOrder,
+        active: categoryForm.active,
+      });
       if (saved) {
         setCategoryForm({
           ...EMPTY_CATEGORY_FORM,
+          parentL1Id: l1Categories[0]?.id || '',
           sortOrder: sortedCategories.length + (categoryForm.isNew ? 2 : 1),
         });
       }
@@ -385,6 +673,22 @@ export function CatalogView({ erp, onOpenPublicPreview }: CatalogViewProps) {
     }
   };
 
+  const l2OptionsForForm = useMemo(
+    () =>
+      itemForm?.categoryId
+        ? getCategoriesByLevel(state.catalogCategories, 2, itemForm.categoryId)
+        : [],
+    [itemForm?.categoryId, state.catalogCategories]
+  );
+
+  const l3OptionsForForm = useMemo(
+    () =>
+      itemForm?.subCategoryId
+        ? getCategoriesByLevel(state.catalogCategories, 3, itemForm.subCategoryId)
+        : [],
+    [itemForm?.subCategoryId, state.catalogCategories]
+  );
+
   return (
     <div className="space-y-5">
       {/* Header & Actions */}
@@ -397,11 +701,11 @@ export function CatalogView({ erp, onOpenPublicPreview }: CatalogViewProps) {
                 <span>E-Katalog Korporat · {companyProfile.companyName}</span>
               </div>
               <h2 className="text-xl font-bold tracking-tight text-[#0B1B3A]">
-                Katalog Produk Manual & Brosur PDF
+                Katalog Produk Terintegrasi &amp; Brosur PDF
               </h2>
               <p className="text-xs text-slate-600 tabular-nums">
-                {sortedCategories.length} Kategori Katalog · {state.catalogItems.length} Total Produk ·{' '}
-                {publishedCount} Tayang di Halaman Publik & Brosur PDF
+                {l1Categories.length} Kategori Utama · {effectiveBrands.length} Brand ·{' '}
+                {state.catalogItems.length} Produk ({publishedCount} Tayang Publik &amp; PDF)
               </p>
             </div>
 
@@ -437,7 +741,7 @@ export function CatalogView({ erp, onOpenPublicPreview }: CatalogViewProps) {
                     className="gap-1.5"
                   >
                     <FolderPlus className="h-4 w-4" />
-                    Kelola Kategori
+                    Kelola Kategori (L1–L3)
                   </Button>
                   <Button
                     type="button"
@@ -461,7 +765,7 @@ export function CatalogView({ erp, onOpenPublicPreview }: CatalogViewProps) {
               </div>
               <div className="min-w-0">
                 <div className="text-xs font-semibold text-[#0B1B3A]">
-                  Link Katalog Publik (Akses Klien Tanpa Login ERP)
+                  Link Katalog Publik (Akses Klien Tanpa Login ERP &amp; Tanpa Harga)
                 </div>
                 <div className="text-[11px] font-mono text-slate-600 truncate">
                   {publicUrl}
@@ -506,11 +810,28 @@ export function CatalogView({ erp, onOpenPublicPreview }: CatalogViewProps) {
             <Input
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cari nama barang, kategori, SKU, atau deskripsi produk..."
+              placeholder="Cari nama barang, brand, kategori, SKU, variasi, atau deskripsi..."
               className="pl-9 bg-white"
               aria-label="Cari produk E-Katalog"
             />
           </div>
+          {effectiveBrands.length > 0 && (
+            <div className="w-full sm:w-48">
+              <NativeSelect
+                value={selectedBrandFilter}
+                onChange={(e) => setSelectedBrandFilter(e.target.value)}
+                aria-label="Filter Brand"
+                className="bg-white"
+              >
+                <option value="ALL">Semua Brand ({effectiveBrands.length})</option>
+                {effectiveBrands.map((b) => (
+                  <option key={b.id} value={b.name}>
+                    {b.name}
+                  </option>
+                ))}
+              </NativeSelect>
+            </div>
+          )}
           <div className="w-full sm:w-48">
             <NativeSelect
               value={visibilityFilter}
@@ -529,7 +850,7 @@ export function CatalogView({ erp, onOpenPublicPreview }: CatalogViewProps) {
           </div>
         </div>
 
-        {/* Category Strip */}
+        {/* Category Strip (L1 Categories) */}
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
           <button
             type="button"
@@ -543,7 +864,7 @@ export function CatalogView({ erp, onOpenPublicPreview }: CatalogViewProps) {
           >
             Semua Kategori ({state.catalogItems.length})
           </button>
-          {sortedCategories.map((cat) => {
+          {l1Categories.map((cat) => {
             const count = state.catalogItems.filter((i) => i.categoryId === cat.id).length;
             const activeTab = selectedCategoryId === cat.id;
             return (
@@ -578,7 +899,7 @@ export function CatalogView({ erp, onOpenPublicPreview }: CatalogViewProps) {
                 Belum Ada Produk pada Tampilan Ini
               </h3>
               <p className="text-xs text-slate-500 max-w-md mx-auto">
-                Tambahkan produk katalog secara manual beserta foto, kategori, dan deskripsi untuk langsung tampil di link publik maupun brosur PDF.
+                Tarik langsung dari Master Data Produk atau buat produk katalog baru lengkap dengan hierarki kategori, brand, multi-foto, deskripsi kaya, dan variasi.
               </p>
             </div>
             {canWrite && (
@@ -594,10 +915,27 @@ export function CatalogView({ erp, onOpenPublicPreview }: CatalogViewProps) {
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
           {filteredItems.map((item) => {
+            const hierarchyPath = getCategoryPathLabels(
+              state.catalogCategories,
+              item.categoryId,
+              item.subCategoryId,
+              item.subSubCategoryId,
+              {
+                categoryName: item.categoryName,
+                subCategoryName: item.subCategoryName,
+                subSubCategoryName: item.subSubCategoryName,
+              }
+            );
+            const gallery = getItemGalleryImages(item);
+            const plainDesc =
+              (item.descriptionHtml ? richHtmlToPlainText(item.descriptionHtml) : '') ||
+              item.description;
+            const varSummary = formatVariantsSummary(item.variants);
             const metaLine = [item.sku, item.unitLabel, item.priceDisplay]
               .map((s) => (s || '').trim())
               .filter(Boolean)
               .join(' · ');
+
             return (
               <article
                 key={item.id}
@@ -605,7 +943,7 @@ export function CatalogView({ erp, onOpenPublicPreview }: CatalogViewProps) {
               >
                 <div className="relative">
                   <CatalogProductImage
-                    src={item.imageUrl}
+                    src={gallery[0] || item.imageUrl}
                     alt={item.name}
                     categoryName={item.categoryName}
                     aspectClassName="aspect-[4/3]"
@@ -616,19 +954,35 @@ export function CatalogView({ erp, onOpenPublicPreview }: CatalogViewProps) {
                       Unggulan
                     </span>
                   )}
+                  {gallery.length > 1 && (
+                    <span className="absolute bottom-2 right-2 rounded bg-[#0B1B3A]/85 px-1.5 py-0.5 text-[10px] font-semibold text-white tabular-nums">
+                      +{gallery.length - 1} Foto
+                    </span>
+                  )}
                 </div>
 
                 <div className="p-4 flex-1 flex flex-col justify-between gap-3">
                   <div className="space-y-1.5">
                     <div className="text-[11px] font-semibold uppercase tracking-wider text-[#1B5E99] truncate">
-                      {item.categoryName}
+                      {hierarchyPath.join(' › ') || item.categoryName}
                     </div>
+                    {item.brand && (
+                      <div className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-semibold text-[#0B1B3A]">
+                        <Tag className="h-2.5 w-2.5 text-[#1B5E99]" />
+                        {item.brand}
+                      </div>
+                    )}
                     <h3 className="text-sm font-bold text-[#0B1B3A] leading-snug line-clamp-2">
                       {item.name}
                     </h3>
                     <p className="text-xs text-slate-600 leading-relaxed line-clamp-3">
-                      {item.description}
+                      {plainDesc}
                     </p>
+                    {varSummary && (
+                      <p className="text-[11px] font-medium text-[#1B5E99] line-clamp-1">
+                        Varian: {varSummary}
+                      </p>
+                    )}
                     {item.highlights && (
                       <p className="text-[11px] font-medium text-slate-500 line-clamp-1">
                         {item.highlights}
@@ -713,24 +1067,19 @@ export function CatalogView({ erp, onOpenPublicPreview }: CatalogViewProps) {
           aria-modal="true"
           aria-label={itemForm.isNew ? 'Tambah Produk Katalog' : 'Edit Produk Katalog'}
         >
-          <div className="bg-white rounded-xl border border-slate-200 shadow-2xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden">
+          <div className="bg-white rounded-xl border border-slate-200 shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden">
             <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
               <div>
                 <h3 className="text-base font-bold text-[#0B1B3A]">
-                  {itemForm.isNew ? 'Tambah Produk Katalog Manual' : 'Edit Produk Katalog'}
+                  {itemForm.isNew ? 'Tambah Produk E-Katalog' : 'Edit Produk E-Katalog'}
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Isi foto, nama barang, kategori, dan deskripsi secara bebas untuk ditampilkan pada kartu E-Katalog & Brosur PDF.
+                  Tarik langsung produk dari Master Data (foto, hierarki L1–L3, brand, deskripsi kaya &amp; variasi) atau susun khusus untuk katalog.
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  if (itemForm.previewObjectUrl.startsWith('blob:')) {
-                    URL.revokeObjectURL(itemForm.previewObjectUrl);
-                  }
-                  setItemModalOpen(false);
-                }}
+                onClick={() => setItemModalOpen(false)}
                 aria-label="Tutup form produk"
                 className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
               >
@@ -738,68 +1087,507 @@ export function CatalogView({ erp, onOpenPublicPreview }: CatalogViewProps) {
               </button>
             </div>
 
-            <form onSubmit={handleSaveItemSubmit} className="flex-1 overflow-y-auto p-5 space-y-4">
-              {/* Optional quick-fill from Master Produk */}
-              {itemForm.isNew && state.products.length > 0 && (
-                <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-slate-600">
-                    Opsional: Isi cepat dari Master Produk ERP lalu sesuaikan manual
-                  </span>
+            <form onSubmit={handleSaveItemSubmit} className="flex-1 overflow-y-auto p-5 space-y-5">
+              {/* Prominent Sync from Master Data Products */}
+              {activeProductsForImport.length > 0 && (
+                <div className="rounded-xl border border-[#1B5E99]/30 bg-[#F4F7FB] px-3.5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div>
+                    <div className="text-xs font-bold text-[#0B1B3A]">
+                      Tarik / Sinkron dari Master Data Produk
+                    </div>
+                    <p className="text-[11px] text-slate-600">
+                      Otomatis mengisi nama, SKU, satuan, brand, kategori L1–L3, foto galeri, deskripsi format kaya, &amp; variasi.
+                    </p>
+                  </div>
                   <NativeSelect
-                    value=""
+                    value={itemForm.sourceProductId}
                     onChange={(e) => handlePrefillFromMasterProduct(e.target.value)}
-                    className="sm:w-64 bg-white text-xs"
-                    aria-label="Salin data dari Master Produk"
+                    className="sm:w-72 bg-white text-xs"
+                    aria-label="Tarik data dari Master Data Produk"
                   >
-                    <option value="">-- Pilih Master Produk (Opsional) --</option>
-                    {state.products
-                      .filter((p) => p.active && !p.isService)
-                      .slice(0, 60)
-                      .map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.sku} · {p.name}
-                        </option>
-                      ))}
+                    <option value="">-- Pilih Produk Master Data --</option>
+                    {activeProductsForImport.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.sku} · {p.name}
+                        {p.brand ? ` (${p.brand})` : ''}
+                      </option>
+                    ))}
                   </NativeSelect>
                 </div>
               )}
 
-              {/* Photo Upload + Preview */}
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-start">
-                <div className="sm:col-span-5">
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    Foto Produk
-                  </label>
-                  <div className="rounded-xl border border-slate-200 overflow-hidden bg-slate-50">
-                    <CatalogProductImage
-                      src={itemForm.previewObjectUrl || itemForm.imageUrl}
-                      alt={itemForm.name || 'Preview Produk'}
-                      categoryName={
-                        sortedCategories.find((c) => c.id === itemForm.categoryId)?.name
+              {/* Section 1: Cascading Hierarchy L1 -> L2 -> L3 + Brand */}
+              <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-[#0B1B3A]">
+                    Hierarki Kategori (Level 1 → Level 2 → Level 3) &amp; Brand
+                  </span>
+                </div>
+
+                {quickCreateTarget && (
+                  <div className="flex flex-col sm:flex-row gap-2 rounded-lg border border-[#1B5E99]/30 bg-white p-2.5">
+                    <Input
+                      value={quickCreateName}
+                      onChange={(e) => setQuickCreateName(e.target.value)}
+                      placeholder={
+                        quickCreateTarget === 'BRAND'
+                          ? 'Nama Brand baru (ex: Schneider Electric)'
+                          : quickCreateTarget === 'L1'
+                            ? 'Nama Kategori Utama (L1)'
+                            : quickCreateTarget === 'L2'
+                              ? 'Nama Sub-Kategori (L2)'
+                              : 'Nama Sub-Sub-Kategori (L3)'
                       }
-                      aspectClassName="aspect-[4/3]"
+                      className="text-xs"
                     />
-                    <div className="p-2 bg-white border-t border-slate-200 flex items-center gap-1.5">
-                      <input
-                        ref={fileInputRef}
-                        type="file"
-                        accept="image/*"
-                        onChange={handlePhotoFileChange}
-                        className="hidden"
-                      />
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={quickCreateSaving || !quickCreateName.trim()}
+                        onClick={() => void handleQuickCreateHierarchyOrBrand()}
+                      >
+                        {quickCreateSaving ? 'Menyimpan...' : 'Simpan'}
+                      </Button>
                       <Button
                         type="button"
                         variant="outline"
                         size="sm"
-                        onClick={() => fileInputRef.current?.click()}
-                        className="flex-1 gap-1.5 text-xs"
+                        onClick={() => {
+                          setQuickCreateTarget(null);
+                          setQuickCreateName('');
+                        }}
                       >
-                        <ImagePlus className="h-3.5 w-3.5" />
-                        {itemForm.previewObjectUrl || itemForm.imageUrl
-                          ? 'Ganti Foto'
-                          : 'Upload Foto'}
+                        Batal
                       </Button>
-                      {(itemForm.previewObjectUrl || itemForm.imageUrl) && (
+                    </div>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-[11px] font-semibold text-slate-700">
+                        Kategori L1 <span className="text-rose-600">*</span>
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setQuickCreateTarget('L1')}
+                        className="text-[11px] font-semibold text-[#1B5E99] hover:underline cursor-pointer"
+                      >
+                        + Buat
+                      </button>
+                    </div>
+                    <NativeSelect
+                      value={itemForm.categoryId}
+                      onChange={(e) =>
+                        setItemForm({
+                          ...itemForm,
+                          categoryId: e.target.value,
+                          subCategoryId: '',
+                          subSubCategoryId: '',
+                        })
+                      }
+                      required
+                      className="bg-white text-xs"
+                    >
+                      <option value="">-- Pilih Level 1 --</option>
+                      {l1Categories.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </NativeSelect>
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-[11px] font-semibold text-slate-700">
+                        Sub-Kategori L2
+                      </label>
+                      <button
+                        type="button"
+                        disabled={!itemForm.categoryId}
+                        onClick={() => setQuickCreateTarget('L2')}
+                        className="text-[11px] font-semibold text-[#1B5E99] hover:underline disabled:opacity-40 cursor-pointer"
+                      >
+                        + Buat
+                      </button>
+                    </div>
+                    <NativeSelect
+                      value={itemForm.subCategoryId}
+                      disabled={!itemForm.categoryId}
+                      onChange={(e) =>
+                        setItemForm({
+                          ...itemForm,
+                          subCategoryId: e.target.value,
+                          subSubCategoryId: '',
+                        })
+                      }
+                      className="bg-white text-xs"
+                    >
+                      <option value="">-- Opsional L2 --</option>
+                      {l2OptionsForForm.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </NativeSelect>
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-[11px] font-semibold text-slate-700">
+                        Sub-Sub L3
+                      </label>
+                      <button
+                        type="button"
+                        disabled={!itemForm.subCategoryId}
+                        onClick={() => setQuickCreateTarget('L3')}
+                        className="text-[11px] font-semibold text-[#1B5E99] hover:underline disabled:opacity-40 cursor-pointer"
+                      >
+                        + Buat
+                      </button>
+                    </div>
+                    <NativeSelect
+                      value={itemForm.subSubCategoryId}
+                      disabled={!itemForm.subCategoryId}
+                      onChange={(e) =>
+                        setItemForm({
+                          ...itemForm,
+                          subSubCategoryId: e.target.value,
+                        })
+                      }
+                      className="bg-white text-xs"
+                    >
+                      <option value="">-- Opsional L3 --</option>
+                      {l3OptionsForForm.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </NativeSelect>
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-[11px] font-semibold text-slate-700">
+                        Brand / Merek
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setQuickCreateTarget('BRAND')}
+                        className="text-[11px] font-semibold text-[#1B5E99] hover:underline cursor-pointer"
+                      >
+                        + Buat
+                      </button>
+                    </div>
+                    <NativeSelect
+                      value={itemForm.brand}
+                      onChange={(e) => setItemForm({ ...itemForm, brand: e.target.value })}
+                      className="bg-white text-xs"
+                    >
+                      <option value="">-- Tanpa Brand --</option>
+                      {effectiveBrands.map((b) => (
+                        <option key={b.id} value={b.name}>
+                          {b.name}
+                        </option>
+                      ))}
+                    </NativeSelect>
+                  </div>
+                </div>
+              </div>
+
+              {/* Section 2: Product Core Fields */}
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                <div className="sm:col-span-6">
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Nama Barang / Produk <span className="text-rose-600">*</span>
+                  </label>
+                  <Input
+                    value={itemForm.name}
+                    onChange={(e) => setItemForm({ ...itemForm, name: e.target.value })}
+                    placeholder="Contoh: Helm Proyek Safety MSA V-Gard Kuning"
+                    required
+                  />
+                </div>
+                <div className="sm:col-span-3">
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Kode / SKU
+                  </label>
+                  <Input
+                    value={itemForm.sku}
+                    onChange={(e) => setItemForm({ ...itemForm, sku: e.target.value })}
+                    placeholder="Contoh: PPE-001"
+                  />
+                </div>
+                <div className="sm:col-span-3">
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Satuan (UoM)
+                  </label>
+                  <Input
+                    value={itemForm.unitLabel}
+                    onChange={(e) => setItemForm({ ...itemForm, unitLabel: e.target.value })}
+                    placeholder="PCS / SET / BOX"
+                  />
+                </div>
+                <div className="sm:col-span-6">
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Highlight / Spesifikasi Singkat
+                  </label>
+                  <Input
+                    value={itemForm.highlights}
+                    onChange={(e) => setItemForm({ ...itemForm, highlights: e.target.value })}
+                    placeholder="Contoh: SNI · Garansi 1 Tahun · Ready Stock"
+                  />
+                </div>
+                <div className="sm:col-span-4">
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Catatan Penawaran Internal (Opsional)
+                  </label>
+                  <Input
+                    value={itemForm.priceDisplay}
+                    onChange={(e) => setItemForm({ ...itemForm, priceDisplay: e.target.value })}
+                    placeholder="Hanya tampil di admin internal"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Urutan
+                  </label>
+                  <Input
+                    type="number"
+                    min={1}
+                    value={itemForm.sortOrder}
+                    onChange={(e) =>
+                      setItemForm({
+                        ...itemForm,
+                        sortOrder: Math.max(1, Number(e.target.value) || 1),
+                      })
+                    }
+                  />
+                </div>
+              </div>
+
+              {/* Section 3: Multi-Photo Compressed Gallery */}
+              <div className="rounded-xl border border-slate-200 p-3.5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-semibold text-[#0B1B3A] flex items-center gap-1.5">
+                      <ImagePlus className="h-3.5 w-3.5 text-[#1B5E99]" />
+                      Galeri Foto Produk (Auto-Compress ke ~95 KB WebP/JPEG)
+                    </div>
+                    <p className="text-[11px] text-slate-500">
+                      Foto pertama menjadi sampul (#1 Cover). Upload beberapa foto sekaligus atau tambahkan URL.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      onChange={(e) => {
+                        void handlePhotoFilesSelected(e.target.files);
+                        e.target.value = '';
+                      }}
+                      className="hidden"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={compressingPhotos}
+                      onClick={() => fileInputRef.current?.click()}
+                      className="gap-1.5 text-xs"
+                    >
+                      <Upload className="h-3.5 w-3.5" />
+                      {compressingPhotos ? 'Mengompresi...' : 'Upload Foto (Multi)'}
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="flex gap-2">
+                  <Input
+                    value={manualImageUrlInput}
+                    onChange={(e) => setManualImageUrlInput(e.target.value)}
+                    placeholder="Atau tempel URL foto alternatif https://..."
+                    className="text-xs"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={!manualImageUrlInput.trim()}
+                    onClick={handleAddManualImageUrl}
+                  >
+                    Tambah URL
+                  </Button>
+                </div>
+
+                {itemForm.galleryEntries.length > 0 && (
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    {itemForm.galleryEntries.map((entry, idx) => (
+                      <div
+                        key={entry.id}
+                        className="rounded-xl border border-slate-200 bg-slate-50 overflow-hidden flex flex-col"
+                      >
+                        <div className="relative aspect-[4/3] bg-white">
+                          <img
+                            src={entry.url}
+                            alt={`Foto produk ${idx + 1}`}
+                            className="h-full w-full object-cover"
+                          />
+                          {idx === 0 && (
+                            <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-[#0B1B3A] text-[#D9AA32] text-[9px] font-bold uppercase">
+                              #1 Cover
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setItemForm({
+                                ...itemForm,
+                                galleryEntries: itemForm.galleryEntries.filter(
+                                  (g) => g.id !== entry.id
+                                ),
+                              })
+                            }
+                            aria-label={`Hapus foto ${idx + 1}`}
+                            className="absolute top-1.5 right-1.5 h-6 w-6 rounded-full bg-white/90 text-rose-600 flex items-center justify-center shadow hover:bg-rose-50 cursor-pointer"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        </div>
+                        <div className="px-2 py-1.5 bg-white border-t border-slate-100 flex items-center justify-between gap-1 text-[10px]">
+                          <span className="text-emerald-700 font-medium truncate">
+                            {entry.compressionBadge || `Foto #${idx + 1}`}
+                          </span>
+                          {idx > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const target = itemForm.galleryEntries[idx];
+                                setItemForm({
+                                  ...itemForm,
+                                  galleryEntries: [
+                                    target,
+                                    ...itemForm.galleryEntries.filter((_, i) => i !== idx),
+                                  ],
+                                });
+                              }}
+                              className="text-[#1B5E99] font-semibold hover:underline shrink-0 cursor-pointer"
+                            >
+                              Cover
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Section 4: Rich Text Description Editor */}
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-slate-700">
+                  Deskripsi Barang (Format Kaya ala Word) <span className="text-rose-600">*</span>
+                </label>
+                <RichTextDescriptionEditor
+                  value={itemForm.descriptionHtml}
+                  onChange={(html) => {
+                    const plain = richHtmlToPlainText(html);
+                    setItemForm({
+                      ...itemForm,
+                      descriptionHtml: html,
+                      description: plain || itemForm.description,
+                    });
+                  }}
+                  ariaLabel="Deskripsi lengkap produk E-Katalog"
+                />
+              </div>
+
+              {/* Section 5: Variations Builder */}
+              <div className="rounded-xl border border-slate-200 p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-semibold text-[#0B1B3A]">
+                      Variasi / Tipe Produk (Opsional)
+                    </div>
+                    <p className="text-[11px] text-slate-500">
+                      Ditampilkan di detail katalog &amp; ringkasan spesifikasi brosur PDF.
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      setItemForm({
+                        ...itemForm,
+                        variants: [
+                          ...itemForm.variants,
+                          {
+                            id: `var_${Date.now()}_${itemForm.variants.length}`,
+                            attributeType: 'Warna',
+                            name: '',
+                            sku: '',
+                          },
+                        ],
+                      })
+                    }
+                    className="gap-1"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Tambah Variasi
+                  </Button>
+                </div>
+                {itemForm.variants.length > 0 && (
+                  <div className="space-y-2">
+                    {itemForm.variants.map((variant, vIdx) => (
+                      <div
+                        key={variant.id}
+                        className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center rounded-lg border border-slate-200 bg-slate-50 p-2"
+                      >
+                        <Input
+                          placeholder="Atribut (Warna/Ukuran)"
+                          value={variant.attributeType}
+                          onChange={(e) =>
+                            setItemForm({
+                              ...itemForm,
+                              variants: itemForm.variants.map((v, idx) =>
+                                idx === vIdx ? { ...v, attributeType: e.target.value } : v
+                              ),
+                            })
+                          }
+                          className="sm:col-span-3 bg-white text-xs"
+                        />
+                        <Input
+                          placeholder="Nama Variasi (ex: Kuning, XL, 220V)"
+                          value={variant.name}
+                          onChange={(e) =>
+                            setItemForm({
+                              ...itemForm,
+                              variants: itemForm.variants.map((v, idx) =>
+                                idx === vIdx ? { ...v, name: e.target.value } : v
+                              ),
+                            })
+                          }
+                          className="sm:col-span-5 bg-white text-xs"
+                        />
+                        <Input
+                          placeholder="SKU Varian (Opsional)"
+                          value={variant.sku || ''}
+                          onChange={(e) =>
+                            setItemForm({
+                              ...itemForm,
+                              variants: itemForm.variants.map((v, idx) =>
+                                idx === vIdx ? { ...v, sku: e.target.value } : v
+                              ),
+                            })
+                          }
+                          className="sm:col-span-3 bg-white text-xs"
+                        />
                         <Button
                           type="button"
                           variant="ghost"
@@ -807,183 +1595,18 @@ export function CatalogView({ erp, onOpenPublicPreview }: CatalogViewProps) {
                           onClick={() =>
                             setItemForm({
                               ...itemForm,
-                              photoFile: null,
-                              imageUrl: '',
-                              previewObjectUrl: '',
+                              variants: itemForm.variants.filter((_, idx) => idx !== vIdx),
                             })
                           }
-                          className="text-rose-600 px-2"
-                          title="Hapus foto"
+                          aria-label={`Hapus variasi ${vIdx + 1}`}
+                          className="sm:col-span-1 text-rose-600"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </Button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="sm:col-span-7 space-y-3">
-                  <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <label className="text-xs font-semibold text-slate-700">
-                        Kategori Produk <span className="text-rose-600">*</span>
-                      </label>
-                      <button
-                        type="button"
-                        onClick={() => setShowQuickCategoryBox((v) => !v)}
-                        className="text-[11px] font-semibold text-[#1B5E99] hover:underline cursor-pointer"
-                      >
-                        {showQuickCategoryBox ? 'Batal' : '+ Buat Kategori Baru'}
-                      </button>
-                    </div>
-                    {showQuickCategoryBox ? (
-                      <div className="flex gap-1.5">
-                        <Input
-                          value={quickNewCategoryName}
-                          onChange={(e) => setQuickNewCategoryName(e.target.value)}
-                          placeholder="Nama kategori baru, misal: Elektronik & IT"
-                        />
-                        <Button
-                          type="button"
-                          size="sm"
-                          onClick={() => void handleQuickCreateCategory()}
-                        >
-                          Simpan
-                        </Button>
                       </div>
-                    ) : (
-                      <NativeSelect
-                        value={itemForm.categoryId}
-                        onChange={(e) =>
-                          setItemForm({ ...itemForm, categoryId: e.target.value })
-                        }
-                        required
-                      >
-                        <option value="">-- Pilih Kategori Katalog --</option>
-                        {sortedCategories.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name}
-                          </option>
-                        ))}
-                      </NativeSelect>
-                    )}
+                    ))}
                   </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Nama Barang / Produk <span className="text-rose-600">*</span>
-                    </label>
-                    <Input
-                      value={itemForm.name}
-                      onChange={(e) => setItemForm({ ...itemForm, name: e.target.value })}
-                      placeholder="Contoh: Helm Proyek Safety MSA V-Gard Kuning"
-                      required
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Kode / SKU (Opsional)
-                      </label>
-                      <Input
-                        value={itemForm.sku}
-                        onChange={(e) => setItemForm({ ...itemForm, sku: e.target.value })}
-                        placeholder="Contoh: PPE-001"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Satuan (Opsional)
-                      </label>
-                      <Input
-                        value={itemForm.unitLabel}
-                        onChange={(e) =>
-                          setItemForm({ ...itemForm, unitLabel: e.target.value })
-                        }
-                        placeholder="PCS / SET / BOX"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Info Harga / Penawaran (Opsional)
-                      </label>
-                      <Input
-                        value={itemForm.priceDisplay}
-                        onChange={(e) =>
-                          setItemForm({ ...itemForm, priceDisplay: e.target.value })
-                        }
-                        placeholder="Contoh: Rp 135.000 / Pcs"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Urutan Tampil
-                      </label>
-                      <Input
-                        type="number"
-                        min={1}
-                        value={itemForm.sortOrder}
-                        onChange={(e) =>
-                          setItemForm({
-                            ...itemForm,
-                            sortOrder: Math.max(1, Number(e.target.value) || 1),
-                          })
-                        }
-                      />
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Deskripsi Barang <span className="text-rose-600">*</span>
-                </label>
-                <Textarea
-                  rows={3}
-                  value={itemForm.description}
-                  onChange={(e) =>
-                    setItemForm({ ...itemForm, description: e.target.value })
-                  }
-                  placeholder="Jelaskan spesifikasi utama, kegunaan, material, atau keunggulan produk ini untuk klien..."
-                  required
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Highlight / Spesifikasi Singkat (Opsional)
-                  </label>
-                  <Input
-                    value={itemForm.highlights}
-                    onChange={(e) =>
-                      setItemForm({ ...itemForm, highlights: e.target.value })
-                    }
-                    placeholder="Contoh: SNI · Garansi 1 Tahun · Ready Stock"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    URL Foto Alternatif (Opsional)
-                  </label>
-                  <Input
-                    value={itemForm.imageUrl}
-                    onChange={(e) =>
-                      setItemForm({
-                        ...itemForm,
-                        imageUrl: e.target.value,
-                        previewObjectUrl: e.target.value,
-                        photoFile: null,
-                      })
-                    }
-                    placeholder="https://... (jika tidak upload file)"
-                  />
-                </div>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center gap-5 pt-1">
@@ -996,7 +1619,7 @@ export function CatalogView({ erp, onOpenPublicPreview }: CatalogViewProps) {
                     }
                     className="h-4 w-4 rounded border-slate-300 text-[#1B5E99]"
                   />
-                  <span>Tayangkan di Link Publik & Brosur PDF</span>
+                  <span>Tayangkan di Link Publik &amp; Brosur PDF</span>
                 </label>
                 <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
                   <input
@@ -1029,23 +1652,23 @@ export function CatalogView({ erp, onOpenPublicPreview }: CatalogViewProps) {
       )}
 
       {/* ===================================================================== */}
-      {/* CATEGORY MANAGER MODAL                                                */}
+      {/* CATEGORY HIERARCHY MANAGER MODAL (L1 -> L2 -> L3)                     */}
       {/* ===================================================================== */}
       {categoryModalOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1B3A]/65 backdrop-blur-[1px] p-3 sm:p-5"
           role="dialog"
           aria-modal="true"
-          aria-label="Kelola Kategori E-Katalog"
+          aria-label="Kelola Kategori Hierarki E-Katalog"
         >
-          <div className="bg-white rounded-xl border border-slate-200 shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+          <div className="bg-white rounded-xl border border-slate-200 shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden">
             <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
               <div>
                 <h3 className="text-base font-bold text-[#0B1B3A]">
-                  Kelola Kategori E-Katalog
+                  Kelola Hierarki Kategori (L1 → L2 → L3)
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Atur nama kategori, deskripsi singkat, dan urutan tampil pada halaman publik & PDF.
+                  Tersinkron langsung dengan Master Data &amp; E-Katalog Publik.
                 </p>
               </div>
               <button
@@ -1065,7 +1688,7 @@ export function CatalogView({ erp, onOpenPublicPreview }: CatalogViewProps) {
               >
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold uppercase tracking-wider text-[#1B5E99]">
-                    {categoryForm.isNew ? 'Tambah Kategori Baru' : 'Edit Kategori Terpilih'}
+                    {categoryForm.isNew ? 'Tambah Node Kategori Baru' : 'Edit Node Kategori'}
                   </span>
                   {!categoryForm.isNew && (
                     <button
@@ -1073,6 +1696,7 @@ export function CatalogView({ erp, onOpenPublicPreview }: CatalogViewProps) {
                       onClick={() =>
                         setCategoryForm({
                           ...EMPTY_CATEGORY_FORM,
+                          parentL1Id: l1Categories[0]?.id || '',
                           sortOrder: sortedCategories.length + 1,
                         })
                       }
@@ -1080,6 +1704,90 @@ export function CatalogView({ erp, onOpenPublicPreview }: CatalogViewProps) {
                     >
                       Batal Edit
                     </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div className={categoryForm.level === 1 ? 'sm:col-span-3' : ''}>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Level Hierarki
+                    </label>
+                    <NativeSelect
+                      value={String(categoryForm.level)}
+                      disabled={!categoryForm.isNew}
+                      onChange={(e) => {
+                        const lvl = Number(e.target.value) as 1 | 2 | 3;
+                        const firstL1 = categoryForm.parentL1Id || l1Categories[0]?.id || '';
+                        const firstL2 =
+                          lvl === 3 && firstL1
+                            ? getCategoriesByLevel(state.catalogCategories, 2, firstL1)[0]?.id || ''
+                            : '';
+                        setCategoryForm({
+                          ...categoryForm,
+                          level: lvl,
+                          parentL1Id: firstL1,
+                          parentL2Id: firstL2,
+                        });
+                      }}
+                      className="bg-white"
+                    >
+                      <option value="1">Level 1 — Kategori Utama</option>
+                      <option value="2">Level 2 — Sub-Kategori</option>
+                      <option value="3">Level 3 — Sub-Sub-Kategori</option>
+                    </NativeSelect>
+                  </div>
+                  {categoryForm.level >= 2 && (
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        Induk Level 1
+                      </label>
+                      <NativeSelect
+                        value={categoryForm.parentL1Id}
+                        onChange={(e) => {
+                          const l1 = e.target.value;
+                          const nextL2 =
+                            getCategoriesByLevel(state.catalogCategories, 2, l1)[0]?.id || '';
+                          setCategoryForm({
+                            ...categoryForm,
+                            parentL1Id: l1,
+                            parentL2Id: nextL2,
+                          });
+                        }}
+                        className="bg-white"
+                      >
+                        <option value="">-- Pilih Level 1 --</option>
+                        {l1Categories.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </NativeSelect>
+                    </div>
+                  )}
+                  {categoryForm.level === 3 && (
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        Induk Level 2
+                      </label>
+                      <NativeSelect
+                        value={categoryForm.parentL2Id}
+                        onChange={(e) =>
+                          setCategoryForm({ ...categoryForm, parentL2Id: e.target.value })
+                        }
+                        className="bg-white"
+                      >
+                        <option value="">-- Pilih Level 2 --</option>
+                        {getCategoriesByLevel(
+                          state.catalogCategories,
+                          2,
+                          categoryForm.parentL1Id
+                        ).map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </NativeSelect>
+                    </div>
                   )}
                 </div>
 
@@ -1152,70 +1860,146 @@ export function CatalogView({ erp, onOpenPublicPreview }: CatalogViewProps) {
 
               <div className="space-y-2">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                  Daftar Kategori ({sortedCategories.length})
+                  Struktur Hierarki Kategori ({sortedCategories.length})
                 </h4>
-                {sortedCategories.length === 0 ? (
+                {l1Categories.length === 0 ? (
                   <p className="text-xs text-slate-500 py-4 text-center">
-                    Belum ada kategori katalog. Tambahkan di atas.
+                    Belum ada kategori katalog. Tambahkan Level 1 di atas.
                   </p>
                 ) : (
                   <div className="divide-y divide-slate-200 border border-slate-200 rounded-xl overflow-hidden">
-                    {sortedCategories.map((cat) => {
-                      const count = state.catalogItems.filter(
-                        (i) => i.categoryId === cat.id
-                      ).length;
+                    {l1Categories.map((l1) => {
+                      const l2List = getCategoriesByLevel(state.catalogCategories, 2, l1.id);
+                      const l1Count = state.catalogItems.filter((i) => i.categoryId === l1.id).length;
                       return (
-                        <div
-                          key={cat.id}
-                          className="p-3 bg-white flex items-center justify-between gap-3"
-                        >
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-2">
-                              <span className="text-[11px] font-mono font-bold text-[#1B5E99]">
-                                #{cat.sortOrder}
-                              </span>
-                              <span className="text-sm font-semibold text-[#0B1B3A] truncate">
-                                {cat.name}
-                              </span>
-                              {!cat.active && (
-                                <span className="text-[10px] font-medium text-slate-400">
-                                  (Nonaktif)
+                        <div key={l1.id} className="bg-white">
+                          <div className="p-3 bg-slate-50/70 flex items-center justify-between gap-3">
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2">
+                                <span className="px-1.5 py-0.5 rounded bg-[#0B1B3A] text-white text-[10px] font-bold">
+                                  L1
                                 </span>
+                                <span className="text-[11px] font-mono font-bold text-[#1B5E99]">
+                                  #{l1.sortOrder}
+                                </span>
+                                <span className="text-sm font-semibold text-[#0B1B3A] truncate">
+                                  {l1.name}
+                                </span>
+                              </div>
+                              {l1.description && (
+                                <p className="text-xs text-slate-500 truncate mt-0.5">
+                                  {l1.description}
+                                </p>
                               )}
                             </div>
-                            {cat.description && (
-                              <p className="text-xs text-slate-500 truncate mt-0.5">
-                                {cat.description}
-                              </p>
-                            )}
+                            <div className="flex items-center gap-2 shrink-0">
+                              <span className="text-xs font-mono text-slate-500">
+                                {l1Count} item
+                              </span>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => handleOpenCategoryModal(l1)}
+                              >
+                                Edit
+                              </Button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setDeleteTarget({
+                                    kind: 'category',
+                                    id: l1.id,
+                                    label: l1.name,
+                                  })
+                                }
+                                className="p-1.5 rounded text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                                aria-label={`Hapus kategori ${l1.name}`}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            </div>
                           </div>
-                          <div className="flex items-center gap-2 shrink-0">
-                            <span className="text-xs font-mono text-slate-500">
-                              {count} item
-                            </span>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={() => handleOpenCategoryModal(cat)}
-                            >
-                              Edit
-                            </Button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setDeleteTarget({
-                                  kind: 'category',
-                                  id: cat.id,
-                                  label: cat.name,
-                                })
-                              }
-                              className="p-1.5 rounded text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
-                              aria-label={`Hapus kategori ${cat.name}`}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </button>
-                          </div>
+
+                          {l2List.map((l2) => {
+                            const l3List = getCategoriesByLevel(state.catalogCategories, 3, l2.id);
+                            return (
+                              <div key={l2.id} className="border-t border-slate-100">
+                                <div className="pl-8 pr-3 py-2 flex items-center justify-between gap-2">
+                                  <div className="min-w-0 flex items-center gap-2">
+                                    <span className="px-1.5 py-0.5 rounded bg-[#1B5E99]/15 text-[#1B5E99] text-[10px] font-bold">
+                                      L2
+                                    </span>
+                                    <span className="text-xs font-semibold text-slate-800 truncate">
+                                      {l2.name}
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      size="sm"
+                                      onClick={() => handleOpenCategoryModal(l2)}
+                                    >
+                                      Edit
+                                    </Button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setDeleteTarget({
+                                          kind: 'category',
+                                          id: l2.id,
+                                          label: `${l1.name} › ${l2.name}`,
+                                        })
+                                      }
+                                      className="p-1 rounded text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                                      aria-label={`Hapus sub-kategori ${l2.name}`}
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                    </button>
+                                  </div>
+                                </div>
+
+                                {l3List.map((l3) => (
+                                  <div
+                                    key={l3.id}
+                                    className="pl-14 pr-3 py-1.5 border-t border-slate-50 flex items-center justify-between gap-2 text-xs"
+                                  >
+                                    <div className="min-w-0 flex items-center gap-2">
+                                      <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold">
+                                        L3
+                                      </span>
+                                      <span className="text-slate-700 truncate">{l3.name}</span>
+                                    </div>
+                                    <div className="flex items-center gap-1 shrink-0">
+                                      <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="sm"
+                                        onClick={() => handleOpenCategoryModal(l3)}
+                                      >
+                                        Edit
+                                      </Button>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setDeleteTarget({
+                                            kind: 'category',
+                                            id: l3.id,
+                                            label: `${l1.name} › ${l2.name} › ${l3.name}`,
+                                          })
+                                        }
+                                        className="p-1 rounded text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                                        aria-label={`Hapus sub-sub-kategori ${l3.name}`}
+                                      >
+                                        <Trash2 className="h-3.5 w-3.5" />
+                                      </button>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            );
+                          })}
                         </div>
                       );
                     })}

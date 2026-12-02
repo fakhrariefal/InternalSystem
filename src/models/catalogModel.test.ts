@@ -6,6 +6,11 @@ import {
   extractPublicCatalogCompanyId,
   filterCatalogGroupsBySelectedIds,
   formatCatalogMetaLine,
+  formatVariantsSummary,
+  getCategoriesByLevel,
+  getCategoryPathLabels,
+  getEffectiveCatalogBrands,
+  getItemGalleryImages,
   groupCatalogByCategories,
   isPublicCatalogLocation,
   toggleCatalogCategorySelection,
@@ -13,6 +18,12 @@ import {
   validateCatalogCategoryInput,
   validateCatalogItemInput,
 } from './catalogModel';
+import {
+  richHtmlToPlainText,
+  richHtmlToStructuredLines,
+  sanitizeRichHtml,
+} from './richTextSanitizer';
+import { formatFileSizeLabel } from '../utils/mediaUtils';
 import type { CatalogCategory, CatalogItem } from './types';
 
 test('buildPublicCatalogUrl strips autostart and appends company UUID only when valid', () => {
@@ -237,4 +248,134 @@ test('interactive item & category selection helpers and group renumbering work d
   assert.equal(customGroups[0].category.id, 'c2');
   assert.equal(customGroups[0].items.length, 1);
 });
+
+test('hierarchy L1/L2/L3 helpers, brand merging, gallery deduplication, and variant summaries work accurately', () => {
+  const cats: CatalogCategory[] = [
+    {
+      id: 'l1-apd',
+      name: 'Safety APD',
+      description: 'Alat Pelindung Diri',
+      level: 1,
+      parentId: null,
+      sortOrder: 1,
+      active: true,
+      createdBy: 'u1',
+      createdAt: '',
+      updatedAt: '',
+    },
+    {
+      id: 'l2-head',
+      name: 'Pelindung Kepala',
+      description: '',
+      level: 2,
+      parentId: 'l1-apd',
+      sortOrder: 2,
+      active: true,
+      createdBy: 'u1',
+      createdAt: '',
+      updatedAt: '',
+    },
+    {
+      id: 'l3-vgard',
+      name: 'Helm Proyek V-Gard',
+      description: '',
+      level: 3,
+      parentId: 'l2-head',
+      sortOrder: 3,
+      active: true,
+      createdBy: 'u1',
+      createdAt: '',
+      updatedAt: '',
+    },
+  ];
+
+  assert.equal(getCategoriesByLevel(cats, 1).length, 1);
+  assert.equal(getCategoriesByLevel(cats, 2, 'l1-apd').length, 1);
+  assert.equal(getCategoriesByLevel(cats, 3, 'l2-head').length, 1);
+  assert.deepEqual(getCategoryPathLabels(cats, 'l1-apd', 'l2-head', 'l3-vgard'), [
+    'Safety APD',
+    'Pelindung Kepala',
+    'Helm Proyek V-Gard',
+  ]);
+
+  const brands = getEffectiveCatalogBrands(
+    [{ id: 'b1', name: 'MSA Safety', active: true }],
+    [{ brand: 'Schneider Electric' }],
+    [{ brand: 'msa safety' }, { brand: '3M Indonesia' }]
+  );
+  assert.deepEqual(
+    brands.map((b) => b.name),
+    ['3M Indonesia', 'MSA Safety', 'Schneider Electric']
+  );
+
+  assert.deepEqual(
+    getItemGalleryImages({
+      imageUrl: 'https://cdn.example/cover.webp',
+      galleryImages: ['https://cdn.example/cover.webp', 'https://cdn.example/side.webp', ''],
+    }),
+    ['https://cdn.example/cover.webp', 'https://cdn.example/side.webp']
+  );
+
+  assert.equal(
+    formatVariantsSummary([
+      { id: 'v1', attributeType: 'Warna', name: 'Kuning', sku: 'H-KNG' },
+      { id: 'v2', attributeType: 'Warna', name: 'Putih' },
+    ]),
+    'Warna: Kuning · Warna: Putih'
+  );
+
+  const items: CatalogItem[] = [
+    {
+      id: 'it-1',
+      categoryId: 'l1-apd',
+      categoryName: 'Safety APD',
+      subCategoryId: 'l2-head',
+      subCategoryName: 'Pelindung Kepala',
+      subSubCategoryId: 'l3-vgard',
+      subSubCategoryName: 'Helm Proyek V-Gard',
+      brand: 'MSA Safety',
+      name: 'Helm V-Gard Kuning',
+      description: 'Helm safety proyek',
+      isFeatured: true,
+      published: true,
+      sortOrder: 1,
+      createdBy: 'u1',
+      createdAt: '',
+      updatedAt: '',
+    },
+  ];
+
+  assert.equal(
+    groupCatalogByCategories(cats, items, {
+      categoryId: 'l1-apd',
+      subCategoryId: 'l2-head',
+      subSubCategoryId: 'l3-vgard',
+      brand: 'MSA Safety',
+    }).length,
+    1
+  );
+  assert.equal(
+    groupCatalogByCategories(cats, items, { brand: '3M' }).length,
+    0
+  );
+});
+
+test('richTextSanitizer strips scripts/handlers and converts structured lines cleanly, plus file size formatting', () => {
+  const dirty = '<script>alert(1)</script><p onclick="evil()"><strong>Helm</strong> Proyek</p><ul><li>Tahan Benturan</li></ul>';
+  const clean = sanitizeRichHtml(dirty);
+  assert.equal(clean.includes('<script>'), false);
+  assert.equal(clean.includes('onclick'), false);
+  assert.ok(clean.includes('Helm'));
+
+  assert.equal(richHtmlToPlainText('<h3>Judul</h3><p>Spesifikasi utama</p><ul><li>Poin</li></ul>'), 'Judul Spesifikasi utama Poin');
+  assert.deepEqual(richHtmlToStructuredLines('<p>Ringkas</p><ul><li>Poin A</li></ul>'), [
+    'Ringkas',
+    '• Poin A',
+  ]);
+
+  assert.equal(formatFileSizeLabel(512), '512 B');
+  assert.equal(formatFileSizeLabel(86016), '84 KB');
+  assert.equal(formatFileSizeLabel(1572864), '1.5 MB');
+});
+
 

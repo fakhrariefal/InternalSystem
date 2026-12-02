@@ -104,6 +104,7 @@ export function extractStoragePathFromUrl(
 
 export interface EntityWithMediaUrls {
   imageUrl?: string;
+  galleryImages?: string[];
   logoUrl?: string;
   nibDocUrl?: string;
   npwpDocUrl?: string;
@@ -128,6 +129,11 @@ export function collectEntityMediaUrls(
   for (const item of entities) {
     if (!item) continue;
     push(item.imageUrl);
+    if (Array.isArray(item.galleryImages)) {
+      for (const gImg of item.galleryImages) {
+        push(gImg);
+      }
+    }
     push(item.logoUrl);
     push(item.nibDocUrl);
     push(item.npwpDocUrl);
@@ -258,6 +264,49 @@ export async function fileToCompressedDataUrl(
 ): Promise<string> {
   const processed = await compressImageFile(file, options);
   return fileToDataUrl(processed);
+}
+
+export interface CatalogPhotoCompressionResult {
+  file: File;
+  dataUrl: string;
+  originalBytes: number;
+  compressedBytes: number;
+  savingsPercent: number;
+  outputMime: string;
+}
+
+export function formatFileSizeLabel(bytes: number): string {
+  const safe = Math.max(0, Number(bytes) || 0);
+  if (safe < 1024) return `${safe} B`;
+  if (safe < 1024 * 1024) return `${Math.round(safe / 1024)} KB`;
+  return `${(safe / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+export async function compressCatalogPhotoWithStats(
+  file: File,
+  options: CompressImageOptions = {}
+): Promise<CatalogPhotoCompressionResult> {
+  const originalBytes = file.size || 0;
+  const compressed = await compressImageFile(file, {
+    maxDimension: options.maxDimension ?? 1080,
+    targetBytes: options.targetBytes ?? 95 * 1024,
+    minQuality: options.minQuality ?? 0.45,
+    initialQuality: options.initialQuality ?? 0.82,
+  });
+  const dataUrl = await fileToDataUrl(compressed);
+  const compressedBytes = compressed.size || originalBytes;
+  const savingsPercent =
+    originalBytes > 0 && compressedBytes < originalBytes
+      ? Math.round(((originalBytes - compressedBytes) / originalBytes) * 100)
+      : 0;
+  return {
+    file: compressed,
+    dataUrl,
+    originalBytes,
+    compressedBytes,
+    savingsPercent,
+    outputMime: compressed.type || file.type || 'image/jpeg',
+  };
 }
 
 export function readSessionDraft<T>(key: string): T | null {

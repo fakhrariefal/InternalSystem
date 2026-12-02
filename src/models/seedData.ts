@@ -1378,6 +1378,15 @@ export function createInitialSeedState(): ErpState {
     taxRatePercent: 11,
     isPkp: true,
     supplierCategories: ['IT', 'Safety/MRO', 'Packaging', 'ATK'],
+    catalogBrands: [
+      { id: 'brand_msa', name: 'MSA Safety', description: 'Alat pelindung diri standar ANSI/ISEA', active: true },
+      { id: 'brand_schneider', name: 'Schneider Electric', description: 'Komponen panel & otomasi listrik', active: true },
+      { id: 'brand_makita', name: 'Makita', description: 'Power tools heavy-duty', active: true },
+      { id: 'brand_philips', name: 'Philips', description: 'Pencahayaan gudang & industri', active: true },
+      { id: 'brand_krusher', name: 'Krusher', description: 'Sepatu safety SNI', active: true },
+      { id: 'brand_skf', name: 'SKF', description: 'Bearing & maintenance part', active: true },
+      { id: 'brand_domestiq', name: 'Domestiq Pro', description: 'Custom packaging & industrial supply', active: true },
+    ],
     updatedBy: 'usr_superadmin_01',
     updatedAt: now,
   };
