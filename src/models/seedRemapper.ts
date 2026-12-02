@@ -324,8 +324,6 @@ export function remapSeedStateForCompany(
   const catalogCategories: CatalogCategory[] = (seed.catalogCategories || []).map((cc) => ({
     ...cc,
     id: idMap.get(cc.id)!,
-    parentId: cc.parentId ? idMap.get(cc.parentId) || cc.parentId : null,
-    level: cc.level ?? (cc.parentId ? 2 : 1),
     createdBy: safeActorId,
   }));
 
@@ -333,10 +331,6 @@ export function remapSeedStateForCompany(
     ...ci,
     id: idMap.get(ci.id)!,
     categoryId: idMap.get(ci.categoryId) || ci.categoryId,
-    subCategoryId: ci.subCategoryId ? idMap.get(ci.subCategoryId) || ci.subCategoryId : null,
-    subSubCategoryId: ci.subSubCategoryId
-      ? idMap.get(ci.subSubCategoryId) || ci.subSubCategoryId
-      : null,
     createdBy: safeActorId,
   }));
 

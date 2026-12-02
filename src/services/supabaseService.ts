@@ -21,10 +21,8 @@ import type {
   AccountingPeriodLock,
   AppNotification,
   AuditLog,
-  CatalogBrand,
   CatalogCategory,
   CatalogItem,
-  CatalogVariation,
   Category,
   ChartAccount,
   CompanySettings,
@@ -329,27 +327,23 @@ export async function uploadCatalogImage(
   if (!isCompressibleImageFile(file) && !file.type.startsWith('image/')) {
     throw new Error('File foto produk katalog harus berupa gambar (JPG, PNG, WEBP).');
   }
-  if (file.size > 20 * 1024 * 1024) {
-    throw new Error(`Ukuran gambar "${file.name}" melebihi batas 20 MB.`);
+  if (file.size > 15 * 1024 * 1024) {
+    throw new Error(`Ukuran gambar "${file.name}" melebihi batas 15 MB.`);
   }
   if (mode === 'preview') {
     return fileToCompressedDataUrl(file, {
-      maxDimension: 1200,
-      targetBytes: 95 * 1024,
-      initialQuality: 0.86,
-      minQuality: 0.54,
+      maxDimension: 720,
+      targetBytes: 85 * 1024,
     });
   }
   try {
     return await uploadFileToStorage('catalog', file, companyId);
   } catch {
     const compressed = await fileToCompressedDataUrl(file, {
-      maxDimension: 1200,
-      targetBytes: 95 * 1024,
-      initialQuality: 0.86,
-      minQuality: 0.54,
+      maxDimension: 720,
+      targetBytes: 85 * 1024,
     });
-    if (compressed.length <= 280000) {
+    if (compressed.length <= 250000) {
       return compressed;
     }
     throw new Error('Foto katalog terlalu besar untuk disimpan. Gunakan resolusi gambar lebih kecil.');
@@ -397,9 +391,6 @@ function mapCompanyRow(row: Record<string, unknown>): CompanySettings {
     supplierCategories: Array.isArray(row.supplier_categories)
       ? (row.supplier_categories as string[])
       : ['IT', 'Safety/MRO', 'Packaging', 'ATK'],
-    catalogBrands: Array.isArray(row.catalog_brands)
-      ? (row.catalog_brands as CatalogBrand[])
-      : undefined,
     initialSeedCompleted: row.initial_seed_completed !== false,
     updatedBy: str(row.updated_by),
     updatedAt: iso(row.updated_at),
@@ -888,14 +879,10 @@ function mapNotificationRow(row: Record<string, unknown>): AppNotification {
 }
 
 function mapCatalogCategoryRow(row: Record<string, unknown>): CatalogCategory {
-  const rawLevel = num(row.level, 1);
-  const level: 1 | 2 | 3 = rawLevel === 2 ? 2 : rawLevel === 3 ? 3 : 1;
   return {
     id: str(row.id),
     name: str(row.name),
     description: str(row.description),
-    parentId: row.parent_id ? str(row.parent_id) : null,
-    level,
     sortOrder: num(row.sort_order, 1),
     active: row.active !== false,
     createdBy: str(row.created_by),
@@ -905,35 +892,17 @@ function mapCatalogCategoryRow(row: Record<string, unknown>): CatalogCategory {
 }
 
 function mapCatalogItemRow(row: Record<string, unknown>): CatalogItem {
-  const galleryImages = Array.isArray(row.gallery_images)
-    ? (row.gallery_images as unknown[]).map((u) => str(u)).filter(Boolean)
-    : [];
-  const primaryImage = str(row.image_url) || galleryImages[0] || '';
-  const variants = Array.isArray(row.variants)
-    ? (row.variants as CatalogVariation[]).filter(
-        (v) => v && typeof v === 'object' && str(v.name).trim().length > 0
-      )
-    : [];
-
   return {
     id: str(row.id),
     categoryId: str(row.category_id),
     categoryName: str(row.category_name),
-    subCategoryId: row.sub_category_id ? str(row.sub_category_id) : null,
-    ...(row.sub_category_name ? { subCategoryName: str(row.sub_category_name) } : {}),
-    subSubCategoryId: row.sub_sub_category_id ? str(row.sub_sub_category_id) : null,
-    ...(row.sub_sub_category_name ? { subSubCategoryName: str(row.sub_sub_category_name) } : {}),
-    ...(row.brand ? { brand: str(row.brand) } : {}),
     name: str(row.name),
     ...(row.sku ? { sku: str(row.sku) } : {}),
     description: str(row.description),
-    ...(row.description_html ? { descriptionHtml: str(row.description_html) } : {}),
     ...(row.highlights ? { highlights: str(row.highlights) } : {}),
     ...(row.unit_label ? { unitLabel: str(row.unit_label) } : {}),
     ...(row.price_display ? { priceDisplay: str(row.price_display) } : {}),
-    ...(primaryImage ? { imageUrl: primaryImage } : {}),
-    ...(galleryImages.length > 0 ? { galleryImages } : primaryImage ? { galleryImages: [primaryImage] } : {}),
-    ...(variants.length > 0 ? { variants } : {}),
+    ...(row.image_url ? { imageUrl: str(row.image_url) } : {}),
     isFeatured: row.is_featured === true,
     published: row.published !== false,
     sortOrder: num(row.sort_order, 1),
@@ -1114,26 +1083,12 @@ const CAMEL_TO_SNAKE_FIELD: Record<string, string> = {
   unitLabel: 'unit_label',
   priceDisplay: 'price_display',
   isFeatured: 'is_featured',
-  catalogBrands: 'catalog_brands',
-  parentId: 'parent_id',
-  level: 'level',
-  subCategoryId: 'sub_category_id',
-  subCategoryName: 'sub_category_name',
-  subSubCategoryId: 'sub_sub_category_id',
-  subSubCategoryName: 'sub_sub_category_name',
-  brand: 'brand',
-  descriptionHtml: 'description_html',
-  galleryImages: 'gallery_images',
-  variants: 'variants',
 };
 
 const NULLABLE_UUID_COLUMNS = new Set([
   'auth_user_id',
   'claimed_from_user_id',
   'category_id',
-  'parent_id',
-  'sub_category_id',
-  'sub_sub_category_id',
   'supplier_id',
   'customer_id',
   'warehouse_id',
@@ -1162,7 +1117,7 @@ export const TABLE_ALLOWED_COLUMNS: Record<ErpTableName, ReadonlySet<string>> = 
     'id', 'company_name', 'tagline', 'npwp', 'address', 'phone', 'email', 'logo_url',
     'bank_name', 'bank_account_number', 'bank_account_holder', 'manager_approval_limit_idr',
     'default_exchange_rate_usd_idr', 'tax_rate_percent', 'is_pkp', 'supplier_categories',
-    'catalog_brands', 'initial_seed_completed', 'updated_by', 'created_at', 'updated_at',
+    'initial_seed_completed', 'updated_by', 'created_at', 'updated_at',
   ]),
   profiles: new Set([
     'id', 'auth_user_id', 'company_id', 'email', 'display_name', 'role', 'department',
@@ -1291,15 +1246,13 @@ export const TABLE_ALLOWED_COLUMNS: Record<ErpTableName, ReadonlySet<string>> = 
     'link_module', 'created_at',
   ]),
   catalog_categories: new Set([
-    'id', 'company_id', 'name', 'description', 'parent_id', 'level', 'sort_order', 'active',
+    'id', 'company_id', 'name', 'description', 'sort_order', 'active',
     'created_by', 'created_at', 'updated_at',
   ]),
   catalog_items: new Set([
-    'id', 'company_id', 'category_id', 'category_name', 'sub_category_id', 'sub_category_name',
-    'sub_sub_category_id', 'sub_sub_category_name', 'brand', 'name', 'sku', 'description',
-    'description_html', 'highlights', 'unit_label', 'price_display', 'image_url',
-    'gallery_images', 'variants', 'is_featured', 'published', 'sort_order', 'created_by',
-    'created_at', 'updated_at',
+    'id', 'company_id', 'category_id', 'category_name', 'name', 'sku', 'description',
+    'highlights', 'unit_label', 'price_display', 'image_url', 'is_featured',
+    'published', 'sort_order', 'created_by', 'created_at', 'updated_at',
   ]),
 };
 
@@ -1953,43 +1906,6 @@ function isRpcMissingError(error: { code?: string; message: string } | null): bo
   );
 }
 
-function isColumnMissingError(error: { code?: string; message: string } | null): boolean {
-  if (!error) return false;
-  return (
-    error.code === '42703' ||
-    error.code === 'PGRST204' ||
-    /column .* does not exist|could not find the .* column/i.test(error.message)
-  );
-}
-
-const CATALOG_EXTENDED_COLS: Record<string, string[]> = {
-  companies: ['catalog_brands'],
-  catalog_categories: ['parent_id', 'level'],
-  catalog_items: [
-    'sub_category_id',
-    'sub_category_name',
-    'sub_sub_category_id',
-    'sub_sub_category_name',
-    'brand',
-    'description_html',
-    'gallery_images',
-    'variants',
-  ],
-};
-
-function stripExtendedColumns(
-  table: ErpTableName,
-  row: Record<string, unknown>
-): Record<string, unknown> {
-  const colsToStrip = CATALOG_EXTENDED_COLS[table];
-  if (!colsToStrip) return row;
-  const next = { ...row };
-  for (const col of colsToStrip) {
-    delete next[col];
-  }
-  return next;
-}
-
 export async function fetchPublicCatalogSnapshot(
   companyId?: string
 ): Promise<PublicCatalogSnapshot> {
@@ -2005,7 +1921,6 @@ export async function fetchPublicCatalogSnapshot(
   const empty = createEmptyErpState();
   const fallbackProfile = buildPublicCompanyProfile(empty.settings);
   let resolvedCompany = cached?.company;
-  let resolvedBrands: CatalogBrand[] | undefined = cached?.brands;
 
   try {
     const rpcRes = await supabase.rpc('get_public_catalog', {
@@ -2027,9 +1942,6 @@ export async function fetchPublicCatalogSnapshot(
           email: str(payload.company.email, fallbackProfile.email),
           logoUrl: str(payload.company.logoUrl, fallbackProfile.logoUrl),
         };
-        if (Array.isArray(payload.company.catalogBrands)) {
-          resolvedBrands = payload.company.catalogBrands as CatalogBrand[];
-        }
       }
       const categories = Array.isArray(payload.categories)
         ? payload.categories.map((r) => mapCatalogCategoryRow(r))
@@ -2042,7 +1954,6 @@ export async function fetchPublicCatalogSnapshot(
           company: resolvedCompany || fallbackProfile,
           categories,
           items,
-          ...(resolvedBrands ? { brands: resolvedBrands } : {}),
           updatedAt: new Date().toISOString(),
         };
       }
@@ -2072,7 +1983,6 @@ export async function fetchPublicCatalogSnapshot(
         company: resolvedCompany || fallbackProfile,
         categories: (catRes.data || []).map((r) => mapCatalogCategoryRow(r as Record<string, unknown>)),
         items: (itemRes.data || []).map((r) => mapCatalogItemRow(r as Record<string, unknown>)),
-        ...(resolvedBrands ? { brands: resolvedBrands } : {}),
         updatedAt: new Date().toISOString(),
       };
     }
@@ -2089,7 +1999,6 @@ export async function fetchPublicCatalogSnapshot(
     company: resolvedCompany || buildPublicCompanyProfile(seed.settings),
     categories: seed.catalogCategories,
     items: seed.catalogItems,
-    brands: seed.settings.catalogBrands,
     updatedAt: new Date().toISOString(),
   };
 }
@@ -2218,11 +2127,7 @@ export async function saveSupabaseRecord(
     delete clean.id;
     delete clean.created_at;
     clean.updated_at = now;
-    let { error } = await supabase.from('companies').update(clean).eq('id', companyId);
-    if (isColumnMissingError(error) && CATALOG_EXTENDED_COLS.companies) {
-      const legacy = stripExtendedColumns('companies', clean);
-      ({ error } = await supabase.from('companies').update(legacy).eq('id', companyId));
-    }
+    const { error } = await supabase.from('companies').update(clean).eq('id', companyId);
     throwIfError(error, 'companies.update');
     return;
   }
@@ -2237,11 +2142,7 @@ export async function saveSupabaseRecord(
     if (!row.updated_at && allowedCols.has('updated_at')) {
       row.updated_at = now;
     }
-    let { error } = await supabase.from(table).insert(row);
-    if (isColumnMissingError(error) && CATALOG_EXTENDED_COLS[table]) {
-      const legacy = stripExtendedColumns(table, row);
-      ({ error } = await supabase.from(table).insert(legacy));
-    }
+    const { error } = await supabase.from(table).insert(row);
     throwIfError(error, `${table}.insert`);
   } else {
     delete row.id;
@@ -2251,11 +2152,7 @@ export async function saveSupabaseRecord(
     if (allowedCols.has('updated_at')) {
       row.updated_at = now;
     }
-    let { error } = await supabase.from(table).update(row).eq('id', docId).eq('company_id', companyId);
-    if (isColumnMissingError(error) && CATALOG_EXTENDED_COLS[table]) {
-      const legacy = stripExtendedColumns(table, row);
-      ({ error } = await supabase.from(table).update(legacy).eq('id', docId).eq('company_id', companyId));
-    }
+    const { error } = await supabase.from(table).update(row).eq('id', docId).eq('company_id', companyId);
     throwIfError(error, `${table}.update`);
   }
 }
@@ -2434,7 +2331,7 @@ export async function resetTotalDatabaseInSupabase(
     supabase.from('customers').select('nib_doc_url, npwp_doc_url').eq('company_id', companyId),
     supabase.from('purchase_orders').select('attachment_urls').eq('company_id', companyId),
     supabase.from('sales_orders').select('pod_image_url').eq('company_id', companyId),
-    supabase.from('catalog_items').select('*').eq('company_id', companyId),
+    supabase.from('catalog_items').select('image_url').eq('company_id', companyId),
   ]);
 
   const mediaUrlsToDelete: string[] = [];
@@ -2443,11 +2340,6 @@ export async function resetTotalDatabaseInSupabase(
   }
   for (const r of catMedia.data || []) {
     if (r.image_url) mediaUrlsToDelete.push(str(r.image_url));
-    if (Array.isArray(r.gallery_images)) {
-      for (const gUrl of r.gallery_images) {
-        if (typeof gUrl === 'string' && gUrl) mediaUrlsToDelete.push(gUrl);
-      }
-    }
   }
   for (const r of supMedia.data || []) {
     if (r.nib_doc_url) mediaUrlsToDelete.push(str(r.nib_doc_url));

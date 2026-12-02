@@ -50,7 +50,6 @@ import type { ErpController } from '../controllers/useErpController';
 import { useBulkSelection } from '../hooks/useBulkSelection';
 import { useI18n } from '../lib/i18n';
 import { useUiPreferences } from '../lib/uiPreferences';
-import { cn } from '../lib/utils';
 import {
   findSeededDummyMasterTargets,
   formatCurrency,
@@ -62,8 +61,6 @@ import {
   resolveBuyerTermDays,
   resolveSupplierTermDays,
 } from '../models/erpLogic';
-import { RichTextDescriptionEditor } from '../components/RichTextDescriptionEditor';
-import { getCategoriesByLevel, getEffectiveCatalogBrands } from '../models/catalogModel';
 import {
   paginateItems,
   parseMasterImportCsv,
@@ -77,7 +74,6 @@ import { ALL_ROLES, getRoleDescription, hasPermission } from '../models/rbac';
 import { createInitialSeedState } from '../models/seedData';
 import type {
   BuyerPaymentScheme,
-  CatalogVariation,
   CurrencyCode,
   Customer,
   PartnerVerificationStatus,
@@ -96,7 +92,6 @@ import {
   exportSuratJalanPdf,
   exportTableToCsv,
 } from '../services/exportService';
-import { compressCatalogPhotoWithStats, formatFileSizeLabel } from '../utils/mediaUtils';
 
 const TAX_PKP_OPTIONS: TaxPkpStatus[] = ['PKP', 'Non-PKP'];
 const SUPPLIER_PAYMENT_SCHEMES: SupplierPaymentScheme[] = ['CBD', 'COD', 'TOP'];
@@ -183,9 +178,6 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
   const [pName, setPName] = useState('');
   const [pIsService, setPIsService] = useState(false);
   const [pCatId, setPCatId] = useState(state.categories[0]?.id || 'cat_ppe');
-  const [pSubCatId, setPSubCatId] = useState('');
-  const [pSubSubCatId, setPSubSubCatId] = useState('');
-  const [pBrand, setPBrand] = useState('');
   const [pUom, setPUom] = useState(state.uoms[0]?.code || 'PCS');
   const [pCurr, setPCurr] = useState<CurrencyCode>('IDR');
   const [pBuy, setPBuy] = useState('0');
@@ -193,43 +185,7 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
   const [pMin, setPMin] = useState('10');
   const [pMax, setPMax] = useState('200');
   const [pDesc, setPDesc] = useState('');
-  const [pDescHtml, setPDescHtml] = useState('');
-  const [pGalleryImages, setPGalleryImages] = useState<string[]>([]);
-  const [pVariants, setPVariants] = useState<CatalogVariation[]>([]);
-  const [variantAttrDraft, setVariantAttrDraft] = useState('Warna');
-  const [variantNameDraft, setVariantNameDraft] = useState('');
-  const [variantSkuDraft, setVariantSkuDraft] = useState('');
-  const [compressionStatsLabel, setCompressionStatsLabel] = useState('');
   const [pPhotoFile, setPPhotoFile] = useState<File | null>(null);
-
-  const masterL1Categories = useMemo(() => {
-    return getCategoriesByLevel(state.catalogCategories, 1, undefined, { onlyActive: false });
-  }, [state.catalogCategories]);
-
-  const masterL2Categories = useMemo(() => {
-    if (!pCatId) return [];
-    return getCategoriesByLevel(state.catalogCategories, 2, pCatId, { onlyActive: false });
-  }, [state.catalogCategories, pCatId]);
-
-  const masterL3Categories = useMemo(() => {
-    if (!pSubCatId) return [];
-    return getCategoriesByLevel(state.catalogCategories, 3, pSubCatId, { onlyActive: false });
-  }, [state.catalogCategories, pSubCatId]);
-
-  const effectiveMasterBrands = useMemo(
-    () => getEffectiveCatalogBrands(state.settings.catalogBrands || [], state.catalogItems),
-    [state.settings.catalogBrands, state.catalogItems]
-  );
-
-  // Quick Category & Brand state for Product modal
-  const [showQuickL1Box, setShowQuickL1Box] = useState(false);
-  const [quickL1Name, setQuickL1Name] = useState('');
-  const [showQuickL2Box, setShowQuickL2Box] = useState(false);
-  const [quickL2Name, setQuickL2Name] = useState('');
-  const [showQuickL3Box, setShowQuickL3Box] = useState(false);
-  const [quickL3Name, setQuickL3Name] = useState('');
-  const [showQuickBrandBox, setShowQuickBrandBox] = useState(false);
-  const [quickBrandName, setQuickBrandName] = useState('');
 
   // Supplier registration form state
   const [sCode, setSCode] = useState('');
@@ -248,17 +204,6 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
   const [sTerm, setSTerm] = useState('30');
   const [sCurr, setSCurr] = useState<CurrencyCode>('IDR');
   const [sVerificationStatus, setSVerificationStatus] = useState<PartnerVerificationStatus>('Pending');
-
-  // Master hierarchy & brand management state
-  const [masterHierarchyTab, setMasterHierarchyTab] = useState<'l1' | 'l2' | 'l3' | 'brand'>('l1');
-  const [masterCatFormId, setMasterCatFormId] = useState<string | null>(null);
-  const [masterCatParentId, setMasterCatParentId] = useState('');
-  const [masterCatName, setMasterCatName] = useState('');
-  const [masterCatDesc, setMasterCatDesc] = useState('');
-  const [savingMasterCat, setSavingMasterCat] = useState(false);
-  const [masterBrandFormId, setMasterBrandFormId] = useState<string | null>(null);
-  const [masterBrandName, setMasterBrandName] = useState('');
-  const [masterBrandDesc, setMasterBrandDesc] = useState('');
 
   // Customer (Buyer) registration form state
   const [cCode, setCCode] = useState('');
@@ -309,10 +254,7 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
     setPSku(prod?.sku || `PRD-${String(state.products.length + 1).padStart(3, '0')}`);
     setPName(prod?.name || '');
     setPIsService(Boolean(prod?.isService));
-    setPCatId(prod?.categoryId || masterL1Categories[0]?.id || state.categories[0]?.id || '');
-    setPSubCatId(prod?.subCategoryId || '');
-    setPSubSubCatId(prod?.subSubCategoryId || '');
-    setPBrand(prod?.brand || '');
+    setPCatId(prod?.categoryId || state.categories[0]?.id || '');
     setPUom(prod?.uomCode || state.uoms[0]?.code || 'PCS');
     setPCurr(prod?.currency || 'IDR');
     setPBuy(String(prod?.buyPrice ?? 0));
@@ -320,114 +262,8 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
     setPMin(String(prod?.isService ? 0 : (prod?.minStock ?? 10)));
     setPMax(String(prod?.isService ? 0 : (prod?.maxStock ?? 200)));
     setPDesc(prod?.description || '');
-    setPDescHtml(prod?.descriptionHtml || '');
-    setPGalleryImages(prod?.galleryImages?.length ? prod.galleryImages : (prod?.imageUrl ? [prod.imageUrl] : []));
-    setPVariants(prod?.variants || []);
     setPPhotoFile(null);
-    setCompressionStatsLabel('');
-    setShowQuickL1Box(false);
-    setQuickL1Name('');
-    setShowQuickL2Box(false);
-    setQuickL2Name('');
-    setShowQuickL3Box(false);
-    setQuickL3Name('');
-    setShowQuickBrandBox(false);
-    setQuickBrandName('');
     setProductModalOpen(true);
-  };
-
-  const handleAddMasterVariant = () => {
-    if (!variantNameDraft.trim()) return;
-    const newVar: CatalogVariation = {
-      id: `var_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      attributeType: variantAttrDraft.trim() || 'Warna',
-      name: variantNameDraft.trim(),
-      ...(variantSkuDraft.trim() ? { sku: variantSkuDraft.trim().toUpperCase() } : {}),
-    };
-    setPVariants([...pVariants, newVar]);
-    setVariantNameDraft('');
-    setVariantSkuDraft('');
-  };
-
-  const handleQuickCreateL1 = async () => {
-    if (!quickL1Name.trim()) return;
-    const created = await erp.saveCatalogCategory({
-      name: quickL1Name.trim(),
-      description: '',
-      level: 1,
-      parentId: null,
-      sortOrder: masterL1Categories.length + 1,
-      active: true,
-      isNew: true,
-    });
-    if (created) {
-      setPCatId(created.id);
-      setPSubCatId('');
-      setPSubSubCatId('');
-      setQuickL1Name('');
-      setShowQuickL1Box(false);
-      toast.success(`Kategori Utama "${created.name}" berhasil ditambahkan.`);
-    }
-  };
-
-  const handleQuickCreateL2 = async () => {
-    if (!quickL2Name.trim() || !pCatId) {
-      toast.error('Pilih Kategori Utama (Level 1) terlebih dahulu.');
-      return;
-    }
-    const created = await erp.saveCatalogCategory({
-      name: quickL2Name.trim(),
-      description: '',
-      level: 2,
-      parentId: pCatId,
-      sortOrder: masterL2Categories.length + 1,
-      active: true,
-      isNew: true,
-    });
-    if (created) {
-      setPSubCatId(created.id);
-      setPSubSubCatId('');
-      setQuickL2Name('');
-      setShowQuickL2Box(false);
-      toast.success(`Sub-kategori "${created.name}" berhasil ditambahkan.`);
-    }
-  };
-
-  const handleQuickCreateL3 = async () => {
-    if (!quickL3Name.trim() || !pSubCatId) {
-      toast.error('Pilih Sub-kategori (Level 2) terlebih dahulu.');
-      return;
-    }
-    const created = await erp.saveCatalogCategory({
-      name: quickL3Name.trim(),
-      description: '',
-      level: 3,
-      parentId: pSubCatId,
-      sortOrder: masterL3Categories.length + 1,
-      active: true,
-      isNew: true,
-    });
-    if (created) {
-      setPSubSubCatId(created.id);
-      setQuickL3Name('');
-      setShowQuickL3Box(false);
-      toast.success(`Sub-sub-kategori "${created.name}" berhasil ditambahkan.`);
-    }
-  };
-
-  const handleQuickCreateBrand = async () => {
-    if (!quickBrandName.trim()) return;
-    const ok = await erp.saveCatalogBrand({
-      name: quickBrandName.trim(),
-      active: true,
-      isNew: true,
-    });
-    if (ok) {
-      setPBrand(quickBrandName.trim());
-      setQuickBrandName('');
-      setShowQuickBrandBox(false);
-      toast.success(`Brand "${quickBrandName.trim()}" berhasil ditambahkan.`);
-    }
   };
 
   const openSupplierForm = (sup?: Supplier) => {
@@ -2191,391 +2027,78 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
 
         {/* CATEGORIES & UOMS TAB */}
         <TabsContent value="refs">
-          <div className="space-y-6">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 sm:gap-6">
             <Card>
-              <div className="p-4 border-b border-slate-100 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-slate-50/70">
-                <div>
-                  <div className="text-sm font-bold text-[#0B1B3A]">Manajemen Hierarki Kategori Produk &amp; Brand</div>
-                  <div className="text-xs text-slate-500">Kelola Kategori Utama (Lv 1), Sub-kategori (Lv 2), Sub-sub-kategori (Lv 3), dan Brand.</div>
-                </div>
-                <div className="flex border border-slate-200 rounded-lg bg-white overflow-hidden">
-                  {[
-                    { key: 'l1', label: 'Lv 1 (Utama)' },
-                    { key: 'l2', label: 'Lv 2 (Sub)' },
-                    { key: 'l3', label: 'Lv 3 (Sub-Sub)' },
-                    { key: 'brand', label: 'Brand / Merek' },
-                  ].map((tab) => (
-                    <button
-                      key={tab.key}
-                      type="button"
-                      onClick={() => setMasterHierarchyTab(tab.key as any)}
-                      className={cn(
-                        'px-3 py-1.5 text-xs font-semibold transition cursor-pointer',
-                        masterHierarchyTab === tab.key
-                          ? 'bg-[#1B5E99] text-white'
-                          : 'bg-white text-slate-700 hover:bg-slate-50'
-                      )}
-                    >
-                      {tab.label}
-                    </button>
-                  ))}
-                </div>
+              <div className="p-4 border-b border-slate-100 font-semibold text-sm text-[#0B1B3A]">
+                Kategori Produk ({state.categories.length})
               </div>
-              <CardContent className="p-4">
-                {masterHierarchyTab !== 'brand' ? (
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                    <form
-                      onSubmit={async (e) => {
-                        e.preventDefault();
-                        if (!masterCatName.trim()) return;
-                        setSavingMasterCat(true);
-                        try {
-                          const level = masterHierarchyTab === 'l3' ? 3 : masterHierarchyTab === 'l2' ? 2 : 1;
-                          const ok = await erp.saveCatalogCategory({
-                            id: masterCatFormId || undefined,
-                            name: masterCatName.trim(),
-                            description: masterCatDesc.trim(),
-                            parentId: masterHierarchyTab === 'l1' ? null : masterCatParentId || null,
-                            level: level as any,
-                            sortOrder: 0,
-                            active: true,
-                            isNew: !masterCatFormId,
-                          });
-                          if (ok) {
-                            setMasterCatFormId(null);
-                            setMasterCatName('');
-                            setMasterCatDesc('');
-                            setMasterCatParentId('');
-                            toast.success(masterCatFormId ? 'Kategori berhasil diperbarui.' : 'Kategori berhasil ditambahkan.');
-                          }
-                        } finally {
-                          setSavingMasterCat(false);
-                        }
-                      }}
-                      className="space-y-3 bg-slate-50 p-4 rounded-xl border border-slate-200"
-                    >
-                      <div className="text-xs font-bold text-[#0B1B3A] uppercase tracking-wider">
-                        {masterCatFormId ? 'Edit Kategori' : `Tambah ${masterHierarchyTab === 'l3' ? 'Sub-sub-kategori (Lv 3)' : masterHierarchyTab === 'l2' ? 'Sub-kategori (Lv 2)' : 'Kategori Utama (Lv 1)'}`}
-                      </div>
-
-                      {masterHierarchyTab === 'l2' && (
-                        <div className="space-y-1">
-                          <Label>Pilih Kategori Utama (Lv 1) *</Label>
-                          <NativeSelect
-                            value={masterCatParentId}
-                            onChange={(e) => setMasterCatParentId(e.target.value)}
-                          >
-                            <option value="">-- Pilih Kategori Utama --</option>
-                            {getCategoriesByLevel(state.catalogCategories, 1, undefined, { onlyActive: false }).map((c) => (
-                              <option key={c.id} value={c.id}>
-                                {c.name}
-                              </option>
-                            ))}
-                          </NativeSelect>
-                        </div>
-                      )}
-
-                      {masterHierarchyTab === 'l3' && (
-                        <div className="space-y-1">
-                          <Label>Pilih Sub-kategori (Lv 2) *</Label>
-                          <NativeSelect
-                            value={masterCatParentId}
-                            onChange={(e) => setMasterCatParentId(e.target.value)}
-                          >
-                            <option value="">-- Pilih Sub-kategori --</option>
-                            {getCategoriesByLevel(state.catalogCategories, 2, undefined, { onlyActive: false }).map((c) => (
-                              <option key={c.id} value={c.id}>
-                                {c.name}
-                              </option>
-                            ))}
-                          </NativeSelect>
-                        </div>
-                      )}
-
-                      <div className="space-y-1">
-                        <Label>Nama Kategori *</Label>
-                        <Input
-                          value={masterCatName}
-                          onChange={(e) => setMasterCatName(e.target.value)}
-                          placeholder="Nama kategori..."
-                        />
-                      </div>
-                      <div className="space-y-1">
-                        <Label>Deskripsi</Label>
-                        <Input
-                          value={masterCatDesc}
-                          onChange={(e) => setMasterCatDesc(e.target.value)}
-                          placeholder="Deskripsi singkat..."
-                        />
-                      </div>
-                      <div className="flex gap-2 pt-2">
-                        <Button type="submit" size="sm" disabled={savingMasterCat}>
-                          {savingMasterCat ? 'Menyimpan...' : masterCatFormId ? 'Perbarui' : 'Simpan'}
-                        </Button>
-                        {masterCatFormId && (
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => {
-                              setMasterCatFormId(null);
-                              setMasterCatName('');
-                              setMasterCatDesc('');
-                              setMasterCatParentId('');
-                            }}
-                          >
-                            Batal
-                          </Button>
-                        )}
-                      </div>
-                    </form>
-
-                    <div className="space-y-2">
-                      <div className="text-xs font-bold text-[#0B1B3A] uppercase tracking-wider">
-                        Daftar {masterHierarchyTab === 'l3' ? 'Level 3' : masterHierarchyTab === 'l2' ? 'Level 2' : 'Level 1'} ({getCategoriesByLevel(state.catalogCategories, masterHierarchyTab === 'l3' ? 3 : masterHierarchyTab === 'l2' ? 2 : 1, undefined, { onlyActive: false }).length})
-                      </div>
-                      <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
-                        {getCategoriesByLevel(
-                          state.catalogCategories,
-                          masterHierarchyTab === 'l3' ? 3 : masterHierarchyTab === 'l2' ? 2 : 1,
-                          undefined,
-                          { onlyActive: false }
-                        ).map((cat) => (
-                          <div key={cat.id} className="bg-white rounded-lg border border-slate-200 p-3 flex items-center justify-between gap-3">
-                            <div>
-                              <div className="text-xs font-bold text-[#0B1B3A]">{cat.name}</div>
-                              {cat.description && <div className="text-[11px] text-slate-500">{cat.description}</div>}
-                            </div>
-                            <div className="flex items-center gap-1 shrink-0">
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => {
-                                  setMasterCatFormId(cat.id);
-                                  setMasterCatName(cat.name);
-                                  setMasterCatDesc(cat.description || '');
-                                  setMasterCatParentId(cat.parentId || '');
-                                }}
-                              >
-                                <Pencil className="h-3.5 w-3.5" />
-                              </Button>
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="sm"
-                                onClick={() =>
-                                  setConfirmDelete({
-                                    title: 'Hapus Kategori?',
-                                    description: 'Kategori ini akan dihapus permanen dari sistem.',
-                                    detail: cat.name,
-                                    onConfirm: async () => {
-                                      await erp.deleteCatalogCategory(cat.id);
-                                    },
-                                  })
-                                }
-                                className="text-red-600 hover:text-red-700 hover:bg-red-50"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </Button>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  /* Brand Tab */
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                    <form
-                      onSubmit={async (e) => {
-                        e.preventDefault();
-                        if (!masterBrandName.trim()) return;
-                        setSavingMasterCat(true);
-                        try {
-                          const ok = await erp.saveCatalogBrand({
-                            id: masterBrandFormId || undefined,
-                            name: masterBrandName.trim(),
-                            description: masterBrandDesc.trim(),
-                            active: true,
-                            isNew: !masterBrandFormId,
-                          });
-                          if (ok) {
-                            setMasterBrandFormId(null);
-                            setMasterBrandName('');
-                            setMasterBrandDesc('');
-                            toast.success(masterBrandFormId ? 'Brand berhasil diperbarui.' : 'Brand berhasil ditambahkan.');
-                          }
-                        } finally {
-                          setSavingMasterCat(false);
-                        }
-                      }}
-                      className="space-y-3 bg-slate-50 p-4 rounded-xl border border-slate-200"
-                    >
-                      <div className="text-xs font-bold text-[#0B1B3A] uppercase tracking-wider">
-                        {masterBrandFormId ? 'Edit Brand' : 'Tambah Brand / Merek Baru'}
-                      </div>
-                      <div className="space-y-1">
-                        <Label>Nama Brand *</Label>
-                        <Input
-                          value={masterBrandName}
-                          onChange={(e) => setMasterBrandName(e.target.value)}
-                          placeholder="Cth: 3M, MSA Safety..."
-                        />
-                      </div>
-                      <div className="space-y-1">
-                        <Label>Deskripsi / Asal</Label>
-                        <Input
-                          value={masterBrandDesc}
-                          onChange={(e) => setMasterBrandDesc(e.target.value)}
-                          placeholder="Cth: Standar USA..."
-                        />
-                      </div>
-                      <div className="flex gap-2 pt-2">
-                        <Button type="submit" size="sm" disabled={savingMasterCat}>
-                          {savingMasterCat ? 'Menyimpan...' : masterBrandFormId ? 'Perbarui Brand' : 'Simpan Brand'}
-                        </Button>
-                        {masterBrandFormId && (
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => {
-                              setMasterBrandFormId(null);
-                              setMasterBrandName('');
-                              setMasterBrandDesc('');
-                            }}
-                          >
-                            Batal
-                          </Button>
-                        )}
-                      </div>
-                    </form>
-
-                    <div className="space-y-2">
-                      <div className="text-xs font-bold text-[#0B1B3A] uppercase tracking-wider">
-                        Daftar Brand Terdaftar ({(state.settings.catalogBrands || []).length})
-                      </div>
-                      <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
-                        {(state.settings.catalogBrands || []).map((brand) => (
-                          <div key={brand.id} className="bg-white rounded-lg border border-slate-200 p-3 flex items-center justify-between gap-3">
-                            <div>
-                              <div className="text-xs font-bold text-[#0B1B3A]">{brand.name}</div>
-                              {brand.description && <div className="text-[11px] text-slate-500">{brand.description}</div>}
-                            </div>
-                            <div className="flex items-center gap-1 shrink-0">
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => {
-                                  setMasterBrandFormId(brand.id);
-                                  setMasterBrandName(brand.name);
-                                  setMasterBrandDesc(brand.description || '');
-                                }}
-                              >
-                                <Pencil className="h-3.5 w-3.5" />
-                              </Button>
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="sm"
-                                onClick={() =>
-                                  setConfirmDelete({
-                                    title: 'Hapus Brand?',
-                                    description: 'Brand ini akan dihapus permanen.',
-                                    detail: brand.name,
-                                    onConfirm: async () => {
-                                      await erp.deleteCatalogBrand(brand.id);
-                                    },
-                                  })
-                                }
-                                className="text-red-600 hover:text-red-700 hover:bg-red-50"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </Button>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
+              <CardContent className="space-y-4">
+                {canWrite && (
+                  <form
+                    className="flex flex-col sm:flex-row gap-2"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (!newCatCode.trim() || !newCatName.trim()) return;
+                      void erp.saveCategory({ code: newCatCode, name: newCatName });
+                      setNewCatCode('');
+                      setNewCatName('');
+                    }}
+                  >
+                    <Input
+                      placeholder="Kode (ex: SAF)"
+                      value={newCatCode}
+                      onChange={(e) => setNewCatCode(e.target.value)}
+                      className="w-full sm:w-28"
+                    />
+                    <Input
+                      placeholder="Nama Kategori"
+                      value={newCatName}
+                      onChange={(e) => setNewCatName(e.target.value)}
+                    />
+                    <Button type="submit" size="sm" className="w-full sm:w-auto shrink-0">
+                      Tambah
+                    </Button>
+                  </form>
                 )}
+                <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg max-h-72 overflow-y-auto">
+                  {state.categories.length === 0 ? (
+                    <div className="px-3 py-6 text-center text-xs text-slate-500">
+                      Belum ada kategori produk.
+                    </div>
+                  ) : (
+                    state.categories.map((c) => (
+                      <div key={c.id} className="px-3 py-2.5 text-xs flex items-center justify-between gap-2">
+                        <span className="font-medium text-slate-900">{c.name}</span>
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-slate-500">{c.code}</span>
+                          {canDeleteMaster && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              aria-label={`Hapus kategori ${c.name}`}
+                              onClick={() =>
+                                setConfirmDelete({
+                                  title: 'Hapus Kategori Produk?',
+                                  description: 'Kategori yang dipilih akan dihapus permanen.',
+                                  detail: `${c.code} — ${c.name}`,
+                                  onConfirm: async () => {
+                                    await erp.deleteCategory(c.id);
+                                  },
+                                })
+                              }
+                              className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
               </CardContent>
             </Card>
-
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 sm:gap-6">
-              <Card>
-                <div className="p-4 border-b border-slate-100 font-semibold text-sm text-[#0B1B3A]">
-                  Kategori Produk ({state.categories.length})
-                </div>
-                <CardContent className="space-y-4">
-                  {canWrite && (
-                    <form
-                      className="flex flex-col sm:flex-row gap-2"
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        if (!newCatCode.trim() || !newCatName.trim()) return;
-                        void erp.saveCategory({ code: newCatCode, name: newCatName });
-                        setNewCatCode('');
-                        setNewCatName('');
-                      }}
-                    >
-                      <Input
-                        placeholder="Kode (ex: SAF)"
-                        value={newCatCode}
-                        onChange={(e) => setNewCatCode(e.target.value)}
-                        className="w-full sm:w-28"
-                      />
-                      <Input
-                        placeholder="Nama Kategori"
-                        value={newCatName}
-                        onChange={(e) => setNewCatName(e.target.value)}
-                      />
-                      <Button type="submit" size="sm" className="w-full sm:w-auto shrink-0">
-                        Tambah
-                      </Button>
-                    </form>
-                  )}
-                  <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg max-h-72 overflow-y-auto">
-                    {state.categories.length === 0 ? (
-                      <div className="px-3 py-6 text-center text-xs text-slate-500">
-                        Belum ada kategori produk.
-                      </div>
-                    ) : (
-                      state.categories.map((c) => (
-                        <div key={c.id} className="px-3 py-2.5 text-xs flex items-center justify-between gap-2">
-                          <span className="font-medium text-slate-900">{c.name}</span>
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono text-slate-500">{c.code}</span>
-                            {canDeleteMaster && (
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="sm"
-                                aria-label={`Hapus kategori ${c.name}`}
-                                onClick={() =>
-                                  setConfirmDelete({
-                                    title: 'Hapus Kategori Produk?',
-                                    description: 'Kategori yang dipilih akan dihapus permanen.',
-                                    detail: `${c.code} — ${c.name}`,
-                                    onConfirm: async () => {
-                                      await erp.deleteCategory(c.id);
-                                    },
-                                  })
-                                }
-                                className="text-red-600 hover:text-red-700 hover:bg-red-50"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </Button>
-                            )}
-                          </div>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
 
             <Card>
               <div className="p-4 border-b border-slate-100 flex items-center justify-between gap-2">
@@ -2806,7 +2329,6 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
               </CardContent>
             </Card>
           </div>
-        </div>
         </TabsContent>
 
         {/* USER & ROLE MANAGEMENT TAB */}
@@ -3176,7 +2698,7 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
               Lengkapi tipe item, kode SKU, harga beli/jual, stok minimum, dan foto produk.
             </DialogDescription>
           </DialogHeader>
-           <form
+          <form
             className="flex flex-col flex-1 min-h-0"
             onSubmit={async (e) => {
               e.preventDefault();
@@ -3193,9 +2715,6 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                 sku: pSku,
                 name: pName,
                 categoryId: pCatId,
-                subCategoryId: pSubCatId || null,
-                subSubCategoryId: pSubSubCatId || null,
-                brand: pBrand,
                 uomCode: pUom,
                 currency: pCurr,
                 buyPrice: Number(pBuy),
@@ -3204,10 +2723,7 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                 maxStock: pIsService ? 0 : Number(pMax),
                 isService: pIsService,
                 description: pDesc,
-                descriptionHtml: pDescHtml,
-                imageUrl: pGalleryImages[0] || editingProduct?.imageUrl || '',
-                galleryImages: pGalleryImages,
-                variants: pVariants,
+                imageUrl: editingProduct?.imageUrl,
                 warehouseStocks: defaultStocks,
                 active: true,
                 photoFile: pPhotoFile,
@@ -3217,7 +2733,7 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
               }
             }}
           >
-            <DialogBody className="space-y-6">
+            <DialogBody>
               {/* Tipe Item Segmented Switch */}
               <div className="space-y-2">
                 <Label htmlFor="prd-type">Tipe Item</Label>
@@ -3255,185 +2771,26 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                     </div>
                   </button>
                 </div>
+                <NativeSelect
+                  id="prd-type"
+                  className="sr-only"
+                  aria-label="Tipe Item"
+                  value={pIsService ? 'service' : 'stock'}
+                  onChange={(e) => {
+                    const nextIsService = e.target.value === 'service';
+                    setPIsService(nextIsService);
+                    if (nextIsService) {
+                      setPMin('0');
+                      setPMax('0');
+                    }
+                  }}
+                >
+                  <option value="stock">Barang Stok (Inventory — Memengaruhi Stok Gudang)</option>
+                  <option value="service">Service / Non-Stok (Ongkir, Packing, Jasa — Tidak Masuk Stok)</option>
+                </NativeSelect>
               </div>
 
-              {/* Multi-level Category Hierarchy & Brand */}
-              <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 grid grid-cols-1 sm:grid-cols-4 gap-3">
-                {/* Level 1 */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <Label htmlFor="m-cat-l1">Kategori Utama (Lv 1) *</Label>
-                    <button
-                      type="button"
-                      onClick={() => setShowQuickL1Box((p) => !p)}
-                      className="text-[11px] font-medium text-[#1B5E99] hover:underline cursor-pointer"
-                    >
-                      + Buat Baru
-                    </button>
-                  </div>
-                  {showQuickL1Box ? (
-                    <div className="flex gap-1.5">
-                      <Input
-                        value={quickL1Name}
-                        onChange={(e) => setQuickL1Name(e.target.value)}
-                        placeholder="Nama Kategori..."
-                        className="text-xs"
-                      />
-                      <Button type="button" size="sm" onClick={() => void handleQuickCreateL1()}>
-                        Simpan
-                      </Button>
-                    </div>
-                  ) : (
-                    <NativeSelect
-                      id="m-cat-l1"
-                      value={pCatId}
-                      onChange={(e) => {
-                        setPCatId(e.target.value);
-                        setPSubCatId('');
-                        setPSubSubCatId('');
-                      }}
-                    >
-                      <option value="">-- Pilih Kategori Utama --</option>
-                      {(masterL1Categories.length > 0 ? masterL1Categories : state.categories).map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </NativeSelect>
-                  )}
-                </div>
-
-                {/* Level 2 Sub-category */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <Label htmlFor="m-cat-l2">Sub-kategori (Lv 2)</Label>
-                    {pCatId && (
-                      <button
-                        type="button"
-                        onClick={() => setShowQuickL2Box((p) => !p)}
-                        className="text-[11px] font-medium text-[#1B5E99] hover:underline cursor-pointer"
-                      >
-                        + Buat Baru
-                      </button>
-                    )}
-                  </div>
-                  {showQuickL2Box ? (
-                    <div className="flex gap-1.5">
-                      <Input
-                        value={quickL2Name}
-                        onChange={(e) => setQuickL2Name(e.target.value)}
-                        placeholder="Nama Sub-kategori..."
-                        className="text-xs"
-                      />
-                      <Button type="button" size="sm" onClick={() => void handleQuickCreateL2()}>
-                        Simpan
-                      </Button>
-                    </div>
-                  ) : (
-                    <NativeSelect
-                      id="m-cat-l2"
-                      value={pSubCatId}
-                      onChange={(e) => {
-                        setPSubCatId(e.target.value);
-                        setPSubSubCatId('');
-                      }}
-                      disabled={!pCatId}
-                    >
-                      <option value="">-- Pilih Sub-kategori --</option>
-                      {masterL2Categories.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </NativeSelect>
-                  )}
-                </div>
-
-                {/* Level 3 Sub-sub-category */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <Label htmlFor="m-cat-l3">Sub-sub-kategori (Lv 3)</Label>
-                    {pSubCatId && (
-                      <button
-                        type="button"
-                        onClick={() => setShowQuickL3Box((p) => !p)}
-                        className="text-[11px] font-medium text-[#1B5E99] hover:underline cursor-pointer"
-                      >
-                        + Buat Baru
-                      </button>
-                    )}
-                  </div>
-                  {showQuickL3Box ? (
-                    <div className="flex gap-1.5">
-                      <Input
-                        value={quickL3Name}
-                        onChange={(e) => setQuickL3Name(e.target.value)}
-                        placeholder="Nama Level 3..."
-                        className="text-xs"
-                      />
-                      <Button type="button" size="sm" onClick={() => void handleQuickCreateL3()}>
-                        Simpan
-                      </Button>
-                    </div>
-                  ) : (
-                    <NativeSelect
-                      id="m-cat-l3"
-                      value={pSubSubCatId}
-                      onChange={(e) => setPSubSubCatId(e.target.value)}
-                      disabled={!pSubCatId}
-                    >
-                      <option value="">-- Opsional (Lv 3) --</option>
-                      {masterL3Categories.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </NativeSelect>
-                  )}
-                </div>
-
-                {/* Brand */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <Label htmlFor="m-brand">Brand / Merek</Label>
-                    <button
-                      type="button"
-                      onClick={() => setShowQuickBrandBox((p) => !p)}
-                      className="text-[11px] font-medium text-[#1B5E99] hover:underline cursor-pointer"
-                    >
-                      + Buat Baru
-                    </button>
-                  </div>
-                  {showQuickBrandBox ? (
-                    <div className="flex gap-1.5">
-                      <Input
-                        value={quickBrandName}
-                        onChange={(e) => setQuickBrandName(e.target.value)}
-                        placeholder="Nama Brand..."
-                        className="text-xs"
-                      />
-                      <Button type="button" size="sm" onClick={() => void handleQuickCreateBrand()}>
-                        Simpan
-                      </Button>
-                    </div>
-                  ) : (
-                    <NativeSelect
-                      id="m-brand"
-                      value={pBrand}
-                      onChange={(e) => setPBrand(e.target.value)}
-                    >
-                      <option value="">-- Pilih Brand --</option>
-                      {effectiveMasterBrands.map((b) => (
-                        <option key={b} value={b}>
-                          {b}
-                        </option>
-                      ))}
-                    </NativeSelect>
-                  )}
-                </div>
-              </div>
-
-              <div className="border-t border-slate-100 pt-4 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div className="border-t border-slate-100 pt-5 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div className="space-y-1.5">
                   <Label htmlFor="prd-sku">Kode SKU *</Label>
                   <Input id="prd-sku" required value={pSku} onChange={(e) => setPSku(e.target.value)} />
@@ -3441,6 +2798,16 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                 <div className="space-y-1.5">
                   <Label htmlFor="prd-name">{pIsService ? 'Nama Layanan / Jasa *' : 'Nama Produk *'}</Label>
                   <Input id="prd-name" required value={pName} onChange={(e) => setPName(e.target.value)} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="prd-cat">Kategori</Label>
+                  <NativeSelect id="prd-cat" value={pCatId} onChange={(e) => setPCatId(e.target.value)}>
+                    {state.categories.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </NativeSelect>
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="prd-uom">Satuan (UoM)</Label>
@@ -3488,7 +2855,7 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                   />
                 </div>
                 {!pIsService && (
-                  <div className="grid grid-cols-2 gap-3 sm:col-span-2">
+                  <div className="grid grid-cols-2 gap-3">
                     <div className="space-y-1.5">
                       <Label htmlFor="prd-min">Stok Min</Label>
                       <Input
@@ -3517,139 +2884,35 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                 )}
               </div>
 
-              {/* Rich Text Description Editor */}
-              <div className="border-t border-slate-100 pt-4 space-y-2">
-                <Label>Deskripsi Rich Text (Bergaya MS-Word)</Label>
-                <RichTextDescriptionEditor
-                  value={pDescHtml}
-                  onChange={(html) => setPDescHtml(html)}
-                  placeholder="Tuliskan spesifikasi teknis, keunggulan, &amp; informasi produk secara terformat..."
-                />
-                <input
-                  type="hidden"
-                  value={pDesc}
-                  onChange={(e) => setPDesc(e.target.value)}
-                />
-              </div>
-
-              {/* Multi-Photo Gallery & Compression */}
-              <div className="border-t border-slate-100 pt-4 space-y-3">
-                <div className="flex items-center justify-between">
-                  <Label>Galeri Foto Produk (Multi-upload &amp; Kompresi Otomatis)</Label>
-                  {compressionStatsLabel && (
-                    <span className="text-[11px] font-medium text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-md">
-                      {compressionStatsLabel}
-                    </span>
-                  )}
+              <div className="border-t border-slate-100 pt-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <Label htmlFor="prd-desc">Deskripsi</Label>
+                  <Textarea
+                    id="prd-desc"
+                    rows={3}
+                    value={pDesc}
+                    onChange={(e) => setPDesc(e.target.value)}
+                  />
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  {pGalleryImages.map((imgUrl, idx) => {
-                    const isPrimary = pGalleryImages[0] === imgUrl;
-                    return (
-                      <div key={idx} className="relative group rounded-xl border border-slate-200 overflow-hidden bg-slate-50 aspect-square flex items-center justify-center">
-                        <img src={imgUrl} alt={`Foto ${idx + 1}`} className="w-full h-full object-cover" />
-                        {isPrimary && (
-                          <span className="absolute top-1.5 left-1.5 bg-[#1B5E99] text-white text-[9px] font-bold px-1.5 py-0.5 rounded shadow">
-                            Utama
-                          </span>
-                        )}
-                        <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition flex items-center justify-center gap-1.5">
-                          {!isPrimary && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const next = [imgUrl, ...pGalleryImages.filter((_, i) => i !== idx)];
-                                setPGalleryImages(next);
-                              }}
-                              className="px-2 py-1 bg-white text-slate-800 text-[10px] font-semibold rounded shadow hover:bg-slate-100"
-                            >
-                              Jadikan Utama
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => setPGalleryImages(pGalleryImages.filter((_, i) => i !== idx))}
-                            className="p-1 bg-red-600 text-white rounded shadow hover:bg-red-700"
-                            aria-label="Hapus foto"
-                          >
-                            <Trash2 className="h-3 w-3" />
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                  <label className="border border-dashed border-slate-300 rounded-xl aspect-square flex flex-col items-center justify-center p-2 text-center cursor-pointer hover:bg-slate-50 transition text-slate-500">
-                    <Upload className="h-5 w-5 text-[#1B5E99] mb-1" />
-                    <span className="text-[11px] font-semibold text-[#0B1B3A]">Tambah Foto</span>
-                    <span className="text-[9px] text-slate-400">Otomatis kompres</span>
+                <div className="space-y-1.5">
+                  <Label htmlFor="prd-photo">Foto Produk (Opsional)</Label>
+                  <label
+                    htmlFor="prd-photo"
+                    className="flex items-center gap-2.5 border border-dashed border-slate-300 rounded-lg p-3.5 text-xs text-slate-600 cursor-pointer hover:bg-slate-50 min-h-[82px]"
+                  >
+                    <Upload className="h-4 w-4 text-[#1B5E99] shrink-0" />
+                    <span className="truncate">
+                      {pPhotoFile ? pPhotoFile.name : 'Pilih file gambar (.jpg, .png)'}
+                    </span>
                     <input
+                      id="prd-photo"
                       type="file"
                       accept="image/*"
-                      multiple
                       className="sr-only"
-                      onChange={async (e) => {
-                        const files = e.target.files;
-                        if (!files || files.length === 0) return;
-                        const next = [...pGalleryImages];
-                        for (let i = 0; i < files.length; i++) {
-                          try {
-                            const res = await compressCatalogPhotoWithStats(files[i]);
-                            next.push(res.dataUrl);
-                            setCompressionStatsLabel(`Kompresi: ${formatFileSizeLabel(res.originalBytes)} → ${formatFileSizeLabel(res.compressedBytes)} (${res.savedPercent}% lebih kecil, ${res.width}x${res.height}px)`);
-                          } catch {
-                            next.push(URL.createObjectURL(files[i]));
-                          }
-                        }
-                        setPGalleryImages(next);
-                      }}
+                      onChange={(e) => setPPhotoFile(e.target.files?.[0] || null)}
                     />
                   </label>
                 </div>
-              </div>
-
-              {/* Variations Builder */}
-              <div className="border-t border-slate-100 pt-4 space-y-3">
-                <Label>Variasi Produk (Contoh: Warna, Ukuran, Kapasitas)</Label>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  <Input
-                    value={variantAttrDraft}
-                    onChange={(e) => setVariantAttrDraft(e.target.value)}
-                    placeholder="Tipe Atribut (Cth: Warna)"
-                  />
-                  <Input
-                    value={variantNameDraft}
-                    onChange={(e) => setVariantNameDraft(e.target.value)}
-                    placeholder="Nama Varian (Cth: Merah / XL)"
-                  />
-                  <div className="flex gap-2">
-                    <Input
-                      value={variantSkuDraft}
-                      onChange={(e) => setVariantSkuDraft(e.target.value)}
-                      placeholder="SKU Varian (Opsional)"
-                    />
-                    <Button type="button" onClick={handleAddMasterVariant} variant="outline">
-                      + Tambah
-                    </Button>
-                  </div>
-                </div>
-                {pVariants.length > 0 && (
-                  <div className="flex flex-wrap gap-2 pt-1">
-                    {pVariants.map((v) => (
-                      <div key={v.id} className="flex items-center gap-1.5 bg-slate-100 border border-slate-200 rounded-lg px-2.5 py-1 text-xs">
-                        <span className="font-semibold text-[#0B1B3A]">{v.attributeType}:</span>
-                        <span>{v.name}</span>
-                        {v.sku && <span className="text-[10px] text-slate-500 font-mono">({v.sku})</span>}
-                        <button
-                          type="button"
-                          onClick={() => setPVariants(pVariants.filter((item) => item.id !== v.id))}
-                          className="text-red-500 hover:text-red-700 ml-1"
-                        >
-                          <X className="h-3 w-3" />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
               </div>
             </DialogBody>
 

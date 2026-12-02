@@ -2263,8 +2263,7 @@ export function createInitialSeedState(): ErpState {
     },
   ];
 
-  const { catalogBrands, catalogCategories, catalogItems } = createInitialCatalogSeed(now);
-  settings.catalogBrands = catalogBrands;
+  const { catalogCategories, catalogItems } = createInitialCatalogSeed(now);
 
   return {
     users,

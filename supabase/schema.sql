@@ -32,7 +32,6 @@ CREATE TABLE IF NOT EXISTS public.companies (
   tax_rate_percent NUMERIC(5,2) NOT NULL DEFAULT 11,
   is_pkp BOOLEAN NOT NULL DEFAULT FALSE,
   supplier_categories JSONB NOT NULL DEFAULT '["IT","Safety/MRO","Packaging","ATK"]'::jsonb,
-  catalog_brands JSONB NOT NULL DEFAULT '[]'::jsonb,
   initial_seed_completed BOOLEAN NOT NULL DEFAULT FALSE,
   updated_by UUID,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -567,8 +566,6 @@ CREATE TABLE IF NOT EXISTS public.catalog_categories (
   company_id UUID NOT NULL REFERENCES public.companies(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
   description TEXT DEFAULT '',
-  parent_id UUID REFERENCES public.catalog_categories(id) ON DELETE SET NULL,
-  level INTEGER NOT NULL DEFAULT 1,
   sort_order INTEGER NOT NULL DEFAULT 1,
   active BOOLEAN NOT NULL DEFAULT TRUE,
   created_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
@@ -581,21 +578,13 @@ CREATE TABLE IF NOT EXISTS public.catalog_items (
   company_id UUID NOT NULL REFERENCES public.companies(id) ON DELETE CASCADE,
   category_id UUID REFERENCES public.catalog_categories(id) ON DELETE SET NULL,
   category_name TEXT DEFAULT '',
-  sub_category_id UUID REFERENCES public.catalog_categories(id) ON DELETE SET NULL,
-  sub_category_name TEXT DEFAULT '',
-  sub_sub_category_id UUID REFERENCES public.catalog_categories(id) ON DELETE SET NULL,
-  sub_sub_category_name TEXT DEFAULT '',
-  brand TEXT DEFAULT '',
   name TEXT NOT NULL,
   sku TEXT DEFAULT '',
   description TEXT DEFAULT '',
-  description_html TEXT DEFAULT '',
   highlights TEXT DEFAULT '',
   unit_label TEXT DEFAULT '',
   price_display TEXT DEFAULT '',
   image_url TEXT DEFAULT '',
-  gallery_images JSONB NOT NULL DEFAULT '[]'::jsonb,
-  variants JSONB NOT NULL DEFAULT '[]'::jsonb,
   is_featured BOOLEAN NOT NULL DEFAULT FALSE,
   published BOOLEAN NOT NULL DEFAULT TRUE,
   sort_order INTEGER NOT NULL DEFAULT 1,
@@ -1411,8 +1400,7 @@ BEGIN
     'address', c.address,
     'phone', c.phone,
     'email', c.email,
-    'logoUrl', c.logo_url,
-    'catalogBrands', COALESCE(c.catalog_brands, '[]'::jsonb)
+    'logoUrl', c.logo_url
   )
   INTO v_company
   FROM public.companies c

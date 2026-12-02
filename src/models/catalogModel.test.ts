@@ -6,11 +6,6 @@ import {
   extractPublicCatalogCompanyId,
   filterCatalogGroupsBySelectedIds,
   formatCatalogMetaLine,
-  formatVariantsSummary,
-  getCategoriesByLevel,
-  getCategoryPathLabels,
-  getEffectiveCatalogBrands,
-  getItemGalleryImages,
   groupCatalogByCategories,
   isPublicCatalogLocation,
   toggleCatalogCategorySelection,
@@ -18,12 +13,6 @@ import {
   validateCatalogCategoryInput,
   validateCatalogItemInput,
 } from './catalogModel';
-import {
-  plainTextToRichHtml,
-  richHtmlToPlainText,
-  richHtmlToStructuredLines,
-  sanitizeRichHtml,
-} from './richTextSanitizer';
 import type { CatalogCategory, CatalogItem } from './types';
 
 test('buildPublicCatalogUrl strips autostart and appends company UUID only when valid', () => {
@@ -247,161 +236,5 @@ test('interactive item & category selection helpers and group renumbering work d
   assert.equal(customGroups[0].indexNumber, 1);
   assert.equal(customGroups[0].category.id, 'c2');
   assert.equal(customGroups[0].items.length, 1);
-});
-
-test('multi-level Level 1/2/3 categories, brand filtering, gallery & variants work accurately', () => {
-  const cats: CatalogCategory[] = [
-    {
-      id: 'l1-apd',
-      name: 'Safety APD',
-      description: '',
-      level: 1,
-      parentId: null,
-      sortOrder: 1,
-      active: true,
-      createdBy: 'u1',
-      createdAt: '',
-      updatedAt: '',
-    },
-    {
-      id: 'l2-head',
-      name: 'Pelindung Kepala',
-      description: '',
-      level: 2,
-      parentId: 'l1-apd',
-      sortOrder: 1,
-      active: true,
-      createdBy: 'u1',
-      createdAt: '',
-      updatedAt: '',
-    },
-    {
-      id: 'l2-hand',
-      name: 'Pelindung Tangan',
-      description: '',
-      level: 2,
-      parentId: 'l1-apd',
-      sortOrder: 2,
-      active: true,
-      createdBy: 'u1',
-      createdAt: '',
-      updatedAt: '',
-    },
-    {
-      id: 'l3-vgard',
-      name: 'Helm ANSI Type I',
-      description: '',
-      level: 3,
-      parentId: 'l2-head',
-      sortOrder: 1,
-      active: true,
-      createdBy: 'u1',
-      createdAt: '',
-      updatedAt: '',
-    },
-  ];
-
-  assert.equal(getCategoriesByLevel(cats, 1).length, 1);
-  assert.equal(getCategoriesByLevel(cats, 2, 'l1-apd').length, 2);
-  assert.equal(getCategoriesByLevel(cats, 3, 'l2-head').length, 1);
-
-  const items: CatalogItem[] = [
-    {
-      id: 'it-1',
-      categoryId: 'l1-apd',
-      categoryName: 'Safety APD',
-      subCategoryId: 'l2-head',
-      subCategoryName: 'Pelindung Kepala',
-      subSubCategoryId: 'l3-vgard',
-      subSubCategoryName: 'Helm ANSI Type I',
-      brand: 'MSA Safety',
-      name: 'Helm Proyek V-Gard',
-      description: 'Helm industri ABS',
-      imageUrl: 'https://example.com/1.webp',
-      galleryImages: ['https://example.com/1.webp', 'https://example.com/2.webp', 'https://example.com/1.webp'],
-      variants: [
-        { id: 'v1', attributeType: 'Warna', name: 'Kuning' },
-        { id: 'v2', attributeType: 'Warna', name: 'Putih' },
-      ],
-      isFeatured: true,
-      published: true,
-      sortOrder: 1,
-      createdBy: 'u1',
-      createdAt: '',
-      updatedAt: '',
-    },
-    {
-      id: 'it-2',
-      categoryId: 'l1-apd',
-      categoryName: 'Safety APD',
-      subCategoryId: 'l2-hand',
-      subCategoryName: 'Pelindung Tangan',
-      brand: '3M Indonesia',
-      name: 'Sarung Tangan Nitril',
-      description: 'Sarung tangan kimia',
-      isFeatured: false,
-      published: true,
-      sortOrder: 2,
-      createdBy: 'u1',
-      createdAt: '',
-      updatedAt: '',
-    },
-  ];
-
-  assert.deepEqual(getCategoryPathLabels(cats, items[0]), [
-    'Safety APD',
-    'Pelindung Kepala',
-    'Helm ANSI Type I',
-  ]);
-  assert.deepEqual(getItemGalleryImages(items[0]), [
-    'https://example.com/1.webp',
-    'https://example.com/2.webp',
-  ]);
-  assert.equal(formatVariantsSummary(items[0].variants), 'Warna: Kuning · Warna: Putih');
-
-  const brands = getEffectiveCatalogBrands([{ id: 'b1', name: 'Schneider Electric', active: true }], items);
-  assert.deepEqual(brands, ['3M Indonesia', 'MSA Safety', 'Schneider Electric']);
-
-  const subFiltered = groupCatalogByCategories(cats, items, {
-    onlyPublished: true,
-    categoryId: 'l1-apd',
-    subCategoryId: 'l2-hand',
-  });
-  assert.equal(subFiltered.length, 1);
-  assert.equal(subFiltered[0].items.length, 1);
-  assert.equal(subFiltered[0].items[0].id, 'it-2');
-
-  const brandFiltered = groupCatalogByCategories(cats, items, {
-    onlyPublished: true,
-    brand: 'MSA Safety',
-  });
-  assert.equal(brandFiltered.length, 1);
-  assert.equal(brandFiltered[0].items[0].id, 'it-1');
-});
-
-test('richTextSanitizer strips XSS vectors and converts formatted HTML safely', () => {
-  const dirty =
-    '<h3>Keunggulan</h3><script>alert(1)</script><p onclick="evil()"><strong>Kuat</strong> &amp; <span style="color:#b45309;background-image:url(javascript:alert(1))">Tahan Lama</span></p><ul><li>SNI</li><li>Garansi 1 Tahun</li></ul><iframe src="https://evil.test"></iframe>';
-  const safe = sanitizeRichHtml(dirty);
-  assert.equal(safe.includes('<script'), false);
-  assert.equal(safe.includes('<iframe'), false);
-  assert.equal(safe.includes('onclick'), false);
-  assert.equal(safe.includes('javascript:'), false);
-  assert.ok(safe.includes('<h3>Keunggulan</h3>'));
-  assert.ok(safe.includes('<strong>Kuat</strong>'));
-  assert.ok(safe.includes('<span style="color:#b45309">Tahan Lama</span>'));
-  assert.ok(safe.includes('<ul><li>SNI</li><li>Garansi 1 Tahun</li></ul>'));
-
-  const plain = richHtmlToPlainText(safe);
-  assert.ok(plain.includes('Keunggulan'));
-  assert.ok(plain.includes('• SNI'));
-
-  const lines = richHtmlToStructuredLines(safe);
-  assert.equal(lines[0].kind, 'heading');
-  assert.equal(lines[0].text, 'Keunggulan');
-  assert.equal(lines.some((l) => l.kind === 'bullet' && l.text === 'SNI'), true);
-
-  const fromPlain = plainTextToRichHtml('Paragraf satu\n- Butir satu\n- Butir dua');
-  assert.equal(fromPlain, '<p>Paragraf satu</p><ul><li>Butir satu</li><li>Butir dua</li></ul>');
 });
 

@@ -217,28 +217,22 @@ test('atomic ERP RPC SQL expectations align with serialized column names', () =>
 test('serializePayload maps catalog_categories and catalog_items fields accurately', () => {
   const companyId = '11111111-1111-4111-8111-111111111111';
   const catId = '22222222-2222-4222-8222-222222222222';
-  const subCatId = '22222222-2222-4222-8222-222222222223';
-  const subSubCatId = '22222222-2222-4222-8222-222222222224';
   const itemId = '33333333-3333-4333-8333-333333333333';
 
   const catRow = serializePayload(
     'catalog_categories',
     {
-      id: subCatId,
-      name: 'Pelindung Kepala',
-      description: 'Subkategori APD',
-      parentId: catId,
-      level: 2,
+      id: catId,
+      name: 'Safety & APD',
+      description: 'Perlengkapan K3 proyek',
       sortOrder: 2,
       active: true,
       createdBy: 'usr_superadmin_01',
     },
     companyId
   );
-  assert.equal(catRow.id, subCatId);
+  assert.equal(catRow.id, catId);
   assert.equal(catRow.company_id, companyId);
-  assert.equal(catRow.parent_id, catId);
-  assert.equal(catRow.level, 2);
   assert.equal(catRow.sort_order, 2);
   assert.equal(catRow.created_by, null);
 
@@ -248,21 +242,13 @@ test('serializePayload maps catalog_categories and catalog_items fields accurate
       id: itemId,
       categoryId: catId,
       categoryName: 'Safety & APD',
-      subCategoryId: subCatId,
-      subCategoryName: 'Pelindung Kepala',
-      subSubCategoryId: subSubCatId,
-      subSubCategoryName: 'Helm V-Gard',
-      brand: 'MSA Safety',
       name: 'Helm Proyek MSA',
       sku: 'APD-001',
       description: 'Helm safety industri',
-      descriptionHtml: '<p><strong>Helm safety industri</strong></p>',
       highlights: 'SNI & ANSI',
       unitLabel: 'PCS',
       priceDisplay: 'Rp 135.000 / Pcs',
       imageUrl: 'data:image/png;base64,AAA',
-      galleryImages: ['data:image/png;base64,AAA', 'data:image/png;base64,BBB'],
-      variants: [{ id: 'var1', attributeType: 'Warna', name: 'Kuning' }],
       isFeatured: true,
       published: true,
       sortOrder: 1,
@@ -273,14 +259,6 @@ test('serializePayload maps catalog_categories and catalog_items fields accurate
   assert.equal(itemRow.id, itemId);
   assert.equal(itemRow.category_id, catId);
   assert.equal(itemRow.category_name, 'Safety & APD');
-  assert.equal(itemRow.sub_category_id, subCatId);
-  assert.equal(itemRow.sub_category_name, 'Pelindung Kepala');
-  assert.equal(itemRow.sub_sub_category_id, subSubCatId);
-  assert.equal(itemRow.sub_sub_category_name, 'Helm V-Gard');
-  assert.equal(itemRow.brand, 'MSA Safety');
-  assert.equal(itemRow.description_html, '<p><strong>Helm safety industri</strong></p>');
-  assert.deepEqual(itemRow.gallery_images, ['data:image/png;base64,AAA', 'data:image/png;base64,BBB']);
-  assert.deepEqual(itemRow.variants, [{ id: 'var1', attributeType: 'Warna', name: 'Kuning' }]);
   assert.equal(itemRow.unit_label, 'PCS');
   assert.equal(itemRow.price_display, 'Rp 135.000 / Pcs');
   assert.equal(itemRow.image_url, 'data:image/png;base64,AAA');
@@ -288,15 +266,5 @@ test('serializePayload maps catalog_categories and catalog_items fields accurate
   assert.equal(itemRow.published, true);
   assert.equal(itemRow.sort_order, 1);
   assert.equal(itemRow.created_by, '77777777-7777-4777-8777-777777777777');
-
-  const companyRow = serializePayload(
-    'companies',
-    {
-      companyName: 'PT Domestiq Hub Indonesia',
-      catalogBrands: [{ id: 'b1', name: 'MSA Safety', active: true }],
-    },
-    companyId
-  );
-  assert.deepEqual(companyRow.catalog_brands, [{ id: 'b1', name: 'MSA Safety', active: true }]);
 });
 
