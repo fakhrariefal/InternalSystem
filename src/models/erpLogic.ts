@@ -1166,7 +1166,7 @@ export function buildExecutiveContributions(params: {
     const qty = getTotalProductStock(p);
     const val = qty * convertToIdr(p.buyPrice, p.currency, usdToIdrRate);
     totalStockVal += val;
-    const key = p.categoryId || 'other';
+    const key = p.catalogCategoryId || p.categoryId || (p.categoryName || '').trim().toLowerCase() || 'other';
     const prev = catMap.get(key) || {
       name: p.categoryName || p.categoryId || 'Lainnya',
       count: 0,

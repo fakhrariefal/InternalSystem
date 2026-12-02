@@ -61,7 +61,9 @@ import {
 } from '../models/erpUpgrades';
 import {
   buildPublicCompanyProfile,
+  computeMissingLegacyL1Categories,
   loadPublicCatalogCache,
+  resolveUnifiedProductCategoryFields,
   savePublicCatalogCache,
   validateCatalogCategoryInput,
   validateCatalogItemInput,
@@ -1476,16 +1478,15 @@ export function useErpController() {
         imageUrl = resolvedGallery[0];
       }
 
-      const cat = state.categories.find((c) => c.id === input.categoryId);
-      const l1Cat = input.catalogCategoryId
-        ? state.catalogCategories.find((c) => c.id === input.catalogCategoryId)
-        : undefined;
-      const l2Cat = input.subCategoryId
-        ? state.catalogCategories.find((c) => c.id === input.subCategoryId)
-        : undefined;
-      const l3Cat = input.subSubCategoryId
-        ? state.catalogCategories.find((c) => c.id === input.subSubCategoryId)
-        : undefined;
+      const unifiedCat = resolveUnifiedProductCategoryFields({
+        catalogCategoryId: input.catalogCategoryId,
+        subCategoryId: input.subCategoryId,
+        subSubCategoryId: input.subSubCategoryId,
+        legacyCategoryId: input.categoryId,
+        legacyCategoryName: input.categoryName,
+        catalogCategories: state.catalogCategories,
+        legacyCategories: state.categories,
+      });
 
       const cleanHtml = input.descriptionHtml ? sanitizeRichHtml(input.descriptionHtml) : '';
       const fallbackPlainDesc = cleanHtml ? richHtmlToPlainText(cleanHtml) : '';
@@ -1510,19 +1511,19 @@ export function useErpController() {
         id: input.id || makeId('prd'),
         sku: sanitizeString(input.sku, BLUEPRINT_CONSTRAINTS.SKU_MAX_LENGTH),
         name: sanitizeString(input.name, BLUEPRINT_CONSTRAINTS.PRODUCT_NAME_MAX_LENGTH),
-        categoryId: input.categoryId,
-        categoryName: cat?.name || input.categoryName || '',
-        ...(input.catalogCategoryId ? { catalogCategoryId: input.catalogCategoryId } : {}),
-        ...(input.subCategoryId
+        categoryId: unifiedCat.categoryId,
+        categoryName: unifiedCat.categoryName,
+        ...(unifiedCat.catalogCategoryId ? { catalogCategoryId: unifiedCat.catalogCategoryId } : {}),
+        ...(unifiedCat.subCategoryId
           ? {
-              subCategoryId: input.subCategoryId,
-              subCategoryName: l2Cat?.name || input.subCategoryName || '',
+              subCategoryId: unifiedCat.subCategoryId,
+              subCategoryName: unifiedCat.subCategoryName,
             }
           : { subCategoryId: null, subCategoryName: '' }),
-        ...(input.subSubCategoryId
+        ...(unifiedCat.subSubCategoryId
           ? {
-              subSubCategoryId: input.subSubCategoryId,
-              subSubCategoryName: l3Cat?.name || input.subSubCategoryName || '',
+              subSubCategoryId: unifiedCat.subSubCategoryId,
+              subSubCategoryName: unifiedCat.subSubCategoryName,
             }
           : { subSubCategoryId: null, subSubCategoryName: '' }),
         ...(input.brand?.trim() ? { brand: sanitizeString(input.brand, 80) } : { brand: '' }),
@@ -1584,7 +1585,7 @@ export function useErpController() {
         product.id,
         product.sku,
         formatAuditDiffDetails(
-          `${l1Cat ? `Kategori Katalog: ${l1Cat.name} · ` : ''}Harga Beli: ${product.buyPrice}, Harga Jual: ${product.sellPrice}`,
+          `${unifiedCat.categoryName ? `Kategori: ${unifiedCat.categoryName} · ` : ''}Harga Beli: ${product.buyPrice}, Harga Jual: ${product.sellPrice}`,
           prodDiffs
         )
       );
@@ -2038,7 +2039,7 @@ export function useErpController() {
       if (rows.length === 0) return 0;
 
       const now = new Date().toISOString();
-      const createdCategories = [...state.categories];
+      const createdCatalogCategories = [...state.catalogCategories];
       const createdUoms = [...state.uoms];
       const existingSkus = new Set(state.products.map((p) => p.sku.trim().toUpperCase()));
       const newProducts: Product[] = [];
@@ -2049,21 +2050,34 @@ export function useErpController() {
           if (!cleanSku || existingSkus.has(cleanSku)) continue;
           existingSkus.add(cleanSku);
 
-          let cat = createdCategories.find(
-            (c) => c.name.trim().toLowerCase() === row.categoryName.trim().toLowerCase()
+          const cleanCatName = sanitizeString(row.categoryName, 100) || 'Umum';
+          let l1Cat = createdCatalogCategories.find(
+            (c) =>
+              (c.level ?? (c.parentId ? 2 : 1)) === 1 &&
+              c.name.trim().toLowerCase() === cleanCatName.toLowerCase()
           );
-          if (!cat) {
-            cat = {
-              id: makeId('cat'),
-              code: sanitizeString(row.categoryName, 12).toUpperCase().replace(/[^A-Z0-9]/g, '') || 'CAT',
-              name: sanitizeString(row.categoryName, 80) || 'Umum',
+          if (!l1Cat) {
+            l1Cat = {
+              id: makeId('ecat'),
+              name: cleanCatName,
+              description: '',
+              parentId: null,
+              level: 1,
+              sortOrder: createdCatalogCategories.length + 1,
+              active: true,
+              createdBy: currentUser.uid,
               createdAt: now,
+              updatedAt: now,
             };
             if (authMode === 'supabase' && activeCompanyId) {
-              await createImmutableRecord('categories', cat.id, { ...cat }, activeCompanyId);
+              await saveSupabaseRecord('catalogCategories', l1Cat.id, { ...l1Cat }, true, activeCompanyId);
             }
-            createdCategories.push(cat);
+            createdCatalogCategories.push(l1Cat);
           }
+
+          const matchedLegacyCat = state.categories.find(
+            (c) => c.name.trim().toLowerCase() === cleanCatName.toLowerCase()
+          );
 
           const uomCode = sanitizeString(row.uomCode, 16).toUpperCase() || 'PCS';
           if (!createdUoms.some((u) => u.code.toUpperCase() === uomCode)) {
@@ -2078,8 +2092,9 @@ export function useErpController() {
             id: makeId('prd'),
             sku: cleanSku,
             name: sanitizeString(row.name, BLUEPRINT_CONSTRAINTS.PRODUCT_NAME_MAX_LENGTH),
-            categoryId: cat.id,
-            categoryName: cat.name,
+            categoryId: matchedLegacyCat?.id || '',
+            categoryName: l1Cat.name,
+            catalogCategoryId: l1Cat.id,
             uomCode,
             description: '',
             imageUrl: '',
@@ -2105,7 +2120,7 @@ export function useErpController() {
         if (newProducts.length > 0) {
           setState((prev) => ({
             ...prev,
-            categories: createdCategories,
+            catalogCategories: createdCatalogCategories,
             uoms: createdUoms,
             products: [...newProducts, ...prev.products],
           }));
@@ -2117,7 +2132,7 @@ export function useErpController() {
       if (newProducts.length > 0) {
         setState((prev) => ({
           ...prev,
-          categories: createdCategories,
+          catalogCategories: createdCatalogCategories,
           uoms: createdUoms,
           products: [...newProducts, ...prev.products],
         }));
@@ -2134,7 +2149,7 @@ export function useErpController() {
       }
       return newProducts.length;
     },
-    [activeCompanyId, authMode, currentUser, recordAudit, state.categories, state.products, state.uoms]
+    [activeCompanyId, authMode, currentUser, recordAudit, state.catalogCategories, state.categories, state.products, state.uoms]
   );
 
   const bulkImportSuppliers = useCallback(
@@ -7722,6 +7737,116 @@ export function useErpController() {
     ]
   );
 
+  const migrateLegacyCategoriesToHierarchy = useCallback(async (): Promise<number> => {
+    if (
+      !currentUser ||
+      (!hasPermission(currentUser.role, 'catalog:write') &&
+        !hasPermission(currentUser.role, 'master:write'))
+    ) {
+      toast.error('Anda tidak memiliki izin memigrasi kategori barang.');
+      return 0;
+    }
+
+    const missing = computeMissingLegacyL1Categories(state.categories, state.catalogCategories);
+    const now = new Date().toISOString();
+    let nextOrder = state.catalogCategories.length + 1;
+    const createdNodes: CatalogCategory[] = missing.map((cat) => ({
+      id: makeId('ecat'),
+      name: sanitizeString(cat.name, 100),
+      description: sanitizeString(cat.description || '', 320),
+      parentId: null,
+      level: 1,
+      sortOrder: nextOrder++,
+      active: true,
+      createdBy: currentUser.uid,
+      createdAt: now,
+      updatedAt: now,
+    }));
+
+    const nextCatalogCats = [...state.catalogCategories, ...createdNodes];
+    const l1ByName = new Map(
+      nextCatalogCats
+        .filter((c) => (c.level ?? (c.parentId ? 2 : 1)) === 1)
+        .map((c) => [c.name.trim().toLowerCase(), c])
+    );
+
+    const productsToLink = state.products.filter((p) => {
+      if (p.catalogCategoryId) return false;
+      const targetName = (p.categoryName || '').trim().toLowerCase();
+      return Boolean(targetName && l1ByName.has(targetName));
+    });
+
+    const prevCats = state.catalogCategories;
+    const prevProducts = state.products;
+
+    setState((prev) => ({
+      ...prev,
+      catalogCategories: nextCatalogCats,
+      products:
+        productsToLink.length > 0
+          ? prev.products.map((p) => {
+              if (p.catalogCategoryId) return p;
+              const matched = l1ByName.get((p.categoryName || '').trim().toLowerCase());
+              return matched ? { ...p, catalogCategoryId: matched.id, updatedAt: now } : p;
+            })
+          : prev.products,
+    }));
+    markPreviewCatalogCustomized();
+
+    if (authMode === 'supabase' && activeCompanyId) {
+      try {
+        for (const node of createdNodes) {
+          await saveSupabaseRecord('catalogCategories', node.id, { ...node }, true, activeCompanyId);
+        }
+        for (const p of productsToLink) {
+          const matched = l1ByName.get((p.categoryName || '').trim().toLowerCase());
+          if (matched) {
+            await saveSupabaseRecord(
+              'products',
+              p.id,
+              { catalogCategoryId: matched.id },
+              false,
+              activeCompanyId
+            );
+          }
+        }
+      } catch (err) {
+        setState((prev) => ({
+          ...prev,
+          catalogCategories: prevCats,
+          products: prevProducts,
+        }));
+        toast.error(
+          `Gagal memigrasi kategori ke hierarki: ${err instanceof Error ? err.message : 'Kesalahan database'}`
+        );
+        return 0;
+      }
+    }
+
+    if (createdNodes.length > 0 || productsToLink.length > 0) {
+      await recordAudit(
+        'Master Data',
+        'Migrasi Kategori ke Hierarki L1',
+        'migrate_categories_l1',
+        `${createdNodes.length} kategori`,
+        `Memindahkan ${createdNodes.length} kategori lama ke Level 1 dan menautkan ${productsToLink.length} produk.`
+      );
+      toast.success(
+        `${createdNodes.length} kategori barang siap dikelola di Hierarki Level 1–3.`
+      );
+    }
+    return createdNodes.length;
+  }, [
+    activeCompanyId,
+    authMode,
+    currentUser,
+    markPreviewCatalogCustomized,
+    recordAudit,
+    state.catalogCategories,
+    state.categories,
+    state.products,
+  ]);
+
   const deleteCatalogCategory = useCallback(
     async (categoryId: string): Promise<boolean> => {
       if (
@@ -8322,6 +8447,7 @@ export function useErpController() {
     auditAndSyncErpIntegrations,
     saveCatalogCategory,
     deleteCatalogCategory,
+    migrateLegacyCategoriesToHierarchy,
     saveCatalogBrand,
     deleteCatalogBrand,
     saveCatalogItem,

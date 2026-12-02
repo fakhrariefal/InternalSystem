@@ -147,6 +147,7 @@ export function richHtmlToStructuredLines(html: string = ''): string[] {
   if (!html) return [];
   if (typeof DOMParser === 'undefined') {
     return html
+      .replace(/<li\b[^>]*>/gi, '• ')
       .split(/<\/(?:p|li|h[1-6]|div)>/gi)
       .map((s) => s.replace(/<[^>]+>/g, '').trim())
       .filter(Boolean);

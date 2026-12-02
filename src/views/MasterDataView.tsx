@@ -55,6 +55,7 @@ import { useBulkSelection } from '../hooks/useBulkSelection';
 import { useI18n } from '../lib/i18n';
 import { useUiPreferences } from '../lib/uiPreferences';
 import {
+  computeMissingLegacyL1Categories,
   getCategoriesByLevel,
   getCategoryPathLabels,
   getEffectiveCatalogBrands,
@@ -199,11 +200,15 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
     [state.catalogItems, state.products, state.settings.catalogBrands]
   );
 
+  const missingLegacyCats = useMemo(
+    () => computeMissingLegacyL1Categories(state.categories, state.catalogCategories),
+    [state.categories, state.catalogCategories]
+  );
+
   // Product form state
   const [pSku, setPSku] = useState('');
   const [pName, setPName] = useState('');
   const [pIsService, setPIsService] = useState(false);
-  const [pCatId, setPCatId] = useState(state.categories[0]?.id || 'cat_ppe');
   const [pCatL1Id, setPCatL1Id] = useState('');
   const [pCatL2Id, setPCatL2Id] = useState('');
   const [pCatL3Id, setPCatL3Id] = useState('');
@@ -272,9 +277,7 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
   const [wPic, setWPic] = useState('');
   const [wPhone, setWPhone] = useState('');
 
-  // Quick Category, Hierarchy, Brand, Supplier Category & UOM forms
-  const [newCatCode, setNewCatCode] = useState('');
-  const [newCatName, setNewCatName] = useState('');
+  // Unified Hierarchy, Brand, Supplier Category & UOM forms
   const [newUomCode, setNewUomCode] = useState('');
   const [newUomName, setNewUomName] = useState('');
   const [newSupCat, setNewSupCat] = useState('');
@@ -287,6 +290,8 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
   const [hDesc, setHDesc] = useState('');
   const [hEditingId, setHEditingId] = useState<string | null>(null);
   const [hSaving, setHSaving] = useState(false);
+  const [migratingLegacyCats, setMigratingLegacyCats] = useState(false);
+  const hierarchyNameInputRef = useRef<HTMLInputElement | null>(null);
   const [newBrandName, setNewBrandName] = useState('');
   const [newBrandDesc, setNewBrandDesc] = useState('');
   const [savingBrand, setSavingBrand] = useState(false);
@@ -314,7 +319,6 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
     setPSku(prod?.sku || `PRD-${String(state.products.length + 1).padStart(3, '0')}`);
     setPName(prod?.name || '');
     setPIsService(Boolean(prod?.isService));
-    setPCatId(prod?.categoryId || state.categories[0]?.id || '');
     const matchedL1 =
       prod?.catalogCategoryId ||
       l1Categories.find(
@@ -637,7 +641,7 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
           <TabsTrigger value="suppliers">{tr('Supplier', 'Suppliers')} ({state.suppliers.length})</TabsTrigger>
           <TabsTrigger value="customers">{tr('Customer', 'Customers')} ({state.customers.length})</TabsTrigger>
           <TabsTrigger value="warehouses">{tr('Gudang', 'Warehouses')} ({state.warehouses.length})</TabsTrigger>
-          <TabsTrigger value="refs">{tr('Kategori, Hierarki & Brand', 'Hierarchy, Brands & UoM')}</TabsTrigger>
+          <TabsTrigger value="refs">{tr('Kategori, Brand & Satuan', 'Categories, Brands & UoM')}</TabsTrigger>
           <TabsTrigger value="users">{tr('User & Role', 'Users & Roles')} ({state.users.length})</TabsTrigger>
         </TabsList>
 
@@ -975,11 +979,8 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                                   subCategoryName: p.subCategoryName,
                                   subSubCategoryName: p.subSubCategoryName,
                                 }
-                              ).join(' › ') || p.categoryName}
+                              ).join(' › ') || p.categoryName || 'Belum dikategorikan'}
                             </div>
-                            {p.catalogCategoryId && p.categoryName && (
-                              <div className="text-[10px] text-slate-400">ERP: {p.categoryName}</div>
-                            )}
                           </td>
                           <td className="py-2.5 px-3 text-right font-mono tabular-nums">
                             {formatCurrency(p.buyPrice, p.currency)}
@@ -2242,26 +2243,59 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
           </Card>
         </TabsContent>
 
-        {/* CATEGORIES, HIERARCHY, BRANDS & UOMS TAB */}
+        {/* CATEGORIES, BRANDS, SUPPLIER CATEGORIES & UOMS TAB */}
         <TabsContent value="refs" className="space-y-5">
-          {/* Row 1: Multi-Level Category Hierarchy (L1 -> L2 -> L3) + Master Brands */}
+          {/* Row 1: Single Unified Product Category Hierarchy (L1 -> L2 -> L3) + Master Brands */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6">
             <Card className="lg:col-span-7">
               <div className="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <span className="font-semibold text-sm text-[#0B1B3A] flex items-center gap-2">
                     <Layers className="h-4 w-4 text-[#1B5E99]" />
-                    Hierarki Kategori Barang (Level 1 → Sub Level 2 → Sub-Sub Level 3)
+                    Kategori Barang (Level 1 → Sub-Kategori L2 → Sub-Sub L3)
                   </span>
                   <p className="text-[11px] text-slate-500 mt-0.5">
-                    Digunakan seragam oleh Form Produk Master Data, E-Katalog Admin, dan Filter Katalog Publik.
+                    Satu pusat pengkategorian barang untuk Form Produk Master Data, E-Katalog Admin, dan Filter Katalog Publik.
                   </p>
                 </div>
                 <span className="text-xs font-mono text-slate-500">
-                  {state.catalogCategories.length} node
+                  {state.catalogCategories.length} kategori
                 </span>
               </div>
               <CardContent className="space-y-4">
+                {canWrite && missingLegacyCats.length > 0 && (
+                  <div className="rounded-xl border border-[#1B5E99]/30 bg-[#EBF3FA] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="space-y-0.5 min-w-0">
+                      <div className="text-xs font-bold text-[#0B1B3A]">
+                        Ditemukan {missingLegacyCats.length} Kategori Barang Sebelumnya
+                      </div>
+                      <p className="text-[11px] text-slate-700 truncate">
+                        {missingLegacyCats
+                          .slice(0, 4)
+                          .map((c) => c.name)
+                          .join(', ')}
+                        {missingLegacyCats.length > 4 ? `, +${missingLegacyCats.length - 4} lainnya` : ''}
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={migratingLegacyCats}
+                      onClick={async () => {
+                        setMigratingLegacyCats(true);
+                        try {
+                          await erp.migrateLegacyCategoriesToHierarchy();
+                        } finally {
+                          setMigratingLegacyCats(false);
+                        }
+                      }}
+                      className="shrink-0"
+                    >
+                      {migratingLegacyCats ? 'Memindahkan...' : 'Jadikan Kategori Level 1'}
+                    </Button>
+                  </div>
+                )}
+
                 {canWrite && (
                   <form
                     className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 space-y-3"
@@ -2299,11 +2333,11 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                       }
                     }}
                   >
-                    <div className="flex items-center justify-between">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-xs font-bold text-[#0B1B3A]">
-                        {hEditingId ? 'Edit Node Kategori' : 'Tambah Kategori / Sub-Kategori Baru'}
+                        {hEditingId ? 'Edit Kategori' : 'Tambah Kategori / Sub-Kategori'}
                       </span>
-                      {hEditingId && (
+                      {hEditingId ? (
                         <button
                           type="button"
                           onClick={() => {
@@ -2315,49 +2349,70 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                         >
                           Batal Edit
                         </button>
+                      ) : (
+                        <span className="text-[11px] text-slate-500">
+                          Tip: Klik <strong>+ Sub</strong> pada daftar di bawah untuk langsung tambah sub-kategori
+                        </span>
                       )}
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                      <div className={hLevel === 1 ? 'sm:col-span-3' : hLevel === 2 ? 'sm:col-span-1' : ''}>
-                        <Label className="text-[11px] text-slate-600">Level Hierarki</Label>
-                        <NativeSelect
-                          aria-label="Level hierarki kategori"
-                          value={String(hLevel)}
+
+                    {/* Segmented Level Selector */}
+                    <div className="grid grid-cols-3 gap-1.5 rounded-lg border border-slate-200 bg-white p-1">
+                      {(
+                        [
+                          { lvl: 1 as const, label: 'Level 1 · Utama' },
+                          { lvl: 2 as const, label: 'Level 2 · Sub' },
+                          { lvl: 3 as const, label: 'Level 3 · Sub-Sub' },
+                        ]
+                      ).map((opt) => (
+                        <button
+                          key={opt.lvl}
+                          type="button"
                           disabled={Boolean(hEditingId)}
-                          onChange={(e) => {
-                            const lvl = Number(e.target.value) as 1 | 2 | 3;
-                            setHLevel(lvl);
-                            if (lvl >= 2 && !hParentL1Id) {
+                          onClick={() => {
+                            setHLevel(opt.lvl);
+                            if (opt.lvl >= 2 && !hParentL1Id) {
                               const firstL1 = l1Categories[0]?.id || '';
                               setHParentL1Id(firstL1);
-                              if (lvl === 3 && firstL1) {
-                                const firstL2 = getCategoriesByLevel(state.catalogCategories, 2, firstL1)[0]?.id || '';
+                              if (opt.lvl === 3 && firstL1) {
+                                const firstL2 =
+                                  getCategoriesByLevel(state.catalogCategories, 2, firstL1)[0]?.id || '';
                                 setHParentL2Id(firstL2);
                               }
+                            } else if (opt.lvl === 3 && hParentL1Id && !hParentL2Id) {
+                              const firstL2 =
+                                getCategoriesByLevel(state.catalogCategories, 2, hParentL1Id)[0]?.id || '';
+                              setHParentL2Id(firstL2);
                             }
                           }}
-                          className="mt-1 bg-white"
+                          className={`py-1.5 px-2 rounded-md text-xs font-semibold transition cursor-pointer disabled:opacity-60 ${
+                            hLevel === opt.lvl
+                              ? 'bg-[#0B1B3A] text-white shadow-sm'
+                              : 'text-slate-600 hover:bg-slate-50 hover:text-[#0B1B3A]'
+                          }`}
                         >
-                          <option value="1">Level 1 — Kategori Utama</option>
-                          <option value="2">Level 2 — Sub-Kategori</option>
-                          <option value="3">Level 3 — Sub-Sub-Kategori</option>
-                        </NativeSelect>
-                      </div>
-                      {hLevel >= 2 && (
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    {hLevel >= 2 && (
+                      <div className={`grid grid-cols-1 ${hLevel === 3 ? 'sm:grid-cols-2' : ''} gap-2.5`}>
                         <div>
-                          <Label className="text-[11px] text-slate-600">Induk Level 1</Label>
+                          <Label className="text-[11px] text-slate-600">Induk Kategori Utama (Level 1)</Label>
                           <NativeSelect
                             aria-label="Induk Level 1"
                             value={hParentL1Id}
                             onChange={(e) => {
                               const l1 = e.target.value;
                               setHParentL1Id(l1);
-                              const nextL2 = getCategoriesByLevel(state.catalogCategories, 2, l1)[0]?.id || '';
+                              const nextL2 =
+                                getCategoriesByLevel(state.catalogCategories, 2, l1)[0]?.id || '';
                               setHParentL2Id(nextL2);
                             }}
                             className="mt-1 bg-white"
                           >
-                            <option value="">-- Pilih Level 1 --</option>
+                            <option value="">-- Pilih Kategori Level 1 --</option>
                             {l1Categories.map((c) => (
                               <option key={c.id} value={c.id}>
                                 {c.name}
@@ -2365,28 +2420,30 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                             ))}
                           </NativeSelect>
                         </div>
-                      )}
-                      {hLevel === 3 && (
-                        <div>
-                          <Label className="text-[11px] text-slate-600">Induk Level 2</Label>
-                          <NativeSelect
-                            aria-label="Induk Level 2"
-                            value={hParentL2Id}
-                            onChange={(e) => setHParentL2Id(e.target.value)}
-                            className="mt-1 bg-white"
-                          >
-                            <option value="">-- Pilih Level 2 --</option>
-                            {getCategoriesByLevel(state.catalogCategories, 2, hParentL1Id).map((c) => (
-                              <option key={c.id} value={c.id}>
-                                {c.name}
-                              </option>
-                            ))}
-                          </NativeSelect>
-                        </div>
-                      )}
-                    </div>
+                        {hLevel === 3 && (
+                          <div>
+                            <Label className="text-[11px] text-slate-600">Induk Sub-Kategori (Level 2)</Label>
+                            <NativeSelect
+                              aria-label="Induk Level 2"
+                              value={hParentL2Id}
+                              onChange={(e) => setHParentL2Id(e.target.value)}
+                              className="mt-1 bg-white"
+                            >
+                              <option value="">-- Pilih Sub-Kategori Level 2 --</option>
+                              {getCategoriesByLevel(state.catalogCategories, 2, hParentL1Id).map((c) => (
+                                <option key={c.id} value={c.id}>
+                                  {c.name}
+                                </option>
+                              ))}
+                            </NativeSelect>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
                     <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
                       <Input
+                        ref={hierarchyNameInputRef}
                         placeholder={
                           hLevel === 1
                             ? 'Nama Kategori Utama (ex: Safety & APD)'
@@ -2417,17 +2474,17 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                   </form>
                 )}
 
-                <div className="border border-slate-200 rounded-lg max-h-80 overflow-y-auto divide-y divide-slate-100">
+                <div className="border border-slate-200 rounded-lg max-h-96 overflow-y-auto divide-y divide-slate-100">
                   {l1Categories.length === 0 ? (
                     <div className="px-3 py-6 text-center text-xs text-slate-500">
-                      Belum ada hierarki kategori. Tambahkan Level 1 di atas.
+                      Belum ada kategori barang. Tambahkan Kategori Level 1 di atas.
                     </div>
                   ) : (
                     l1Categories.map((l1) => {
                       const l2List = getCategoriesByLevel(state.catalogCategories, 2, l1.id);
                       return (
                         <div key={l1.id} className="bg-white">
-                          <div className="px-3 py-2 flex items-center justify-between gap-2 bg-slate-50/60">
+                          <div className="px-3 py-2 flex items-center justify-between gap-2 bg-slate-50/70">
                             <div className="min-w-0 flex items-center gap-2">
                               <span className="px-1.5 py-0.5 rounded bg-[#0B1B3A] text-white text-[10px] font-bold">
                                 L1
@@ -2438,6 +2495,22 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                             </div>
                             {canWrite && (
                               <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setHEditingId(null);
+                                    setHLevel(2);
+                                    setHParentL1Id(l1.id);
+                                    setHParentL2Id('');
+                                    setHName('');
+                                    setHDesc('');
+                                    window.setTimeout(() => hierarchyNameInputRef.current?.focus(), 0);
+                                  }}
+                                  className="px-2 py-1 rounded text-[11px] font-semibold text-[#1B5E99] hover:bg-[#EBF3FA] cursor-pointer"
+                                  aria-label={`Tambah sub-kategori di bawah ${l1.name}`}
+                                >
+                                  + Sub
+                                </button>
                                 <Button
                                   type="button"
                                   variant="ghost"
@@ -2447,6 +2520,7 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                                     setHLevel(1);
                                     setHName(l1.name);
                                     setHDesc(l1.description || '');
+                                    window.setTimeout(() => hierarchyNameInputRef.current?.focus(), 0);
                                   }}
                                   aria-label={`Edit ${l1.name}`}
                                 >
@@ -2459,7 +2533,7 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                                   onClick={() =>
                                     setConfirmDelete({
                                       title: 'Hapus Kategori Utama (L1)?',
-                                      description: 'Hapus kategori utama dari hierarki produk.',
+                                      description: 'Hapus kategori utama dari daftar kategori barang.',
                                       detail: l1.name,
                                       onConfirm: async () => {
                                         await erp.deleteCatalogCategory(l1.id);
@@ -2489,6 +2563,22 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                                   </div>
                                   {canWrite && (
                                     <div className="flex items-center gap-1 shrink-0">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setHEditingId(null);
+                                          setHLevel(3);
+                                          setHParentL1Id(l1.id);
+                                          setHParentL2Id(l2.id);
+                                          setHName('');
+                                          setHDesc('');
+                                          window.setTimeout(() => hierarchyNameInputRef.current?.focus(), 0);
+                                        }}
+                                        className="px-2 py-0.5 rounded text-[11px] font-semibold text-[#1B5E99] hover:bg-[#EBF3FA] cursor-pointer"
+                                        aria-label={`Tambah sub-sub-kategori di bawah ${l2.name}`}
+                                      >
+                                        + Sub
+                                      </button>
                                       <Button
                                         type="button"
                                         variant="ghost"
@@ -2499,6 +2589,7 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                                           setHParentL1Id(l1.id);
                                           setHName(l2.name);
                                           setHDesc(l2.description || '');
+                                          window.setTimeout(() => hierarchyNameInputRef.current?.focus(), 0);
                                         }}
                                         aria-label={`Edit ${l2.name}`}
                                       >
@@ -2550,6 +2641,7 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                                             setHParentL2Id(l2.id);
                                             setHName(l3.name);
                                             setHDesc(l3.description || '');
+                                            window.setTimeout(() => hierarchyNameInputRef.current?.focus(), 0);
                                           }}
                                           aria-label={`Edit ${l3.name}`}
                                         >
@@ -2652,7 +2744,7 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                   </form>
                 )}
 
-                <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg max-h-80 overflow-y-auto">
+                <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg max-h-96 overflow-y-auto">
                   {effectiveBrands.length === 0 ? (
                     <div className="px-3 py-6 text-center text-xs text-slate-500">
                       Belum ada brand terdaftar.
@@ -2712,79 +2804,8 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
             </Card>
           </div>
 
-          {/* Row 2: Legacy Accounting Categories, Supplier Categories, & UoMs */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 sm:gap-6">
-            <Card>
-              <div className="p-4 border-b border-slate-100 font-semibold text-sm text-[#0B1B3A]">
-                Kategori Akunting / ERP ({state.categories.length})
-              </div>
-              <CardContent className="space-y-4">
-                {canWrite && (
-                  <form
-                    className="flex flex-col sm:flex-row gap-2"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      if (!newCatCode.trim() || !newCatName.trim()) return;
-                      void erp.saveCategory({ code: newCatCode, name: newCatName });
-                      setNewCatCode('');
-                      setNewCatName('');
-                    }}
-                  >
-                    <Input
-                      placeholder="Kode (ex: SAF)"
-                      value={newCatCode}
-                      onChange={(e) => setNewCatCode(e.target.value)}
-                      className="w-full sm:w-28"
-                    />
-                    <Input
-                      placeholder="Nama Kategori"
-                      value={newCatName}
-                      onChange={(e) => setNewCatName(e.target.value)}
-                    />
-                    <Button type="submit" size="sm" className="w-full sm:w-auto shrink-0">
-                      Tambah
-                    </Button>
-                  </form>
-                )}
-                <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg max-h-72 overflow-y-auto">
-                  {state.categories.length === 0 ? (
-                    <div className="px-3 py-6 text-center text-xs text-slate-500">
-                      Belum ada kategori produk.
-                    </div>
-                  ) : (
-                    state.categories.map((c) => (
-                      <div key={c.id} className="px-3 py-2.5 text-xs flex items-center justify-between gap-2">
-                        <span className="font-medium text-slate-900">{c.name}</span>
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono text-slate-500">{c.code}</span>
-                          {canDeleteMaster && (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              aria-label={`Hapus kategori ${c.name}`}
-                              onClick={() =>
-                                setConfirmDelete({
-                                  title: 'Hapus Kategori Produk?',
-                                  description: 'Kategori yang dipilih akan dihapus permanen.',
-                                  detail: `${c.code} — ${c.name}`,
-                                  onConfirm: async () => {
-                                    await erp.deleteCategory(c.id);
-                                  },
-                                })
-                              }
-                              className="text-red-600 hover:text-red-700 hover:bg-red-50"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </Button>
-                          )}
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </CardContent>
-            </Card>
+          {/* Row 2: Supplier Categories & Units of Measure */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6">
 
             <Card>
               <div className="p-4 border-b border-slate-100 flex items-center justify-between gap-2">
@@ -3405,7 +3426,8 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                   id: editingProduct?.id || '',
                   sku: pSku,
                   name: pName,
-                  categoryId: pCatId,
+                  categoryId: editingProduct?.categoryId || '',
+                  categoryName: editingProduct?.categoryName || '',
                   catalogCategoryId: pCatL1Id || undefined,
                   subCategoryId: pCatL2Id || null,
                   subSubCategoryId: pCatL3Id || null,
@@ -3694,16 +3716,6 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                   <Input id="prd-name" required value={pName} onChange={(e) => setPName(e.target.value)} />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="prd-cat">Grup Akunting ERP</Label>
-                  <NativeSelect id="prd-cat" value={pCatId} onChange={(e) => setPCatId(e.target.value)}>
-                    {state.categories.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </NativeSelect>
-                </div>
-                <div className="space-y-1.5">
                   <Label htmlFor="prd-uom">Satuan (UoM)</Label>
                   <NativeSelect id="prd-uom" value={pUom} onChange={(e) => setPUom(e.target.value)}>
                     {state.uoms.map((u) => (
@@ -3749,7 +3761,7 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                   />
                 </div>
                 {!pIsService && (
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-2 gap-3 lg:col-span-2">
                     <div className="space-y-1.5">
                       <Label htmlFor="prd-min">Stok Min</Label>
                       <Input

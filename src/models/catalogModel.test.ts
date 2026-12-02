@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildPublicCatalogUrl,
+  computeMissingLegacyL1Categories,
   countSelectedInCategory,
   extractPublicCatalogCompanyId,
   filterCatalogGroupsBySelectedIds,
@@ -13,6 +14,7 @@ import {
   getItemGalleryImages,
   groupCatalogByCategories,
   isPublicCatalogLocation,
+  resolveUnifiedProductCategoryFields,
   toggleCatalogCategorySelection,
   toggleCatalogSelectionId,
   validateCatalogCategoryInput,
@@ -376,6 +378,58 @@ test('richTextSanitizer strips scripts/handlers and converts structured lines cl
   assert.equal(formatFileSizeLabel(512), '512 B');
   assert.equal(formatFileSizeLabel(86016), '84 KB');
   assert.equal(formatFileSizeLabel(1572864), '1.5 MB');
+});
+
+test('computeMissingLegacyL1Categories and resolveUnifiedProductCategoryFields unify legacy categories cleanly', () => {
+  const legacy = [
+    { id: 'cat_ppe', name: 'Alat Pelindung Diri (APD)', description: 'Helm & sepatu' },
+    { id: 'cat_elk', name: 'Elektrikal & Penerangan', description: 'MCB & lampu' },
+    { id: 'cat_dup', name: '  alat pelindung diri (apd) ', description: 'Duplikat' },
+  ];
+  const existingHierarchy: CatalogCategory[] = [
+    {
+      id: 'ecat_elk',
+      name: 'Elektrikal & Penerangan',
+      description: '',
+      level: 1,
+      parentId: null,
+      sortOrder: 1,
+      active: true,
+      createdBy: 'u1',
+      createdAt: '',
+      updatedAt: '',
+    },
+    {
+      id: 'ecat_sub',
+      name: 'Pelindung Kepala',
+      description: '',
+      level: 2,
+      parentId: 'ecat_elk',
+      sortOrder: 2,
+      active: true,
+      createdBy: 'u1',
+      createdAt: '',
+      updatedAt: '',
+    },
+  ];
+
+  const missing = computeMissingLegacyL1Categories(legacy, existingHierarchy);
+  assert.deepEqual(
+    missing.map((c) => c.id),
+    ['cat_ppe']
+  );
+
+  const resolved = resolveUnifiedProductCategoryFields({
+    catalogCategoryId: 'ecat_elk',
+    subCategoryId: 'ecat_sub',
+    subSubCategoryId: null,
+    catalogCategories: existingHierarchy,
+    legacyCategories: legacy,
+  });
+  assert.equal(resolved.catalogCategoryId, 'ecat_elk');
+  assert.equal(resolved.categoryName, 'Elektrikal & Penerangan');
+  assert.equal(resolved.categoryId, 'cat_elk');
+  assert.equal(resolved.subCategoryName, 'Pelindung Kepala');
 });
 
 

@@ -166,6 +166,78 @@ export function getEffectiveCatalogBrands(
   return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name, 'id'));
 }
 
+export function computeMissingLegacyL1Categories<
+  TLegacy extends { id: string; name: string; description?: string },
+>(
+  legacyCategories: readonly TLegacy[],
+  existingCatalogCategories: readonly CatalogCategory[]
+): TLegacy[] {
+  const existingNames = new Set(
+    existingCatalogCategories
+      .filter((c) => (c.level ?? (c.parentId ? 2 : 1)) === 1)
+      .map((c) => c.name.trim().toLowerCase())
+      .filter(Boolean)
+  );
+  const seenBatch = new Set<string>();
+  const missing: TLegacy[] = [];
+  for (const cat of legacyCategories) {
+    const key = (cat.name || '').trim().toLowerCase();
+    if (!key || existingNames.has(key) || seenBatch.has(key)) continue;
+    seenBatch.add(key);
+    missing.push(cat);
+  }
+  return missing;
+}
+
+export function resolveUnifiedProductCategoryFields(params: {
+  catalogCategoryId?: string;
+  subCategoryId?: string | null;
+  subSubCategoryId?: string | null;
+  legacyCategoryId?: string;
+  legacyCategoryName?: string;
+  catalogCategories: readonly CatalogCategory[];
+  legacyCategories: ReadonlyArray<{ id: string; name: string }>;
+}): {
+  categoryId: string;
+  categoryName: string;
+  catalogCategoryId?: string;
+  subCategoryId: string | null;
+  subCategoryName: string;
+  subSubCategoryId: string | null;
+  subSubCategoryName: string;
+} {
+  const l1Cat = params.catalogCategoryId
+    ? params.catalogCategories.find((c) => c.id === params.catalogCategoryId)
+    : undefined;
+  const l2Cat = params.subCategoryId
+    ? params.catalogCategories.find((c) => c.id === params.subCategoryId)
+    : undefined;
+  const l3Cat = params.subSubCategoryId
+    ? params.catalogCategories.find((c) => c.id === params.subSubCategoryId)
+    : undefined;
+
+  const fallbackLegacyById = params.legacyCategoryId
+    ? params.legacyCategories.find((c) => c.id === params.legacyCategoryId)
+    : undefined;
+  const resolvedName =
+    l1Cat?.name || fallbackLegacyById?.name || (params.legacyCategoryName || '').trim();
+  const matchedLegacyByName = resolvedName
+    ? params.legacyCategories.find(
+        (c) => c.name.trim().toLowerCase() === resolvedName.trim().toLowerCase()
+      )
+    : undefined;
+
+  return {
+    categoryId: fallbackLegacyById?.id || matchedLegacyByName?.id || '',
+    categoryName: resolvedName,
+    catalogCategoryId: l1Cat?.id || params.catalogCategoryId || undefined,
+    subCategoryId: l2Cat?.id || params.subCategoryId || null,
+    subCategoryName: l2Cat?.name || '',
+    subSubCategoryId: l3Cat?.id || params.subSubCategoryId || null,
+    subSubCategoryName: l3Cat?.name || '',
+  };
+}
+
 export function getItemGalleryImages(
   item: Pick<CatalogItem, 'imageUrl' | 'galleryImages'>
 ): string[] {
