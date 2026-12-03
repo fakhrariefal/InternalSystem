@@ -498,19 +498,13 @@ export async function exportCatalogBrochurePdf(
   doc.text(
     `Email: ${company.email || 'sales@domestiqhub.co.id'}   ·   Telp/WA: ${company.phone || '+62 21 6518 2200'}`,
     margin + 5,
-    y + 14.5
+    y + 15
   );
   const addressLines = doc.splitTextToSize(
     `Alamat: ${company.address || 'Jakarta, Indonesia'}`,
     contentWidth - 38
   ) as string[];
-  doc.text(addressLines.slice(0, 2), margin + 5, y + 19.5);
-
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(7.2);
-  doc.setTextColor(217, 170, 50);
-  const linkLines = doc.splitTextToSize(`E-Katalog Online: ${publicUrl}`, contentWidth - 38) as string[];
-  doc.text(linkLines[0] || '', margin + 5, y + 28.5);
+  doc.text(addressLines.slice(0, 2), margin + 5, y + 21);
 
   if (qrDataUrl) {
     const qrBox = 23;
