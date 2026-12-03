@@ -8,10 +8,14 @@ import type {
   Category,
   ChartAccount,
   Customer,
+  DeliveryOrder,
   ErpState,
+  GoodsReceipt,
   GoodsReturn,
   InventoryBatch,
+  InventoryCostLayer,
   JournalEntry,
+  LandedCost,
   MonthlyBudget,
   Product,
   PurchaseOrder,
@@ -105,6 +109,19 @@ export function remapSeedStateForCompany(
   for (const rfq of seed.vendorRfqs) registerId('rfq', rfq.id);
   for (const gr of seed.goodsReturns) registerId('return', gr.id);
   for (const b of seed.inventoryBatches) registerId('batch', b.id);
+  for (const grpo of seed.goodsReceipts || []) {
+    registerId('grpo', grpo.id);
+    for (const gi of grpo.items || []) registerId('grpo_item', gi.id);
+  }
+  for (const d of seed.deliveryOrders || []) {
+    registerId('do', d.id);
+    for (const di of d.items || []) registerId('do_item', di.id);
+  }
+  for (const icl of seed.inventoryCostLayers || []) registerId('cost_layer', icl.id);
+  for (const lc of seed.landedCosts || []) {
+    registerId('landed_cost', lc.id);
+    for (const al of lc.allocations || []) registerId('landed_alloc', al.id);
+  }
   for (const m of seed.stockMovements) registerId('movement', m.id);
   for (const inv of seed.invoices) {
     registerId('invoice', inv.id);
@@ -341,6 +358,74 @@ export function remapSeedStateForCompany(
     createdBy: safeActorId,
   }));
 
+  const goodsReceipts: GoodsReceipt[] = (seed.goodsReceipts || []).map((grpo) => {
+    const newId = idMap.get(grpo.id)!;
+    return {
+      ...grpo,
+      id: newId,
+      purchaseOrderId: idMap.get(grpo.purchaseOrderId) || grpo.purchaseOrderId,
+      supplierId: idMap.get(grpo.supplierId) || grpo.supplierId,
+      warehouseId: idMap.get(grpo.warehouseId) || grpo.warehouseId,
+      items: (grpo.items || []).map((gi) => ({
+        ...gi,
+        id: idMap.get(gi.id) || gi.id,
+        goodsReceiptId: newId,
+        purchaseOrderId: idMap.get(gi.purchaseOrderId) || gi.purchaseOrderId,
+        productId: gi.productId ? idMap.get(gi.productId) || gi.productId : null,
+      })),
+      createdBy: safeActorId,
+    };
+  });
+
+  const deliveryOrders: DeliveryOrder[] = (seed.deliveryOrders || []).map((d) => {
+    const newId = idMap.get(d.id)!;
+    return {
+      ...d,
+      id: newId,
+      salesOrderId: idMap.get(d.salesOrderId) || d.salesOrderId,
+      customerId: idMap.get(d.customerId) || d.customerId,
+      warehouseId: idMap.get(d.warehouseId) || d.warehouseId,
+      items: (d.items || []).map((di) => ({
+        ...di,
+        id: idMap.get(di.id) || di.id,
+        deliveryOrderId: newId,
+        salesOrderId: idMap.get(di.salesOrderId) || di.salesOrderId,
+        productId: di.productId ? idMap.get(di.productId) || di.productId : null,
+      })),
+      createdBy: safeActorId,
+    };
+  });
+
+  const inventoryCostLayers: InventoryCostLayer[] = (seed.inventoryCostLayers || []).map((l) => ({
+    ...l,
+    id: idMap.get(l.id)!,
+    productId: idMap.get(l.productId) || l.productId,
+    warehouseId: idMap.get(l.warehouseId) || l.warehouseId,
+    ...(l.goodsReceiptId ? { goodsReceiptId: resolveOptionalId(l.goodsReceiptId) || null } : {}),
+    ...(l.goodsReceiptItemId ? { goodsReceiptItemId: resolveOptionalId(l.goodsReceiptItemId) || null } : {}),
+    createdBy: safeActorId,
+  }));
+
+  const landedCosts: LandedCost[] = (seed.landedCosts || []).map((lc) => {
+    const newId = idMap.get(lc.id)!;
+    return {
+      ...lc,
+      id: newId,
+      goodsReceiptId: idMap.get(lc.goodsReceiptId) || lc.goodsReceiptId,
+      allocations: (lc.allocations || []).map((al) => ({
+        ...al,
+        id: idMap.get(al.id) || al.id,
+        landedCostId: newId,
+        ...(al.goodsReceiptItemId
+          ? { goodsReceiptItemId: resolveOptionalId(al.goodsReceiptItemId) || null }
+          : {}),
+        ...(al.productId ? { productId: resolveOptionalId(al.productId) || null } : {}),
+        ...(al.warehouseId ? { warehouseId: resolveOptionalId(al.warehouseId) || null } : {}),
+      })),
+      createdBy: safeActorId,
+    };
+  });
+
   return {
     ...seed,
     warehouses,
@@ -358,6 +443,10 @@ export function remapSeedStateForCompany(
     vendorRfqs,
     goodsReturns,
     inventoryBatches,
+    goodsReceipts,
+    deliveryOrders,
+    inventoryCostLayers,
+    landedCosts,
     stockMovements,
     invoices,
     journalEntries,

@@ -1,27 +1,48 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  allocateLandedCostProportionally,
+  applyDeliveryOrderStockDelta,
+  applyGrpoStockDelta,
+  applyLandedCostToLayers,
+  buildAutoJournalPreviewForApInvoice,
+  buildAutoJournalPreviewForArInvoice,
+  buildAutoJournalPreviewForDo,
+  buildAutoJournalPreviewForGrpo,
+  buildAutoJournalPreviewForLandedCost,
   buildExecutiveContributions,
+  buildProductStockCard,
   buildReminderDrafts,
   buildSixMonthChartSeries,
   calculateOrderTotals,
   calculateTotalStockValueIdr,
   canTransitionPoStatus,
+  canTransitionPostingPeriodStatus,
+  canTransitionSapDocumentStatus,
   canTransitionSoStatus,
   checkSoStockAvailability,
   computeBalanceSheet,
   computeBalancedIdrSplit,
   computeBatchAlerts,
   computeBudgetVsActual,
+  computeDoInvoiceableLines,
+  computeGrpoInvoiceableLines,
   computeIncomeStatement,
   computeInvoiceStatus,
   computeLedgerStatement,
   computeMonthlyPerformance,
+  computeOpenPoReceiptItems,
+  computeOpenSoDeliveryItems,
+  computeProductValuationSummary,
   computeThreeWayMatchStatus,
   computeTrialBalance,
   computeVatReconciliation,
   computeWarehouseReservedByProduct,
+  consumeInventoryCostLayers,
   convertToIdr,
+  createCostLayerFromGrpoItem,
   findSeededDummyMasterTargets,
   findSeededDummyOrderTargets,
   formatCompactIdr,
@@ -41,23 +62,45 @@ import {
   normalizeSupplierCategories,
   normalizeUserEmail,
   pickCashBankAccountId,
+  recalculateProductMovingAvgCostIdr,
   requiresDirectorApproval,
   resolveBuyerTermDays,
   resolveEffectiveUnitPrice,
+  resolveGlAccountMapping,
   resolvePeriodDateRange,
   resolveSupplierTermDays,
   sanitizeAuthProfileFields,
   splitOrderSubtotalByService,
   summarizeAgingReport,
+  validateApInvoiceThreeWayMatch,
+  validateArInvoiceThreeWayMatch,
   validateBalancedJournalLines,
   validateBlueprintId,
   validateBuyerForSalesOrder,
+  validateDeliveryOrderPosting,
+  validateDocumentReturnPosting,
+  validateGrpoPosting,
+  validatePostingPeriodRange,
   validateSupplierForPayment,
   validateSupplierForPurchaseOrder,
 } from './erpLogic';
 import { canAccessModule, hasPermission, normalizeUserRole } from './rbac';
 import { createEmptyErpState, createInitialSeedState } from './seedData';
-import type { Customer, Supplier } from './types';
+import { remapSeedStateForCompany } from './seedRemapper';
+import type {
+  AccountingPeriod,
+  ApInvoice,
+  ArInvoice,
+  Customer,
+  DeliveryOrder,
+  DocumentReturn,
+  GoodsReceipt,
+  InventoryCostLayer,
+  LandedCost,
+  PurchaseOrder,
+  SalesOrder,
+  Supplier,
+} from './types';
 
 test('Currency conversion IDR/USD works accurately', () => {
   assert.equal(convertToIdr(100, 'USD', 16200), 1620000);
@@ -1003,5 +1046,1169 @@ test('computeBalancedIdrSplit prevents 1-IDR USD FX rounding imbalances across s
   assert.equal(noTaxRes.serviceSubtotalIdr, noTaxRes.totalIdr);
   assert.equal(noTaxRes.subtotalIdr, noTaxRes.totalIdr);
 });
+
+test('SAP Document Flow: GRPO partial receipt, stock delta, over-receipt guard, and A/P 3-Way Matching', () => {
+  const seed = createInitialSeedState();
+  const whId = seed.warehouses[0].id;
+  const prod = seed.products.find((p) => !p.isService)!;
+  const initialWhQty = Number(prod.warehouseStocks[whId] || 0);
+
+  // Extended SAP status transitions
+  assert.equal(canTransitionPoStatus('Draft', 'Open'), true);
+  assert.equal(canTransitionSoStatus('Draft', 'Open'), true);
+  assert.equal(canTransitionSoStatus('Confirmed', 'Cancelled'), true);
+  assert.equal(canTransitionSapDocumentStatus('Draft', 'Open'), true);
+  assert.equal(canTransitionSapDocumentStatus('Open', 'Closed'), true);
+  assert.equal(canTransitionSapDocumentStatus('Closed', 'Open'), false);
+
+  const po: PurchaseOrder = {
+    id: 'po_sap_1',
+    poNumber: 'PO-SAP-001',
+    supplierId: seed.suppliers[0].id,
+    supplierName: seed.suppliers[0].name,
+    warehouseId: whId,
+    warehouseName: seed.warehouses[0].name,
+    currency: 'IDR',
+    exchangeRate: 16250,
+    status: 'Open',
+    items: [
+      {
+        productId: prod.id,
+        sku: prod.sku,
+        productName: prod.name,
+        uomCode: prod.uomCode,
+        qty: 10,
+        fulfilledQty: 0,
+        unitPrice: 100000,
+        lineTotal: 1000000,
+      },
+    ],
+    subtotal: 1000000,
+    taxAmount: 110000,
+    totalAmount: 1110000,
+    createdBy: 'usr_1',
+    createdAt: '2026-12-04T00:00:00.000Z',
+    updatedAt: '2026-12-04T00:00:00.000Z',
+  };
+
+  // Creating PO keeps stock unchanged; posting GRPO 1 (partial 6 pcs) adds +6 to warehouse
+  const grpo1: GoodsReceipt = {
+    id: 'grpo_1',
+    grpoNumber: 'GRPO-001',
+    purchaseOrderId: po.id,
+    purchaseOrderNumber: po.poNumber,
+    supplierId: po.supplierId,
+    supplierName: po.supplierName || '',
+    warehouseId: whId,
+    warehouseName: po.warehouseName || '',
+    receiptDate: '2026-12-04',
+    currency: 'IDR',
+    exchangeRate: 16250,
+    status: 'Draft',
+    isPosted: false,
+    items: [
+      {
+        id: 'gri_1',
+        goodsReceiptId: 'grpo_1',
+        purchaseOrderId: po.id,
+        poItemIndex: 0,
+        productId: prod.id,
+        sku: prod.sku,
+        productName: prod.name,
+        uomCode: prod.uomCode,
+        orderedQty: 10,
+        receivedQty: 6,
+        invoicedQty: 0,
+        returnedQty: 0,
+        unitPrice: 100000,
+        lineTotal: 600000,
+      },
+    ],
+    subtotal: 600000,
+    taxAmount: 66000,
+    totalAmount: 666000,
+    createdBy: 'usr_wh',
+    createdAt: '2026-12-04T01:00:00.000Z',
+    updatedAt: '2026-12-04T01:00:00.000Z',
+  };
+
+  assert.equal(validateGrpoPosting({ po, grpo: grpo1, existingReceipts: [] }).valid, true);
+  const postedGrpo1: GoodsReceipt = { ...grpo1, isPosted: true, status: 'Open' };
+  const productsAfterGrpo1 = applyGrpoStockDelta(seed.products, postedGrpo1);
+  assert.equal(
+    productsAfterGrpo1.find((p) => p.id === prod.id)!.warehouseStocks[whId],
+    initialWhQty + 6
+  );
+
+  // Remaining open PO qty must be 4
+  const openPoAfterGrpo1 = computeOpenPoReceiptItems(po, [postedGrpo1]);
+  assert.equal(openPoAfterGrpo1[0].remainingOpenQty, 4);
+
+  // Over-receipt (asking 5 when only 4 open) must fail
+  const overGrpo: GoodsReceipt = {
+    ...grpo1,
+    id: 'grpo_over',
+    grpoNumber: 'GRPO-OVER',
+    items: [{ ...grpo1.items[0], id: 'gri_over', goodsReceiptId: 'grpo_over', receivedQty: 5 }],
+  };
+  assert.equal(
+    validateGrpoPosting({ po, grpo: overGrpo, existingReceipts: [postedGrpo1] }).valid,
+    false
+  );
+
+  // 3-Way Matching A/P Invoice: billing 7 when only 6 received -> BLOCKED
+  const overApInv: ApInvoice = {
+    id: 'ap_over',
+    invoiceNumber: 'AP-OVER',
+    purchaseOrderId: po.id,
+    purchaseOrderNumber: po.poNumber,
+    goodsReceiptId: postedGrpo1.id,
+    sourceGrpoIds: [postedGrpo1.id],
+    supplierId: po.supplierId,
+    supplierName: po.supplierName || '',
+    currency: 'IDR',
+    exchangeRate: 16250,
+    status: 'Draft',
+    threeWayMatchStatus: 'PENDING',
+    priceLocked: true,
+    items: [
+      {
+        goodsReceiptItemId: 'gri_1',
+        goodsReceiptId: postedGrpo1.id,
+        purchaseOrderId: po.id,
+        productId: prod.id,
+        sku: prod.sku,
+        productName: prod.name,
+        uomCode: prod.uomCode,
+        qty: 7,
+        unitPrice: 100000,
+        lineTotal: 700000,
+      },
+    ],
+    subtotal: 700000,
+    taxAmount: 77000,
+    creditMemoAmount: 0,
+    debitMemoAmount: 0,
+    totalAmount: 777000,
+    paidAmount: 0,
+    balanceDue: 777000,
+    issueDate: '2026-12-04',
+    dueDate: '2027-01-03',
+    createdBy: 'usr_fin',
+    createdAt: '2026-12-04T02:00:00.000Z',
+    updatedAt: '2026-12-04T02:00:00.000Z',
+  };
+  const overRes = validateApInvoiceThreeWayMatch({
+    po,
+    grpos: [postedGrpo1],
+    invoice: overApInv,
+  });
+  assert.equal(overRes.valid, false);
+  assert.equal(overRes.matchStatus, 'VARIANCE_BLOCKED');
+
+  // Price mismatch (120,000 vs locked 100,000) -> BLOCKED
+  const priceMismatchInv: ApInvoice = {
+    ...overApInv,
+    id: 'ap_price',
+    items: [{ ...overApInv.items[0], qty: 6, unitPrice: 120000, lineTotal: 720000 }],
+    subtotal: 720000,
+  };
+  assert.equal(
+    validateApInvoiceThreeWayMatch({ po, grpos: [postedGrpo1], invoice: priceMismatchInv }).valid,
+    false
+  );
+
+  // Valid partial invoice for 4 pcs -> PARTIAL_GR, leaves 2 pcs invoiceable
+  const validPartialAp: ApInvoice = {
+    ...overApInv,
+    id: 'ap_part1',
+    items: [{ ...overApInv.items[0], qty: 4, unitPrice: 100000, lineTotal: 400000 }],
+    subtotal: 400000,
+    taxAmount: 44000,
+    totalAmount: 444000,
+    balanceDue: 444000,
+  };
+  const partRes = validateApInvoiceThreeWayMatch({
+    po,
+    grpos: [postedGrpo1],
+    invoice: validPartialAp,
+  });
+  assert.equal(partRes.valid, true);
+  assert.equal(partRes.matchStatus, 'PARTIAL_GR');
+
+  const postedAp1: ApInvoice = { ...validPartialAp, status: 'Open' };
+  const remainingInvLines = computeGrpoInvoiceableLines([postedGrpo1], [postedAp1]);
+  assert.equal(remainingInvLines[0].remainingInvoiceableQty, 2);
+});
+
+test('SAP Document Flow: DO partial delivery, stock insufficiency check, A/R 3-Way Matching & Returns', () => {
+  const seed = createInitialSeedState();
+  const whId = seed.warehouses[0].id;
+  const prod = seed.products.find((p) => !p.isService)!;
+  const customProducts = seed.products.map((p) =>
+    p.id === prod.id ? { ...p, warehouseStocks: { ...p.warehouseStocks, [whId]: 8 } } : p
+  );
+
+  const so: SalesOrder = {
+    id: 'so_sap_1',
+    soNumber: 'SO-SAP-001',
+    customerId: seed.customers[0].id,
+    customerName: seed.customers[0].name,
+    warehouseId: whId,
+    warehouseName: seed.warehouses[0].name,
+    currency: 'IDR',
+    status: 'Open',
+    items: [
+      {
+        productId: prod.id,
+        sku: prod.sku,
+        productName: prod.name,
+        uomCode: prod.uomCode,
+        qty: 10,
+        fulfilledQty: 0,
+        unitPrice: 150000,
+        lineTotal: 1500000,
+      },
+    ],
+    subtotal: 1500000,
+    taxAmount: 165000,
+    totalAmount: 1665000,
+    createdBy: 'usr_sales',
+    createdAt: '2026-12-04T00:00:00.000Z',
+    updatedAt: '2026-12-04T00:00:00.000Z',
+  };
+
+  // Trying to ship 9 when warehouse only has 8 -> rejected
+  const shortDo: DeliveryOrder = {
+    id: 'do_short',
+    doNumber: 'DO-SHORT',
+    salesOrderId: so.id,
+    salesOrderNumber: so.soNumber,
+    customerId: so.customerId,
+    customerName: so.customerName || '',
+    warehouseId: whId,
+    warehouseName: so.warehouseName || '',
+    deliveryDate: '2026-12-04',
+    currency: 'IDR',
+    exchangeRate: 16250,
+    status: 'Draft',
+    isPosted: false,
+    items: [
+      {
+        id: 'doi_short',
+        deliveryOrderId: 'do_short',
+        salesOrderId: so.id,
+        soItemIndex: 0,
+        productId: prod.id,
+        sku: prod.sku,
+        productName: prod.name,
+        uomCode: prod.uomCode,
+        orderedQty: 10,
+        deliveredQty: 9,
+        invoicedQty: 0,
+        returnedQty: 0,
+        unitPrice: 150000,
+        lineTotal: 1350000,
+      },
+    ],
+    subtotal: 1350000,
+    taxAmount: 148500,
+    totalAmount: 1498500,
+    createdBy: 'usr_wh',
+    createdAt: '2026-12-04T01:00:00.000Z',
+    updatedAt: '2026-12-04T01:00:00.000Z',
+  };
+  assert.equal(
+    validateDeliveryOrderPosting({
+      so,
+      deliveryOrder: shortDo,
+      existingDeliveries: [],
+      products: customProducts,
+    }).valid,
+    false
+  );
+
+  // Valid partial DO for 5 pcs -> deducts stock 8 -> 3
+  const do1: DeliveryOrder = {
+    ...shortDo,
+    id: 'do_1',
+    doNumber: 'DO-001',
+    items: [{ ...shortDo.items[0], id: 'doi_1', deliveryOrderId: 'do_1', deliveredQty: 5, lineTotal: 750000 }],
+    subtotal: 750000,
+    taxAmount: 82500,
+    totalAmount: 832500,
+  };
+  assert.equal(
+    validateDeliveryOrderPosting({
+      so,
+      deliveryOrder: do1,
+      existingDeliveries: [],
+      products: customProducts,
+    }).valid,
+    true
+  );
+
+  const postedDo1: DeliveryOrder = { ...do1, isPosted: true, status: 'Open' };
+  const productsAfterDo1 = applyDeliveryOrderStockDelta(customProducts, postedDo1);
+  assert.equal(productsAfterDo1.find((p) => p.id === prod.id)!.warehouseStocks[whId], 3);
+  assert.equal(computeOpenSoDeliveryItems(so, [postedDo1])[0].remainingOpenQty, 5);
+
+  // A/R 3-Way Match: valid for 5 pcs at locked 150,000, blocked for 6 pcs
+  const validAr: ArInvoice = {
+    id: 'ar_1',
+    invoiceNumber: 'AR-001',
+    salesOrderId: so.id,
+    salesOrderNumber: so.soNumber,
+    deliveryOrderId: postedDo1.id,
+    sourceDoIds: [postedDo1.id],
+    customerId: so.customerId,
+    customerName: so.customerName || '',
+    currency: 'IDR',
+    exchangeRate: 16250,
+    status: 'Draft',
+    threeWayMatchStatus: 'PENDING',
+    priceLocked: true,
+    items: [
+      {
+        deliveryOrderItemId: 'doi_1',
+        deliveryOrderId: postedDo1.id,
+        salesOrderId: so.id,
+        productId: prod.id,
+        sku: prod.sku,
+        productName: prod.name,
+        uomCode: prod.uomCode,
+        qty: 5,
+        unitPrice: 150000,
+        lineTotal: 750000,
+      },
+    ],
+    subtotal: 750000,
+    taxAmount: 82500,
+    creditMemoAmount: 0,
+    debitMemoAmount: 0,
+    totalAmount: 832500,
+    paidAmount: 0,
+    balanceDue: 832500,
+    issueDate: '2026-12-04',
+    dueDate: '2027-01-03',
+    createdBy: 'usr_fin',
+    createdAt: '2026-12-04T02:00:00.000Z',
+    updatedAt: '2026-12-04T02:00:00.000Z',
+  };
+
+  const arRes = validateArInvoiceThreeWayMatch({
+    so,
+    deliveries: [postedDo1],
+    invoice: validAr,
+  });
+  assert.equal(arRes.valid, true);
+  assert.equal(arRes.matchStatus, 'PARTIAL_DO');
+  assert.equal(computeDoInvoiceableLines([postedDo1])[0].remainingInvoiceableQty, 5);
+
+  const overAr: ArInvoice = {
+    ...validAr,
+    items: [{ ...validAr.items[0], qty: 6, lineTotal: 900000 }],
+    subtotal: 900000,
+  };
+  assert.equal(
+    validateArInvoiceThreeWayMatch({ so, deliveries: [postedDo1], invoice: overAr }).valid,
+    false
+  );
+
+  // Document Return validation: returning 2 pcs from unbilled DO works; returning 6 pcs fails
+  const salesRetOk: DocumentReturn = {
+    id: 'dret_1',
+    returnNumber: 'SRET-001',
+    returnType: 'SALES_RETURN',
+    flowSide: 'SALES',
+    status: 'Draft',
+    isPosted: false,
+    affectsStock: true,
+    deliveryOrderId: postedDo1.id,
+    counterpartyName: so.customerName || '',
+    warehouseId: whId,
+    currency: 'IDR',
+    exchangeRate: 16250,
+    returnDate: '2026-12-04',
+    items: [
+      {
+        id: 'dreti_1',
+        documentReturnId: 'dret_1',
+        deliveryOrderItemId: 'doi_1',
+        productId: prod.id,
+        sku: prod.sku,
+        productName: prod.name,
+        uomCode: prod.uomCode,
+        qty: 2,
+        unitPrice: 150000,
+        lineTotal: 300000,
+      },
+    ],
+    subtotal: 300000,
+    taxAmount: 33000,
+    totalAmount: 333000,
+    reason: 'Kemasan penyok saat diterima',
+    createdBy: 'usr_wh',
+    createdAt: '2026-12-04T03:00:00.000Z',
+    updatedAt: '2026-12-04T03:00:00.000Z',
+  };
+  assert.equal(
+    validateDocumentReturnPosting({
+      docReturn: salesRetOk,
+      deliveryOrders: [postedDo1],
+      products: productsAfterDo1,
+    }).valid,
+    true
+  );
+
+  const salesRetTooMany: DocumentReturn = {
+    ...salesRetOk,
+    items: [{ ...salesRetOk.items[0], qty: 6 }],
+  };
+  assert.equal(
+    validateDocumentReturnPosting({
+      docReturn: salesRetTooMany,
+      deliveryOrders: [postedDo1],
+      products: productsAfterDo1,
+    }).valid,
+    false
+  );
+});
+
+test('SAP Migration SQL defines all 8 tables, RLS policies, and atomic RPCs safely', () => {
+  const migrationPath = path.resolve(
+    process.cwd(),
+    'supabase/migrations/20261204000001_sap_document_flow.sql'
+  );
+  const sql = fs.readFileSync(migrationPath, 'utf8');
+
+  const expectedTables = [
+    'goods_receipts',
+    'goods_receipt_items',
+    'delivery_orders',
+    'delivery_order_items',
+    'ap_invoices',
+    'ar_invoices',
+    'document_returns',
+    'document_return_items',
+  ];
+  for (const tbl of expectedTables) {
+    assert.match(sql, new RegExp(`CREATE TABLE IF NOT EXISTS public\\.${tbl}\\b`));
+    assert.match(sql, new RegExp(`ALTER TABLE public\\.${tbl} ENABLE ROW LEVEL SECURITY`));
+  }
+
+  const expectedRpcs = [
+    'rpc_post_goods_receipt',
+    'rpc_post_delivery_order',
+    'rpc_post_ap_invoice',
+    'rpc_post_ar_invoice',
+    'rpc_post_document_return',
+  ];
+  for (const rpc of expectedRpcs) {
+    assert.match(sql, new RegExp(`CREATE OR REPLACE FUNCTION public\\.${rpc}\\(`));
+    assert.match(sql, new RegExp(`GRANT EXECUTE ON FUNCTION public\\.${rpc}.*TO authenticated`));
+  }
+});
+
+test('SAP Posting Periods enforce date lock checks, non-overlapping ranges, and permanent Closed immutability', () => {
+  assert.equal(canTransitionPostingPeriodStatus('Open', 'Locked'), true);
+  assert.equal(canTransitionPostingPeriodStatus('Locked', 'Open'), true);
+  assert.equal(canTransitionPostingPeriodStatus('Locked', 'Closed'), true);
+  assert.equal(canTransitionPostingPeriodStatus('Closed', 'Open'), false);
+  assert.equal(canTransitionPostingPeriodStatus('Closed', 'Locked'), false);
+  assert.equal(canTransitionPostingPeriodStatus('Closed', 'Closed'), true);
+
+  const periods: AccountingPeriod[] = [
+    {
+      id: 'per_closed',
+      periodCode: '2026-06',
+      periodName: 'Juni 2026',
+      startDate: '2026-06-01',
+      endDate: '2026-06-30',
+      status: 'Closed',
+      createdAt: '2026-06-01T00:00:00.000Z',
+      updatedAt: '2026-07-01T00:00:00.000Z',
+    },
+    {
+      id: 'per_locked',
+      periodCode: '2026-10',
+      periodName: 'Oktober 2026',
+      startDate: '2026-10-01',
+      endDate: '2026-10-31',
+      status: 'Locked',
+      createdAt: '2026-10-01T00:00:00.000Z',
+      updatedAt: '2026-11-01T00:00:00.000Z',
+    },
+    {
+      id: 'per_open',
+      periodCode: '2026-12',
+      periodName: 'Desember 2026',
+      startDate: '2026-12-01',
+      endDate: '2026-12-31',
+      status: 'Open',
+      createdAt: '2026-12-01T00:00:00.000Z',
+      updatedAt: '2026-12-01T00:00:00.000Z',
+    },
+  ];
+
+  const closedHit = isDateInClosedPeriod('2026-06-15', [], periods);
+  assert.equal(closedHit.locked, true);
+  assert.equal(closedHit.status, 'Closed');
+  assert.equal(closedHit.periodKey, '2026-06');
+
+  const lockedHit = isDateInClosedPeriod('2026-10-20', [], periods);
+  assert.equal(lockedHit.locked, true);
+  assert.equal(lockedHit.status, 'Locked');
+
+  const openHit = isDateInClosedPeriod('2026-12-10', [], periods);
+  assert.equal(openHit.locked, false);
+
+  const overlapCheck = validatePostingPeriodRange({
+    periodCode: '2026-12-B',
+    startDate: '2026-12-15',
+    endDate: '2027-01-15',
+    existingPeriods: periods,
+  });
+  assert.equal(overlapCheck.valid, false);
+
+  const validRange = validatePostingPeriodRange({
+    periodCode: '2027-01',
+    startDate: '2027-01-01',
+    endDate: '2027-01-31',
+    existingPeriods: periods,
+  });
+  assert.equal(validRange.valid, true);
+});
+
+test('SAP Automated Event-Driven Journal Previews balance Debit = Credit across GRPO, GRNI clearing, Forex diff, DO, and A/R Invoice', () => {
+  const seed = createInitialSeedState();
+  const gl = resolveGlAccountMapping(seed.chartOfAccounts, seed.glAccountDeterminations);
+  assert.equal(gl.grni.accountCode, '2102');
+  assert.equal(gl.realizedFxGain.accountCode, '7101');
+  assert.equal(gl.realizedFxLoss.accountCode, '7201');
+
+  const prod = seed.products[0];
+  const grpo: GoodsReceipt = {
+    id: 'gr_fx_1',
+    grpoNumber: 'GRPO-FX-001',
+    purchaseOrderId: 'po_fx_1',
+    purchaseOrderNumber: 'PO-FX-001',
+    supplierId: seed.suppliers[0].id,
+    supplierName: seed.suppliers[0].name,
+    warehouseId: seed.warehouses[0].id,
+    warehouseName: seed.warehouses[0].name,
+    currency: 'USD',
+    exchangeRate: 16000,
+    receiptDate: '2026-12-03',
+    status: 'Open',
+    isPosted: true,
+    items: [
+      {
+        id: 'gri_fx_1',
+        goodsReceiptId: 'gr_fx_1',
+        purchaseOrderId: 'po_fx_1',
+        poItemIndex: 0,
+        productId: prod.id,
+        sku: prod.sku,
+        productName: prod.name,
+        uomCode: prod.uomCode,
+        isService: false,
+        orderedQty: 10,
+        receivedQty: 10,
+        invoicedQty: 0,
+        returnedQty: 0,
+        unitPrice: 100,
+        lineTotal: 1000,
+      },
+    ],
+    subtotal: 1000,
+    taxAmount: 110,
+    totalAmount: 1110,
+    createdBy: 'usr_wh',
+    createdAt: '2026-12-03T01:00:00.000Z',
+    updatedAt: '2026-12-03T01:00:00.000Z',
+  };
+
+  // GRPO: Dr 1301 Inventory 16,000,000 / Cr 2102 GRNI 16,000,000
+  const grpoLines = buildAutoJournalPreviewForGrpo({
+    grpo,
+    chartOfAccounts: seed.chartOfAccounts,
+    determination: seed.glAccountDeterminations,
+  });
+  const grpoCheck = validateBalancedJournalLines(grpoLines);
+  assert.equal(grpoCheck.valid, true);
+  assert.equal(grpoCheck.totalDebitIdr, 16000000);
+  assert.equal(grpoLines[0].accountCode, '1301');
+  assert.equal(grpoLines[1].accountCode, '2102');
+
+  // AP Invoice with higher USD rate (16,200) + PPN 11% -> clears GRNI 16,000,000, PPN 1,782,000, Realized FX Loss 200,000, Cr A/P 17,982,000
+  const apInv: ApInvoice = {
+    id: 'ap_fx_1',
+    invoiceNumber: 'AP-FX-001',
+    purchaseOrderId: 'po_fx_1',
+    purchaseOrderNumber: 'PO-FX-001',
+    goodsReceiptId: grpo.id,
+    sourceGrpoIds: [grpo.id],
+    supplierId: seed.suppliers[0].id,
+    supplierName: seed.suppliers[0].name,
+    currency: 'USD',
+    exchangeRate: 16200,
+    issueDate: '2026-12-05',
+    dueDate: '2027-01-04',
+    status: 'Open',
+    threeWayMatchStatus: 'MATCHED',
+    priceLocked: true,
+    items: [
+      {
+        goodsReceiptItemId: 'gri_fx_1',
+        goodsReceiptId: grpo.id,
+        purchaseOrderId: 'po_fx_1',
+        productId: prod.id,
+        sku: prod.sku,
+        productName: prod.name,
+        uomCode: prod.uomCode,
+        isService: false,
+        qty: 10,
+        unitPrice: 100,
+        lineTotal: 1000,
+      },
+    ],
+    subtotal: 1000,
+    taxAmount: 110,
+    creditMemoAmount: 0,
+    debitMemoAmount: 0,
+    totalAmount: 1110,
+    paidAmount: 0,
+    balanceDue: 1110,
+    createdBy: 'usr_fin',
+    createdAt: '2026-12-05T01:00:00.000Z',
+    updatedAt: '2026-12-05T01:00:00.000Z',
+  };
+
+  const apLines = buildAutoJournalPreviewForApInvoice({
+    apInvoice: apInv,
+    goodsReceipts: [grpo],
+    chartOfAccounts: seed.chartOfAccounts,
+    determination: seed.glAccountDeterminations,
+  });
+  const apCheck = validateBalancedJournalLines(apLines);
+  assert.equal(apCheck.valid, true);
+  assert.equal(apCheck.totalDebitIdr, 17982000);
+  assert.equal(apCheck.totalCreditIdr, 17982000);
+  assert.ok(apLines.some((l) => l.accountCode === '2102' && l.debitIdr === 16000000));
+  assert.ok(apLines.some((l) => l.accountCode === '7201' && l.debitIdr === 200000));
+
+  // DO: Dr 5101 COGS / Cr 1301 Inventory
+  const deliveryOrder: DeliveryOrder = {
+    id: 'do_gl_1',
+    doNumber: 'DO-GL-001',
+    salesOrderId: 'so_1',
+    salesOrderNumber: 'SO-001',
+    customerId: seed.customers[0].id,
+    customerName: seed.customers[0].name,
+    warehouseId: seed.warehouses[0].id,
+    warehouseName: seed.warehouses[0].name,
+    currency: 'IDR',
+    exchangeRate: 16250,
+    deliveryDate: '2026-12-06',
+    status: 'Open',
+    isPosted: true,
+    items: [
+      {
+        id: 'doi_gl_1',
+        deliveryOrderId: 'do_gl_1',
+        salesOrderId: 'so_1',
+        soItemIndex: 0,
+        productId: prod.id,
+        sku: prod.sku,
+        productName: prod.name,
+        uomCode: prod.uomCode,
+        isService: false,
+        orderedQty: 5,
+        deliveredQty: 5,
+        invoicedQty: 0,
+        returnedQty: 0,
+        unitPrice: prod.sellPrice,
+        lineTotal: prod.sellPrice * 5,
+      },
+    ],
+    subtotal: prod.sellPrice * 5,
+    taxAmount: 0,
+    totalAmount: prod.sellPrice * 5,
+    createdBy: 'usr_wh',
+    createdAt: '2026-12-06T01:00:00.000Z',
+    updatedAt: '2026-12-06T01:00:00.000Z',
+  };
+  const doLines = buildAutoJournalPreviewForDo({
+    deliveryOrder,
+    products: seed.products,
+    chartOfAccounts: seed.chartOfAccounts,
+    determination: seed.glAccountDeterminations,
+  });
+  const doCheck = validateBalancedJournalLines(doLines);
+  assert.equal(doCheck.valid, true);
+  assert.equal(doLines[0].accountCode, '5101');
+  assert.equal(doLines[1].accountCode, '1301');
+
+  // AR Invoice: Dr 1201 AR / Cr 4101 Revenue + Cr 2201 PPN Keluaran
+  const arInv: ArInvoice = {
+    id: 'ar_gl_1',
+    invoiceNumber: 'AR-GL-001',
+    salesOrderId: 'so_1',
+    salesOrderNumber: 'SO-001',
+    deliveryOrderId: deliveryOrder.id,
+    sourceDoIds: [deliveryOrder.id],
+    customerId: seed.customers[0].id,
+    customerName: seed.customers[0].name,
+    currency: 'IDR',
+    exchangeRate: 16250,
+    issueDate: '2026-12-07',
+    dueDate: '2027-01-06',
+    status: 'Open',
+    threeWayMatchStatus: 'MATCHED',
+    priceLocked: true,
+    items: [
+      {
+        deliveryOrderItemId: 'doi_gl_1',
+        deliveryOrderId: deliveryOrder.id,
+        salesOrderId: 'so_1',
+        productId: prod.id,
+        sku: prod.sku,
+        productName: prod.name,
+        uomCode: prod.uomCode,
+        isService: false,
+        qty: 5,
+        unitPrice: 1000000,
+        lineTotal: 5000000,
+      },
+    ],
+    subtotal: 5000000,
+    taxAmount: 550000,
+    creditMemoAmount: 0,
+    debitMemoAmount: 0,
+    totalAmount: 5550000,
+    paidAmount: 0,
+    balanceDue: 5550000,
+    createdBy: 'usr_fin',
+    createdAt: '2026-12-07T01:00:00.000Z',
+    updatedAt: '2026-12-07T01:00:00.000Z',
+  };
+  const arLines = buildAutoJournalPreviewForArInvoice({
+    arInvoice: arInv,
+    chartOfAccounts: seed.chartOfAccounts,
+    determination: seed.glAccountDeterminations,
+  });
+  const arCheck = validateBalancedJournalLines(arLines);
+  assert.equal(arCheck.valid, true);
+  assert.equal(arCheck.totalDebitIdr, 5550000);
+  assert.equal(arLines[0].accountCode, '1201');
+  assert.equal(arLines[1].accountCode, '4101');
+  assert.equal(arLines[2].accountCode, '2201');
+});
+
+test('Tahap 2 Migration SQL defines accounting_periods, gl_account_determinations, period triggers, and event-driven posting RPCs', () => {
+  const migrationPath = path.resolve(
+    process.cwd(),
+    'supabase/migrations/20261204000002_automated_accounting_periods.sql'
+  );
+  const sql = fs.readFileSync(migrationPath, 'utf8');
+
+  for (const tbl of ['accounting_periods', 'gl_account_determinations', 'journal_entry_lines']) {
+    assert.match(sql, new RegExp(`CREATE TABLE IF NOT EXISTS public\\.${tbl}\\b`));
+    assert.match(sql, new RegExp(`ALTER TABLE public\\.${tbl} ENABLE ROW LEVEL SECURITY`));
+  }
+
+  for (const fn of [
+    'fn_guard_accounting_periods',
+    'fn_assert_open_posting_period',
+    'fn_enforce_open_posting_period',
+    'fn_create_auto_journal_entry',
+    'rpc_post_goods_receipt',
+    'rpc_post_delivery_order',
+    'rpc_post_ap_invoice',
+    'rpc_post_ar_invoice',
+    'rpc_post_document_return',
+    'rpc_record_invoice_payment_atomic',
+    'rpc_post_sap_invoice_payment',
+    'rpc_manage_posting_period',
+    'rpc_upsert_gl_account_determination',
+  ]) {
+    assert.match(sql, new RegExp(`CREATE OR REPLACE FUNCTION public\\.${fn}\\(`));
+  }
+
+  for (const tbl of [
+    'journal_entries',
+    'journal_entry_lines',
+    'goods_receipts',
+    'delivery_orders',
+    'ap_invoices',
+    'ar_invoices',
+    'document_returns',
+    'invoices',
+    'invoice_payments',
+    'stock_movements',
+  ]) {
+    assert.match(sql, new RegExp(`ON public\\.${tbl}\\b`));
+  }
+
+  assert.match(sql, /'2102'/);
+  assert.match(sql, /'7101'/);
+  assert.match(sql, /'7201'/);
+});
+
+// ============================================================================
+// TAHAP 3 TESTS: INVENTORY VALUATION (FIFO / MOVING AVG) & LANDED COST
+// ============================================================================
+
+test('Tahap 3 allocateLandedCostProportionally distributes VALUE, WEIGHT, and QTY with exact rounding reconciliation', () => {
+  const items = [
+    {
+      goodsReceiptItemId: 'gri_a',
+      productId: 'prd_a',
+      sku: 'SKU-A',
+      productName: 'Mesin Bor Impor',
+      warehouseId: 'wh_jkt_01',
+      qty: 10,
+      baseUnitCostIdr: 3000000, // baseValue = 30,000,000
+      unitWeightKg: 2.5, // weight = 25 Kg
+    },
+    {
+      goodsReceiptItemId: 'gri_b',
+      productId: 'prd_b',
+      sku: 'SKU-B',
+      productName: 'Bearing Industrial',
+      warehouseId: 'wh_jkt_01',
+      qty: 50,
+      baseUnitCostIdr: 200000, // baseValue = 10,000,000
+      unitWeightKg: 1.5, // weight = 75 Kg
+    },
+    {
+      goodsReceiptItemId: 'gri_svc',
+      productId: 'prd_svc',
+      sku: 'SRV-001',
+      productName: 'Jasa Pengurusan PIB',
+      qty: 1,
+      baseUnitCostIdr: 500000,
+      isService: true,
+    },
+  ];
+
+  // 1) VALUE method: 30M vs 10M (75% / 25%) on Rp 6,000,000 (service excluded)
+  const byValue = allocateLandedCostProportionally({
+    landedCostId: 'lc_val',
+    items,
+    totalLandedCostIdr: 6000000,
+    method: 'VALUE',
+  });
+  assert.equal(byValue.allocations.length, 2);
+  assert.equal(byValue.totalAllocatedIdr, 6000000);
+  assert.equal(byValue.allocations[0].allocatedCostIdr, 4500000);
+  assert.equal(byValue.allocations[0].allocatedUnitCostIdr, 450000);
+  assert.equal(byValue.allocations[0].newUnitCostIdr, 3450000);
+  assert.equal(byValue.allocations[1].allocatedCostIdr, 1500000);
+
+  // 2) WEIGHT method: 25 Kg vs 75 Kg (25% / 75%) on Rp 6,000,000
+  const byWeight = allocateLandedCostProportionally({
+    landedCostId: 'lc_wgt',
+    items,
+    totalLandedCostIdr: 6000000,
+    method: 'WEIGHT',
+  });
+  assert.equal(byWeight.totalAllocatedIdr, 6000000);
+  assert.equal(byWeight.allocations[0].allocatedCostIdr, 1500000);
+  assert.equal(byWeight.allocations[1].allocatedCostIdr, 4500000);
+
+  // 3) QTY method with odd Rupiah total -> exact sum reconciliation
+  const byQty = allocateLandedCostProportionally({
+    landedCostId: 'lc_qty',
+    items,
+    totalLandedCostIdr: 1000001,
+    method: 'QTY',
+  });
+  assert.equal(byQty.totalAllocatedIdr, 1000001);
+  const sum = byQty.allocations.reduce((s, a) => s + a.allocatedCostIdr, 0);
+  assert.equal(Math.round(sum * 100) / 100, 1000001);
+});
+
+test('Tahap 3 consumeInventoryCostLayers supports FIFO oldest-first vs Moving Average per warehouse', () => {
+  const baseLayers: InventoryCostLayer[] = [
+    {
+      id: 'lay_1',
+      productId: 'prd_x',
+      productSku: 'SKU-X',
+      productName: 'Barang X',
+      warehouseId: 'wh_1',
+      goodsReceiptId: 'gr_1',
+      goodsReceiptItemId: 'gri_1',
+      sourceType: 'GRPO',
+      sourceDocumentNumber: 'GRPO-01',
+      layerDate: '2026-10-01',
+      valuationMethod: 'FIFO',
+      initialQty: 5,
+      remainingQty: 5,
+      baseUnitCostIdr: 100000,
+      landedUnitCostIdr: 0,
+      unitCostIdr: 100000,
+      totalCostIdr: 500000,
+      batchNumber: 'BATCH-OCT',
+      createdAt: '2026-10-01T00:00:00Z',
+      updatedAt: '2026-10-01T00:00:00Z',
+    },
+    {
+      id: 'lay_2',
+      productId: 'prd_x',
+      productSku: 'SKU-X',
+      productName: 'Barang X',
+      warehouseId: 'wh_1',
+      goodsReceiptId: 'gr_2',
+      goodsReceiptItemId: 'gri_2',
+      sourceType: 'GRPO',
+      sourceDocumentNumber: 'GRPO-02',
+      layerDate: '2026-11-01',
+      valuationMethod: 'FIFO',
+      initialQty: 5,
+      remainingQty: 5,
+      baseUnitCostIdr: 200000,
+      landedUnitCostIdr: 0,
+      unitCostIdr: 200000,
+      totalCostIdr: 1000000,
+      batchNumber: 'BATCH-NOV',
+      createdAt: '2026-11-01T00:00:00Z',
+      updatedAt: '2026-11-01T00:00:00Z',
+    },
+    {
+      id: 'lay_other_wh',
+      productId: 'prd_x',
+      productSku: 'SKU-X',
+      productName: 'Barang X',
+      warehouseId: 'wh_2',
+      sourceType: 'GRPO',
+      sourceDocumentNumber: 'GRPO-WH2',
+      layerDate: '2026-09-01',
+      valuationMethod: 'FIFO',
+      initialQty: 10,
+      remainingQty: 10,
+      baseUnitCostIdr: 50000,
+      landedUnitCostIdr: 0,
+      unitCostIdr: 50000,
+      totalCostIdr: 500000,
+      createdAt: '2026-09-01T00:00:00Z',
+      updatedAt: '2026-09-01T00:00:00Z',
+    },
+  ];
+
+  // FIFO consumes 5 from lay_1 (100k) + 2 from lay_2 (200k) = 900k total, wh_2 untouched
+  const fifoRes = consumeInventoryCostLayers({
+    layers: baseLayers,
+    productId: 'prd_x',
+    warehouseId: 'wh_1',
+    qty: 7,
+    valuationMethod: 'FIFO',
+    fallbackUnitCostIdr: 150000,
+  });
+  assert.equal(fifoRes.totalCogsIdr, 900000);
+  assert.equal(fifoRes.resolvedBatchNumber, 'BATCH-OCT');
+  assert.equal(fifoRes.updatedLayers.find((l) => l.id === 'lay_1')?.remainingQty, 0);
+  assert.equal(fifoRes.updatedLayers.find((l) => l.id === 'lay_2')?.remainingQty, 3);
+  assert.equal(fifoRes.updatedLayers.find((l) => l.id === 'lay_other_wh')?.remainingQty, 10);
+
+  // Moving Average averages active wh_1 layers: (5*100k + 5*200k) / 10 = 150k/unit -> 7 * 150k = 1,050,000
+  const avgRes = consumeInventoryCostLayers({
+    layers: baseLayers,
+    productId: 'prd_x',
+    warehouseId: 'wh_1',
+    qty: 7,
+    valuationMethod: 'MOVING_AVERAGE',
+    fallbackUnitCostIdr: 100000,
+  });
+  assert.equal(avgRes.unitCogsIdr, 150000);
+  assert.equal(avgRes.totalCogsIdr, 1050000);
+});
+
+test('Tahap 3 applyLandedCostToLayers splits inventory capitalization vs sold COGS adjustment and generates balanced GL journal', () => {
+  const seed = createInitialSeedState();
+  const layers: InventoryCostLayer[] = [
+    {
+      id: 'lay_lc_1',
+      productId: 'prd_15',
+      productSku: 'TLS-DRL-015',
+      productName: 'Mesin Bor',
+      warehouseId: 'wh_jkt_01',
+      goodsReceiptId: 'grpo_test',
+      goodsReceiptItemId: 'gri_test_1',
+      sourceType: 'GRPO',
+      sourceDocumentNumber: 'GRPO-TEST',
+      layerDate: '2026-12-01',
+      valuationMethod: 'FIFO',
+      initialQty: 10,
+      remainingQty: 6, // 6 still in warehouse, 4 already issued/sold
+      baseUnitCostIdr: 2000000,
+      landedUnitCostIdr: 0,
+      unitCostIdr: 2000000,
+      totalCostIdr: 12000000,
+      createdAt: '2026-12-01T00:00:00Z',
+      updatedAt: '2026-12-01T00:00:00Z',
+    },
+  ];
+
+  const { allocations } = allocateLandedCostProportionally({
+    landedCostId: 'lc_test',
+    totalLandedCostIdr: 1000000,
+    method: 'VALUE',
+    items: [
+      {
+        goodsReceiptItemId: 'gri_test_1',
+        productId: 'prd_15',
+        sku: 'TLS-DRL-015',
+        productName: 'Mesin Bor',
+        warehouseId: 'wh_jkt_01',
+        qty: 10,
+        baseUnitCostIdr: 2000000,
+      },
+    ],
+  });
+
+  const applied = applyLandedCostToLayers({
+    layers,
+    allocations,
+    goodsReceiptId: 'grpo_test',
+    landedCostNumber: 'LC-TEST-01',
+  });
+  assert.equal(applied.inventoryCapitalizedIdr, 600000);
+  assert.equal(applied.cogsAdjustedIdr, 400000);
+  const updated = applied.updatedLayers[0];
+  assert.equal(updated.landedUnitCostIdr, 100000);
+  assert.equal(updated.unitCostIdr, 2100000);
+  assert.equal(updated.totalCostIdr, 12600000);
+
+  const lcDoc: LandedCost = {
+    id: 'lc_test',
+    landedCostNumber: 'LC-TEST-01',
+    goodsReceiptId: 'grpo_test',
+    goodsReceiptNumber: 'GRPO-TEST',
+    vendorName: 'PT Cargo Laut',
+    postingDate: '2026-12-02',
+    allocationMethod: 'VALUE',
+    creditAccountType: 'AP',
+    currency: 'IDR',
+    exchangeRate: 16200,
+    customsDutyIdr: 600000,
+    oceanFreightIdr: 400000,
+    insuranceIdr: 0,
+    otherChargesIdr: 0,
+    totalLandedCostIdr: 1000000,
+    charges: [],
+    allocations,
+    status: 'Posted',
+    isPosted: true,
+    createdBy: 'usr_fin',
+    createdAt: '2026-12-02T00:00:00Z',
+    updatedAt: '2026-12-02T00:00:00Z',
+  };
+
+  const journal = buildAutoJournalPreviewForLandedCost({
+    landedCost: lcDoc,
+    inventoryCapitalizedIdr: applied.inventoryCapitalizedIdr,
+    cogsAdjustedIdr: applied.cogsAdjustedIdr,
+    chartOfAccounts: seed.chartOfAccounts,
+    determination: seed.glAccountDeterminations,
+  });
+  const check = validateBalancedJournalLines(journal);
+  assert.equal(check.valid, true);
+  assert.equal(check.totalDebitIdr, 1000000);
+  assert.equal(check.totalCreditIdr, 1000000);
+  assert.ok(journal.some((l) => l.accountCode === '1301' && l.debitIdr === 600000));
+  assert.ok(journal.some((l) => l.accountCode === '5101' && l.debitIdr === 400000));
+  assert.ok(journal.some((l) => l.accountCode === '2101' && l.creditIdr === 1000000));
+});
+
+test('Tahap 3 buildProductStockCard builds chronological Stock Card including Landed Cost uplift and Seed Integrity passes', () => {
+  const seed = createInitialSeedState();
+  const bor = seed.products.find((p) => p.id === 'prd_15');
+  assert.ok(bor);
+
+  const card = buildProductStockCard({
+    product: bor,
+    warehouseId: 'wh_jkt_01',
+    movements: seed.stockMovements,
+    costLayers: seed.inventoryCostLayers,
+    landedCosts: seed.landedCosts,
+    warehouses: seed.warehouses,
+    usdToIdrRate: seed.settings.defaultExchangeRateUsdIdr,
+  });
+  assert.ok(card.rows.length >= 1);
+  assert.equal(card.closingQty, bor.warehouseStocks['wh_jkt_01']);
+
+  const summaries = computeProductValuationSummary({
+    products: seed.products,
+    costLayers: seed.inventoryCostLayers,
+    usdToIdrRate: seed.settings.defaultExchangeRateUsdIdr,
+  });
+  assert.ok(summaries.some((s) => s.productId === 'prd_06' && s.totalLandedCostIdr > 0));
+
+  const singleLayer = createCostLayerFromGrpoItem({
+    id: 'cl_tmp',
+    product: bor,
+    warehouseId: 'wh_jkt_01',
+    sourceDocumentNumber: 'GRPO-X',
+    layerDate: '2026-12-03',
+    qty: 4,
+    baseUnitCostIdr: 3100000,
+  });
+  const newAvg = recalculateProductMovingAvgCostIdr({
+    product: bor,
+    costLayers: [...seed.inventoryCostLayers, singleLayer],
+    usdToIdrRate: seed.settings.defaultExchangeRateUsdIdr,
+    warehouseId: 'wh_jkt_01',
+  });
+  assert.ok(newAvg > 2880000);
+
+  // Verify seed + remapper UUID integrity for Tahap 3 arrays
+  assert.ok(seed.goodsReceipts.length >= 2);
+  assert.ok(seed.inventoryCostLayers.length >= 7);
+  assert.ok(seed.landedCosts.length >= 1);
+  const remapped = remapSeedStateForCompany(
+    seed,
+    '11111111-1111-4111-8111-111111111111',
+    'usr_admin_01'
+  );
+  assert.equal(remapped.goodsReceipts.length, seed.goodsReceipts.length);
+  assert.equal(remapped.inventoryCostLayers.length, seed.inventoryCostLayers.length);
+  assert.equal(remapped.landedCosts.length, seed.landedCosts.length);
+  const lc0 = remapped.landedCosts[0];
+  assert.ok(remapped.goodsReceipts.some((g) => g.id === lc0.goodsReceiptId));
+  assert.equal(createEmptyErpState().landedCosts.length, 0);
+});
+
+test('Tahap 3 Migration SQL defines inventory_cost_layers, landed_costs, landed_cost_allocations, COGS functions, and rpc_post_landed_cost', () => {
+  const migrationPath = path.resolve(
+    process.cwd(),
+    'supabase/migrations/20261204000003_inventory_valuation_landed_cost.sql'
+  );
+  const sql = fs.readFileSync(migrationPath, 'utf8');
+
+  for (const tbl of ['inventory_cost_layers', 'landed_costs', 'landed_cost_allocations']) {
+    assert.match(sql, new RegExp(`CREATE TABLE IF NOT EXISTS public\\.${tbl}\\b`));
+    assert.match(sql, new RegExp(`ALTER TABLE public\\.${tbl} ENABLE ROW LEVEL SECURITY`));
+  }
+
+  for (const fn of [
+    'fn_recalculate_inventory_valuation',
+    'fn_consume_inventory_layers_for_do',
+    'rpc_post_goods_receipt',
+    'rpc_post_landed_cost',
+    'rpc_post_delivery_order',
+  ]) {
+    assert.match(sql, new RegExp(`CREATE OR REPLACE FUNCTION public\\.${fn}\\(`));
+  }
+
+  assert.match(sql, /trg_enforce_open_posting_period_landed_costs/);
+  assert.match(sql, /'VALUE'.*'WEIGHT'.*'QTY'/s);
+  assert.match(sql, /valuation_method/);
+  assert.match(sql, /unit_weight_kg/);
+});
+
+
+
 
 

@@ -3,15 +3,21 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { supabase } from '../lib/supabase';
 import {
+  allocateLandedCostProportionally,
+  applyLandedCostToLayers,
+  buildAutoJournalPreviewForLandedCost,
   calculateOrderTotals,
   canTransitionPoStatus,
+  canTransitionPostingPeriodStatus,
   canTransitionSoStatus,
   checkSoStockAvailability,
   computeBalancedIdrSplit,
   computeInvoiceStatus,
   computeOpenArForCustomerIdr,
   computeWarehouseReservedByProduct,
+  consumeInventoryCostLayers,
   convertToIdr,
+  createCostLayerFromGrpoItem,
   DEFAULT_MANAGER_APPROVAL_LIMIT_IDR,
   findSeededDummyAccountingTargets,
   findSeededDummyMasterTargets,
@@ -26,6 +32,7 @@ import {
   normalizeSupplierCategories,
   normalizeUserEmail,
   pickCashBankAccountId,
+  recalculateProductMovingAvgCostIdr,
   requiresDirectorApproval,
   resolveBuyerTermDays,
   resolveSupplierTermDays,
@@ -33,6 +40,7 @@ import {
   splitOrderSubtotalByService,
   validateBalancedJournalLines,
   validateBuyerForSalesOrder,
+  validatePostingPeriodRange,
   validateSupplierForPayment,
   validateSupplierForPurchaseOrder,
 } from '../models/erpLogic';
@@ -80,6 +88,7 @@ import {
   BLUEPRINT_CONSTRAINTS,
   type AccountCategory,
   type AccountingInvoice,
+  type AccountingPeriod,
   type AccountingPeriodLock,
   type AppModule,
   type AuditLog,
@@ -94,19 +103,29 @@ import {
   type Customer,
   type CustomerPriceTier,
   type ErpState,
+  type GlAccountDetermination,
+  type GoodsReceipt,
+  type GoodsReceiptItem,
   type GoodsReturn,
   type GoodsReturnItem,
   type GoodsReturnType,
   type InventoryBatch,
   type InventoryBatchStatus,
+  type InventoryCostLayer,
+  type InventoryValuationMethod,
   type JournalEntry,
   type JournalEntryType,
   type JournalLine,
+  type LandedCost,
+  type LandedCostAllocationMethod,
+  type LandedCostChargeLine,
+  type LandedCostCreditAccountType,
   type MonthlyBudget,
   type NormalBalance,
   type OrderItem,
   type PartnerVerificationStatus,
   type PoStatus,
+  type PostingPeriodStatus,
   type Product,
   type PurchaseOrder,
   type QuotationStatus,
@@ -127,12 +146,14 @@ import {
   appendPoLog,
   createImmutableRecord,
   deleteInvoicesWithPayments,
+  deletePostingPeriodInSupabase,
   deletePurchaseOrdersWithLogs,
   deleteStorageFilesByUrls,
   deleteSupabaseMixedEntries,
   deleteSupabaseRecord,
   ensureAuthenticatedUserProfile,
   makeUuid,
+  managePostingPeriodRpc,
   markNotificationReadInSupabase,
   markSeedCompletedInSupabase,
   postJournalAtomicRpc,
@@ -140,13 +161,17 @@ import {
   recordStockMovementAtomicRpc,
   requestPasswordReset,
   resetTotalDatabaseInSupabase,
+  saveAndPostLandedCostRpc,
   saveSupabaseRecord,
   seedInitialDataToSupabase,
   subscribeErpCollections,
+  updateProductValuationMethodInSupabase,
   uploadCatalogImage,
   uploadFileToStorage,
   uploadPartnerDocument,
   uploadPodDocument,
+  upsertGlDeterminationRpc,
+  upsertInventoryCostLayerInSupabase,
   upsertPeriodOrBudget,
   type LogicalCollectionKey,
 } from '../services/supabaseService';
@@ -2637,7 +2662,7 @@ export function useErpController() {
       const now = new Date().toISOString();
       const isDirectCompletion = nextStatus === 'Closed' || nextStatus === 'Fully Received';
       if (isDirectCompletion) {
-        const lockCheck = isDateInClosedPeriod(now.slice(0, 10), state.periodClosings);
+        const lockCheck = isDateInClosedPeriod(now.slice(0, 10), state.periodClosings, state.accountingPeriods);
         if (lockCheck.locked) {
           toast.error(
             `Periode akuntansi ${lockCheck.periodKey} sudah ditutup (Closed). Tidak dapat memposting GR/AP otomatis.`
@@ -2994,7 +3019,7 @@ export function useErpController() {
       }
 
       const now = new Date().toISOString();
-      const lockCheck = isDateInClosedPeriod(now.slice(0, 10), state.periodClosings);
+      const lockCheck = isDateInClosedPeriod(now.slice(0, 10), state.periodClosings, state.accountingPeriods);
       if (lockCheck.locked) {
         toast.error(`Periode akuntansi ${lockCheck.periodKey} sudah ditutup (Closed). Tidak dapat memposting Goods Receipt & AP.`);
         return;
@@ -3006,6 +3031,16 @@ export function useErpController() {
       const receivedServiceNames: string[] = [];
       const newMovements: StockMovement[] = [];
       const updatedProductsMap: Record<string, Record<string, number>> = {};
+
+      const fxRate = po.exchangeRate || state.settings.defaultExchangeRateUsdIdr;
+      const grpoId = makeId('grpo');
+      const grpoNumber = buildNextSequentialDocNumber(
+        'GRPO-2026-',
+        (state.goodsReceipts || []).map((g) => g.grpoNumber),
+        59
+      );
+      const grpoItems: GoodsReceiptItem[] = [];
+      const newLayers: InventoryCostLayer[] = [];
 
       const updatedItems = po.items.map((item, idx) => {
         const lineKey = `line_${idx}`;
@@ -3023,6 +3058,26 @@ export function useErpController() {
           receivedValueSubtotal += lineAmt;
           const prod = state.products.find((p) => p.id === item.productId);
           const isService = Boolean(item.isService || prod?.isService);
+          const grItemId = makeId('gri');
+          grpoItems.push({
+            id: grItemId,
+            goodsReceiptId: grpoId,
+            purchaseOrderId: po.id,
+            poItemIndex: idx,
+            productId: prod?.id || item.productId || null,
+            sku: item.sku,
+            productName: item.productName,
+            uomCode: item.uomCode,
+            isService,
+            orderedQty: item.qty,
+            receivedQty: actualReceive,
+            invoicedQty: actualReceive,
+            returnedQty: 0,
+            unitPrice: item.unitPrice,
+            lineTotal: Math.round(lineAmt * 100) / 100,
+            landedCostIdr: 0,
+            unitWeightKg: prod?.unitWeightKg ?? 1,
+          });
           if (isService) {
             receivedServiceSubtotal += lineAmt;
             if (item.productName) receivedServiceNames.push(item.productName);
@@ -3036,6 +3091,8 @@ export function useErpController() {
                 ...baseStocks,
                 [po.warehouseId]: afterQty,
               };
+              const unitCostIdr = convertToIdr(item.unitPrice, po.currency, fxRate);
+              const totalCostIdr = Math.round(actualReceive * unitCostIdr * 100) / 100;
               newMovements.push({
                 id: makeId('mov'),
                 movementNumber: `GR-${Date.now().toString().slice(-6)}-${idx + 1}`,
@@ -3052,11 +3109,30 @@ export function useErpController() {
                 beforeQty,
                 afterQty,
                 unitCost: item.unitPrice,
-                notes: sanitizeString(notes, 400) || `Goods Receipt dari ${po.poNumber}`,
+                unitCostIdr,
+                totalCostIdr,
+                notes: sanitizeString(notes, 400) || `Goods Receipt (${grpoNumber}) dari ${po.poNumber}`,
                 createdBy: currentUser.uid,
                 createdByName: currentUser.displayName,
                 createdAt: now,
               });
+              newLayers.push(
+                createCostLayerFromGrpoItem({
+                  id: makeId('icl'),
+                  product: prod,
+                  warehouseId: po.warehouseId,
+                  warehouseName: po.warehouseName,
+                  goodsReceiptId: grpoId,
+                  goodsReceiptItemId: grItemId,
+                  sourceDocumentNumber: grpoNumber,
+                  layerDate: now.slice(0, 10),
+                  qty: actualReceive,
+                  baseUnitCostIdr: unitCostIdr,
+                  notes: `GRPO ${grpoNumber} (${po.poNumber})`,
+                  createdBy: currentUser.uid,
+                  createdAt: now,
+                })
+              );
             }
           }
         }
@@ -3086,10 +3162,37 @@ export function useErpController() {
       const supplier = state.suppliers.find((s) => s.id === po.supplierId);
       const effectiveTaxRate = getEffectiveTaxRatePercent(state.settings);
       const taxFactor = 1 + effectiveTaxRate / 100;
+      const invoiceTax = Math.round(receivedValueSubtotal * (effectiveTaxRate / 100) * 100) / 100;
       const invoiceTotal = Math.round(receivedValueSubtotal * taxFactor * 100) / 100;
       const dueDate = new Date(Date.now() + (supplier?.paymentTermDays ?? 30) * 86400000)
         .toISOString()
         .slice(0, 10);
+
+      const newGrpo: GoodsReceipt = {
+        id: grpoId,
+        grpoNumber,
+        purchaseOrderId: po.id,
+        purchaseOrderNumber: po.poNumber,
+        supplierId: po.supplierId,
+        supplierName: po.supplierName,
+        warehouseId: po.warehouseId,
+        warehouseName: po.warehouseName,
+        currency: po.currency,
+        exchangeRate: fxRate,
+        receiptDate: now.slice(0, 10),
+        status: 'Open',
+        isPosted: true,
+        items: grpoItems,
+        subtotal: Math.round(receivedValueSubtotal * 100) / 100,
+        taxAmount: invoiceTax,
+        totalAmount: invoiceTotal,
+        notes: sanitizeString(notes, 400) || `Goods Receipt ${po.poNumber}`,
+        createdBy: currentUser.uid,
+        createdByName: currentUser.displayName,
+        postedAt: now,
+        createdAt: now,
+        updatedAt: now,
+      };
 
       const newApInvoice: AccountingInvoice = {
         id: makeId('inv_ap'),
@@ -3113,7 +3216,6 @@ export function useErpController() {
         payments: [],
       };
 
-      const fxRate = po.exchangeRate || state.settings.defaultExchangeRateUsdIdr;
       const subtotalIdr = convertToIdr(receivedValueSubtotal, po.currency, fxRate);
       const totalApIdr = convertToIdr(invoiceTotal, po.currency, fxRate);
       const taxIdr = Math.max(0, totalApIdr - subtotalIdr);
@@ -3174,17 +3276,31 @@ export function useErpController() {
         ],
       });
 
+      const mergedLayers = [...(state.inventoryCostLayers || []), ...newLayers];
       const prevSnapshot = state;
       setState((prev) => ({
         ...prev,
-        products: prev.products.map((p) =>
-          updatedProductsMap[p.id] ? { ...p, warehouseStocks: updatedProductsMap[p.id], updatedAt: now } : p
-        ),
+        products: prev.products.map((p) => {
+          if (!updatedProductsMap[p.id]) return p;
+          const nextAvg = recalculateProductMovingAvgCostIdr({
+            product: p,
+            costLayers: mergedLayers,
+            usdToIdrRate: state.settings.defaultExchangeRateUsdIdr,
+          });
+          return {
+            ...p,
+            warehouseStocks: updatedProductsMap[p.id],
+            movingAvgCostIdr: nextAvg,
+            updatedAt: now,
+          };
+        }),
         purchaseOrders: prev.purchaseOrders.map((p) =>
           p.id === po.id
             ? { ...p, items: updatedItems, status: nextStatus, updatedAt: now, logs: [...(p.logs || []), logEntry] }
             : p
         ),
+        goodsReceipts: [newGrpo, ...(prev.goodsReceipts || [])],
+        inventoryCostLayers: mergedLayers,
         stockMovements: [...newMovements, ...prev.stockMovements],
         invoices: [newApInvoice, ...prev.invoices],
         journalEntries: autoJournal ? [autoJournal, ...prev.journalEntries] : prev.journalEntries,
@@ -3197,6 +3313,9 @@ export function useErpController() {
           }
           for (const mov of newMovements) {
             await createImmutableRecord('stockMovements', mov.id, { ...mov }, activeCompanyId);
+          }
+          for (const layer of newLayers) {
+            await upsertInventoryCostLayerInSupabase(layer, activeCompanyId);
           }
           await saveSupabaseRecord('purchaseOrders', po.id, { items: updatedItems, status: nextStatus }, false, activeCompanyId);
           await appendPoLog(po.id, logEntry, activeCompanyId);
@@ -3221,15 +3340,15 @@ export function useErpController() {
         `Goods Receipt ${po.poNumber}`,
         po.id,
         po.poNumber,
-        `Status PO: ${nextStatus}; AP Invoice ${newApInvoice.invoiceNumber} & Jurnal Buku Besar dibuat otomatis.`
+        `GRPO ${grpoNumber} (${nextStatus}); ${newLayers.length} cost layer & AP ${newApInvoice.invoiceNumber} dibuat otomatis.`
       );
       toast.success(
         newMovements.length > 0
-          ? `Goods Receipt berhasil! Stok bertambah, AP (${newApInvoice.invoiceNumber}) & Jurnal Buku Besar tercatat.`
+          ? `Goods Receipt ${grpoNumber} berhasil! Stok, Layer HPP, AP (${newApInvoice.invoiceNumber}) & Jurnal tercatat.`
           : `Penerimaan Service/Non-Stok berhasil! AP (${newApInvoice.invoiceNumber}) & Beban Operasional tercatat.`
       );
     },
-    [activeCompanyId, authMode, buildResolvedJournalEntry, currentUser, recordAudit, state, state.periodClosings, state.products, state.purchaseOrders, state.settings, state.suppliers]
+    [activeCompanyId, authMode, buildResolvedJournalEntry, currentUser, recordAudit, state, state.goodsReceipts, state.inventoryCostLayers, state.periodClosings, state.products, state.purchaseOrders, state.settings, state.suppliers]
   );
 
   const issueGoods = useCallback(
@@ -3260,6 +3379,26 @@ export function useErpController() {
       const afterQty = beforeQty - qty;
       const now = new Date().toISOString();
       const updatedStocks = { ...prod.warehouseStocks, [wh.id]: afterQty };
+      const fallbackUnitIdr =
+        (Number(prod.movingAvgCostIdr) || 0) > 0
+          ? Number(prod.movingAvgCostIdr)
+          : convertToIdr(prod.buyPrice, prod.currency, state.settings.defaultExchangeRateUsdIdr);
+
+      const consumed = consumeInventoryCostLayers({
+        layers: state.inventoryCostLayers || [],
+        productId: prod.id,
+        warehouseId: wh.id,
+        qty,
+        valuationMethod: prod.valuationMethod || 'MOVING_AVERAGE',
+        fallbackUnitCostIdr: fallbackUnitIdr,
+        updatedAt: now,
+      });
+      const nextAvg = recalculateProductMovingAvgCostIdr({
+        product: prod,
+        costLayers: consumed.updatedLayers,
+        usdToIdrRate: state.settings.defaultExchangeRateUsdIdr,
+      });
+
       const mov: StockMovement = {
         id: makeId('mov'),
         movementNumber: `GI-${Date.now().toString().slice(-6)}`,
@@ -3275,6 +3414,10 @@ export function useErpController() {
         beforeQty,
         afterQty,
         unitCost: prod.buyPrice,
+        unitCostIdr: consumed.unitCogsIdr,
+        totalCostIdr: consumed.totalCogsIdr,
+        ...(consumed.resolvedBatchNumber ? { batchNumber: consumed.resolvedBatchNumber } : {}),
+        ...(consumed.resolvedSerialNumber ? { serialNumber: consumed.resolvedSerialNumber } : {}),
         notes: sanitizeString(input.notes, 400) || 'Goods Issue Manual',
         createdBy: currentUser.uid,
         createdByName: currentUser.displayName,
@@ -3283,7 +3426,10 @@ export function useErpController() {
       const prevSnapshot = state;
       setState((prev) => ({
         ...prev,
-        products: prev.products.map((p) => (p.id === prod.id ? { ...p, warehouseStocks: updatedStocks, updatedAt: now } : p)),
+        products: prev.products.map((p) =>
+          p.id === prod.id ? { ...p, warehouseStocks: updatedStocks, movingAvgCostIdr: nextAvg, updatedAt: now } : p
+        ),
+        inventoryCostLayers: consumed.updatedLayers,
         stockMovements: [mov, ...prev.stockMovements],
       }));
       if (authMode === 'supabase' && activeCompanyId) {
@@ -3294,17 +3440,28 @@ export function useErpController() {
             movement: mov,
             companyId: activeCompanyId,
           });
+          for (const layer of consumed.updatedLayers) {
+            if (layer.productId === prod.id && layer.warehouseId === wh.id && layer.updatedAt === now) {
+              await upsertInventoryCostLayerInSupabase(layer, activeCompanyId);
+            }
+          }
         } catch (err) {
           setState(prevSnapshot);
           toast.error(`Gagal menyimpan Goods Issue: ${err instanceof Error ? err.message : 'Kesalahan database'}`);
           return false;
         }
       }
-      await recordAudit('Inventory', `Goods Issue ${prod.sku}`, prod.id, prod.sku, `-${qty} ${prod.uomCode} dari ${wh.code}`);
+      await recordAudit(
+        'Inventory',
+        `Goods Issue ${prod.sku}`,
+        prod.id,
+        prod.sku,
+        `-${qty} ${prod.uomCode} dari ${wh.code} (HPP @ ${consumed.unitCogsIdr.toLocaleString('id-ID')})`
+      );
       toast.success(`Goods Issue ${qty} ${prod.uomCode} ${prod.sku} berhasil.`);
       return true;
     },
-    [activeCompanyId, authMode, currentUser, recordAudit, state, state.products, state.warehouses]
+    [activeCompanyId, authMode, currentUser, recordAudit, state, state.inventoryCostLayers, state.products, state.settings.defaultExchangeRateUsdIdr, state.warehouses]
   );
 
   const transferStock = useCallback(
@@ -3726,7 +3883,7 @@ export function useErpController() {
 
       const now = new Date().toISOString();
       if (nextStatus === 'Invoiced') {
-        const lockCheck = isDateInClosedPeriod(now.slice(0, 10), state.periodClosings);
+        const lockCheck = isDateInClosedPeriod(now.slice(0, 10), state.periodClosings, state.accountingPeriods);
         if (lockCheck.locked) {
           toast.error(`Periode akuntansi ${lockCheck.periodKey} sudah ditutup (Closed). Tidak dapat menerbitkan Invoice AR & Jurnal.`);
           return;
@@ -3955,6 +4112,7 @@ export function useErpController() {
 
       const newMovements: StockMovement[] = [];
       const updatedStocksMap: Record<string, Record<string, number>> = {};
+      let workingLayers = [...(state.inventoryCostLayers || [])];
       let deliveredLineCount = 0;
       let shortageError: string | null = null;
 
@@ -3986,6 +4144,21 @@ export function useErpController() {
             ...baseStocks,
             [so.warehouseId]: afterQty,
           };
+          const fallbackUnitIdr =
+            (Number(prod.movingAvgCostIdr) || 0) > 0
+              ? Number(prod.movingAvgCostIdr)
+              : convertToIdr(prod.buyPrice, prod.currency, state.settings.defaultExchangeRateUsdIdr);
+          const consumed = consumeInventoryCostLayers({
+            layers: workingLayers,
+            productId: prod.id,
+            warehouseId: so.warehouseId,
+            qty: actual,
+            valuationMethod: prod.valuationMethod || 'MOVING_AVERAGE',
+            fallbackUnitCostIdr: fallbackUnitIdr,
+            updatedAt: now,
+          });
+          workingLayers = consumed.updatedLayers;
+
           newMovements.push({
             id: makeId('mov'),
             movementNumber: `GI-${Date.now().toString().slice(-6)}-${idx + 1}`,
@@ -4002,6 +4175,10 @@ export function useErpController() {
             beforeQty: available,
             afterQty,
             unitCost: prod.buyPrice,
+            unitCostIdr: consumed.unitCogsIdr,
+            totalCostIdr: consumed.totalCogsIdr,
+            ...(consumed.resolvedBatchNumber ? { batchNumber: consumed.resolvedBatchNumber } : {}),
+            ...(consumed.resolvedSerialNumber ? { serialNumber: consumed.resolvedSerialNumber } : {}),
             notes: sanitizeString(notes, 400) || `Pengiriman ${so.soNumber}`,
             createdBy: currentUser.uid,
             createdByName: currentUser.displayName,
@@ -4036,9 +4213,21 @@ export function useErpController() {
       const prevSnapshot = state;
       setState((prev) => ({
         ...prev,
-        products: prev.products.map((p) =>
-          updatedStocksMap[p.id] ? { ...p, warehouseStocks: updatedStocksMap[p.id], updatedAt: now } : p
-        ),
+        products: prev.products.map((p) => {
+          if (!updatedStocksMap[p.id]) return p;
+          const nextAvg = recalculateProductMovingAvgCostIdr({
+            product: p,
+            costLayers: workingLayers,
+            usdToIdrRate: state.settings.defaultExchangeRateUsdIdr,
+          });
+          return {
+            ...p,
+            warehouseStocks: updatedStocksMap[p.id],
+            movingAvgCostIdr: nextAvg,
+            updatedAt: now,
+          };
+        }),
+        inventoryCostLayers: workingLayers,
         salesOrders: prev.salesOrders.map((s) =>
           s.id === so.id ? { ...s, items: updatedItems, status: nextStatus, ...podPatch, updatedAt: now } : s
         ),
@@ -4053,6 +4242,11 @@ export function useErpController() {
           for (const mov of newMovements) {
             await createImmutableRecord('stockMovements', mov.id, { ...mov }, activeCompanyId);
           }
+          for (const layer of workingLayers) {
+            if (layer.updatedAt === now) {
+              await upsertInventoryCostLayerInSupabase(layer, activeCompanyId);
+            }
+          }
           await saveSupabaseRecord('salesOrders', so.id, { items: updatedItems, status: nextStatus, ...podPatch }, false, activeCompanyId);
         } catch (dbErr) {
           console.error('[SO deliver error]', dbErr);
@@ -4066,7 +4260,7 @@ export function useErpController() {
       await recordAudit('Sales', `Pengiriman ${so.soNumber}`, so.id, so.soNumber, `Status: ${nextStatus}${podReceiverName ? `; Penerima e-POD: ${podReceiverName}` : ''}`);
       toast.success(`Pengiriman ${so.soNumber} tercatat (${nextStatus}).`);
     },
-    [activeCompanyId, authMode, currentUser, recordAudit, state, state.products, state.salesOrders]
+    [activeCompanyId, authMode, currentUser, recordAudit, state, state.inventoryCostLayers, state.products, state.salesOrders, state.settings.defaultExchangeRateUsdIdr]
   );
 
   const deleteSalesOrder = useCallback(
@@ -4167,7 +4361,7 @@ export function useErpController() {
       }
 
       const now = new Date().toISOString();
-      const lockCheck = isDateInClosedPeriod(now.slice(0, 10), state.periodClosings);
+      const lockCheck = isDateInClosedPeriod(now.slice(0, 10), state.periodClosings, state.accountingPeriods);
       if (lockCheck.locked) {
         toast.error(`Periode akuntansi ${lockCheck.periodKey} sudah ditutup (Closed). Tidak dapat mencatat pembayaran.`);
         return false;
@@ -4329,6 +4523,7 @@ export function useErpController() {
       state,
       state.chartOfAccounts,
       state.invoices,
+      state.accountingPeriods,
       state.periodClosings,
       state.settings.defaultExchangeRateUsdIdr,
       state.suppliers,
@@ -4435,7 +4630,7 @@ export function useErpController() {
         toast.error('Tanggal transaksi jurnal tidak valid.');
         return false;
       }
-      const lockCheck = isDateInClosedPeriod(input.entryDate, state.periodClosings);
+      const lockCheck = isDateInClosedPeriod(input.entryDate, state.periodClosings, state.accountingPeriods);
       if (lockCheck.locked) {
         toast.error(`Periode akuntansi ${lockCheck.periodKey} sudah ditutup (Closed). Jurnal tidak dapat diposting.`);
         return false;
@@ -4511,7 +4706,7 @@ export function useErpController() {
         return false;
       }
     },
-    [activeCompanyId, authMode, currentUser, recordAudit, state.chartOfAccounts, state.journalEntries, state.periodClosings]
+    [activeCompanyId, authMode, currentUser, recordAudit, state.accountingPeriods, state.chartOfAccounts, state.journalEntries, state.periodClosings]
   );
 
   const voidJournalEntry = useCallback(
@@ -4523,7 +4718,7 @@ export function useErpController() {
       const target = state.journalEntries.find((j) => j.id === entryId);
       if (!target || target.status === 'Void') return;
 
-      const lockCheck = isDateInClosedPeriod(target.entryDate, state.periodClosings);
+      const lockCheck = isDateInClosedPeriod(target.entryDate, state.periodClosings, state.accountingPeriods);
       if (lockCheck.locked) {
         toast.error(`Periode akuntansi ${lockCheck.periodKey} sudah ditutup (Closed). Tidak dapat mem-Void jurnal.`);
         return;
@@ -4551,7 +4746,7 @@ export function useErpController() {
       await recordAudit('Accounting', `Void Jurnal ${target.entryNumber}`, entryId, target.entryNumber, target.description);
       toast.success(`Jurnal ${target.entryNumber} dibatalkan (Void). Saldo Buku Besar diperbarui.`);
     },
-    [activeCompanyId, authMode, currentUser, recordAudit, state.journalEntries, state.periodClosings]
+    [activeCompanyId, authMode, currentUser, recordAudit, state.accountingPeriods, state.journalEntries, state.periodClosings]
   );
 
   const deleteJournalEntry = useCallback(
@@ -5600,7 +5795,7 @@ export function useErpController() {
       const ret = state.goodsReturns.find((r) => r.id === returnId);
       if (!ret || ret.status !== 'Pending') return false;
 
-      const lockCheck = isDateInClosedPeriod(ret.returnDate, state.periodClosings);
+      const lockCheck = isDateInClosedPeriod(ret.returnDate, state.periodClosings, state.accountingPeriods);
       if (lockCheck.locked) {
         toast.error(`Periode akuntansi ${lockCheck.periodKey} sudah ditutup (Closed). Tidak dapat memproses retur.`);
         return false;
@@ -6072,7 +6267,688 @@ export function useErpController() {
       );
       return true;
     },
-    [activeCompanyId, authMode, currentUser, recordAudit, state.periodClosings]
+    [activeCompanyId, authMode, currentUser, recordAudit, state.accountingPeriods, state.periodClosings]
+  );
+
+  const savePostingPeriod = useCallback(
+    async (input: {
+      id?: string;
+      periodCode: string;
+      periodName?: string;
+      startDate: string;
+      endDate: string;
+      status: PostingPeriodStatus;
+      notes?: string;
+    }): Promise<boolean> => {
+      if (!currentUser || !hasPermission(currentUser.role, 'period:close')) {
+        toast.error('Role Anda tidak memiliki izin mengelola Posting Periods.');
+        return false;
+      }
+      const existingPeriods = state.accountingPeriods || [];
+      const existing =
+        (input.id ? existingPeriods.find((p) => p.id === input.id) : undefined) ||
+        existingPeriods.find(
+          (p) => p.periodCode.toLowerCase() === input.periodCode.trim().toLowerCase()
+        );
+
+      if (existing && !canTransitionPostingPeriodStatus(existing.status, input.status)) {
+        toast.error(
+          `Periode ${existing.periodCode} berstatus ${existing.status} permanen dan tidak dapat diubah ke ${input.status}.`
+        );
+        return false;
+      }
+
+      const rangeCheck = validatePostingPeriodRange({
+        periodCode: input.periodCode,
+        startDate: input.startDate,
+        endDate: input.endDate,
+        existingPeriods,
+        excludeId: existing?.id,
+      });
+      if (!rangeCheck.valid) {
+        toast.error(rangeCheck.errors[0]);
+        return false;
+      }
+
+      const now = new Date().toISOString();
+      const docId = existing?.id || makeId('ap_per');
+      const cleanCode = sanitizeString(input.periodCode, 32);
+      const cleanName = sanitizeString(input.periodName || `Periode ${cleanCode}`, 80);
+      const cleanNotes = input.notes ? sanitizeString(input.notes, 400) : '';
+      const record: AccountingPeriod = {
+        id: docId,
+        periodCode: cleanCode,
+        periodName: cleanName,
+        startDate: input.startDate,
+        endDate: input.endDate,
+        status: input.status,
+        notes: cleanNotes,
+        lockedBy:
+          input.status === 'Locked'
+            ? currentUser.uid
+            : input.status === 'Open'
+              ? null
+              : existing?.lockedBy ?? null,
+        lockedByName:
+          input.status === 'Locked'
+            ? currentUser.displayName
+            : input.status === 'Open'
+              ? ''
+              : existing?.lockedByName ?? '',
+        lockedAt:
+          input.status === 'Locked'
+            ? now
+            : input.status === 'Open'
+              ? null
+              : existing?.lockedAt ?? null,
+        closedBy:
+          input.status === 'Closed' ? currentUser.uid : existing?.closedBy ?? null,
+        closedByName:
+          input.status === 'Closed'
+            ? currentUser.displayName
+            : existing?.closedByName ?? '',
+        closedAt:
+          input.status === 'Closed' ? now : existing?.closedAt ?? null,
+        createdAt: existing?.createdAt || now,
+        updatedAt: now,
+      };
+
+      const prevPeriods = state.accountingPeriods || [];
+      const prevClosings = state.periodClosings;
+      setState((prev) => {
+        const list = prev.accountingPeriods || [];
+        const hasExisting = list.some((p) => p.id === docId || p.periodCode === cleanCode);
+        const nextPeriods = hasExisting
+          ? list.map((p) => (p.id === docId || p.periodCode === cleanCode ? record : p))
+          : [record, ...list];
+
+        let nextClosings = prev.periodClosings;
+        if (/^\d{4}-\d{2}$/.test(cleanCode)) {
+          const isBlocked = input.status === 'Locked' || input.status === 'Closed';
+          const hasLock = prev.periodClosings.some((l) => l.periodKey === cleanCode);
+          const syncLock: AccountingPeriodLock = {
+            id: prev.periodClosings.find((l) => l.periodKey === cleanCode)?.id || makeId('per'),
+            periodKey: cleanCode,
+            locked: isBlocked,
+            ...(cleanNotes ? { notes: cleanNotes } : {}),
+            lockedBy: currentUser.uid,
+            lockedByName: currentUser.displayName,
+            lockedAt: now,
+            updatedAt: now,
+          };
+          nextClosings = hasLock
+            ? prev.periodClosings.map((l) => (l.periodKey === cleanCode ? syncLock : l))
+            : [syncLock, ...prev.periodClosings];
+        }
+
+        return {
+          ...prev,
+          accountingPeriods: nextPeriods,
+          periodClosings: nextClosings,
+        };
+      });
+
+      if (authMode === 'supabase' && activeCompanyId) {
+        try {
+          const res = await managePostingPeriodRpc({
+            companyId: activeCompanyId,
+            periodId: existing?.id,
+            periodCode: cleanCode,
+            periodName: cleanName,
+            startDate: input.startDate,
+            endDate: input.endDate,
+            status: input.status,
+            notes: cleanNotes,
+          });
+          if (res?.id && res.id !== docId) {
+            setState((prev) => ({
+              ...prev,
+              accountingPeriods: (prev.accountingPeriods || []).map((p) =>
+                p.id === docId ? { ...p, id: res.id } : p
+              ),
+            }));
+          }
+        } catch (err) {
+          setState((prev) => ({
+            ...prev,
+            accountingPeriods: prevPeriods,
+            periodClosings: prevClosings,
+          }));
+          toast.error(
+            `Gagal menyimpan Posting Period: ${err instanceof Error ? err.message : 'Kesalahan database'}`
+          );
+          return false;
+        }
+      }
+
+      await recordAudit(
+        'Accounting',
+        `Posting Period ${cleanCode} -> ${input.status}`,
+        docId,
+        cleanCode,
+        `${input.startDate} s/d ${input.endDate}${cleanNotes ? ` (${cleanNotes})` : ''}`
+      );
+      toast.success(`Posting Period ${cleanCode} diset ke status ${input.status}.`);
+      return true;
+    },
+    [activeCompanyId, authMode, currentUser, recordAudit, state.accountingPeriods, state.periodClosings]
+  );
+
+  const transitionPostingPeriodStatus = useCallback(
+    async (
+      periodId: string,
+      nextStatus: PostingPeriodStatus,
+      notes?: string
+    ): Promise<boolean> => {
+      const target = (state.accountingPeriods || []).find((p) => p.id === periodId);
+      if (!target) {
+        toast.error('Posting period tidak ditemukan.');
+        return false;
+      }
+      return savePostingPeriod({
+        id: target.id,
+        periodCode: target.periodCode,
+        periodName: target.periodName,
+        startDate: target.startDate,
+        endDate: target.endDate,
+        status: nextStatus,
+        notes: notes !== undefined ? notes : target.notes,
+      });
+    },
+    [savePostingPeriod, state.accountingPeriods]
+  );
+
+  const deletePostingPeriod = useCallback(
+    async (periodId: string): Promise<boolean> => {
+      if (!currentUser || !hasPermission(currentUser.role, 'master:users')) {
+        toast.error('Hanya Direktur yang dapat menghapus Posting Period.');
+        return false;
+      }
+      const target = (state.accountingPeriods || []).find((p) => p.id === periodId);
+      if (!target) return false;
+      if (target.status === 'Closed') {
+        toast.error(`Periode ${target.periodCode} berstatus Closed permanen dan tidak boleh dihapus.`);
+        return false;
+      }
+
+      const prevPeriods = state.accountingPeriods || [];
+      setState((prev) => ({
+        ...prev,
+        accountingPeriods: (prev.accountingPeriods || []).filter((p) => p.id !== periodId),
+      }));
+
+      if (authMode === 'supabase' && activeCompanyId) {
+        try {
+          await deletePostingPeriodInSupabase(activeCompanyId, periodId);
+        } catch (err) {
+          setState((prev) => ({ ...prev, accountingPeriods: prevPeriods }));
+          toast.error(
+            `Gagal menghapus Posting Period: ${err instanceof Error ? err.message : 'Kesalahan database'}`
+          );
+          return false;
+        }
+      }
+
+      await recordAudit(
+        'Accounting',
+        `Hapus Posting Period ${target.periodCode}`,
+        periodId,
+        target.periodCode
+      );
+      toast.success(`Posting Period ${target.periodCode} dihapus.`);
+      return true;
+    },
+    [activeCompanyId, authMode, currentUser, recordAudit, state.accountingPeriods]
+  );
+
+  const saveGlAccountDetermination = useCallback(
+    async (config: Partial<GlAccountDetermination>): Promise<boolean> => {
+      if (!currentUser || !hasPermission(currentUser.role, 'accounting:write')) {
+        toast.error('Role Anda tidak memiliki izin mengubah pemetaan akun G/L otomatis.');
+        return false;
+      }
+      const now = new Date().toISOString();
+      const prevDet = state.glAccountDeterminations;
+      const merged: GlAccountDetermination = {
+        id: prevDet?.id || makeId('gl_det'),
+        companyId: activeCompanyId || prevDet?.companyId,
+        inventoryAccountId: config.inventoryAccountId ?? prevDet?.inventoryAccountId ?? null,
+        grniAccountId: config.grniAccountId ?? prevDet?.grniAccountId ?? null,
+        cogsAccountId: config.cogsAccountId ?? prevDet?.cogsAccountId ?? null,
+        revenueAccountId: config.revenueAccountId ?? prevDet?.revenueAccountId ?? null,
+        arAccountId: config.arAccountId ?? prevDet?.arAccountId ?? null,
+        apAccountId: config.apAccountId ?? prevDet?.apAccountId ?? null,
+        ppnMasukanAccountId: config.ppnMasukanAccountId ?? prevDet?.ppnMasukanAccountId ?? null,
+        ppnKeluaranAccountId: config.ppnKeluaranAccountId ?? prevDet?.ppnKeluaranAccountId ?? null,
+        realizedFxGainAccountId: config.realizedFxGainAccountId ?? prevDet?.realizedFxGainAccountId ?? null,
+        realizedFxLossAccountId: config.realizedFxLossAccountId ?? prevDet?.realizedFxLossAccountId ?? null,
+        unrealizedFxGainAccountId: config.unrealizedFxGainAccountId ?? prevDet?.unrealizedFxGainAccountId ?? null,
+        unrealizedFxLossAccountId: config.unrealizedFxLossAccountId ?? prevDet?.unrealizedFxLossAccountId ?? null,
+        defaultCashBankAccountId: config.defaultCashBankAccountId ?? prevDet?.defaultCashBankAccountId ?? null,
+        updatedBy: currentUser.uid,
+        createdAt: prevDet?.createdAt || now,
+        updatedAt: now,
+      };
+
+      setState((prev) => ({
+        ...prev,
+        glAccountDeterminations: merged,
+      }));
+
+      if (authMode === 'supabase' && activeCompanyId) {
+        try {
+          await upsertGlDeterminationRpc(activeCompanyId, merged);
+        } catch (err) {
+          setState((prev) => ({ ...prev, glAccountDeterminations: prevDet }));
+          toast.error(
+            `Gagal menyimpan GL Account Determination: ${err instanceof Error ? err.message : 'Kesalahan database'}`
+          );
+          return false;
+        }
+      }
+
+      await recordAudit(
+        'Accounting',
+        'Update GL Account Determination',
+        merged.id,
+        'SAP G/L Mapping'
+      );
+      toast.success('Pemetaan akun G/L otomatis (SAP G/L Determination) berhasil disimpan.');
+      return true;
+    },
+    [activeCompanyId, authMode, currentUser, recordAudit, state.glAccountDeterminations]
+  );
+
+  // =========================================================================
+  // Tahap 3: Inventory Valuation (FIFO / Moving Avg) & Landed Cost
+  // =========================================================================
+  const updateProductValuationMethod = useCallback(
+    async (
+      productId: string,
+      valuationMethod: InventoryValuationMethod,
+      unitWeightKg?: number
+    ): Promise<boolean> => {
+      if (!currentUser || !hasPermission(currentUser.role, 'inventory:write')) {
+        toast.error('Role Anda tidak memiliki izin mengubah metode valuasi persediaan.');
+        return false;
+      }
+      const prod = state.products.find((p) => p.id === productId);
+      if (!prod) return false;
+      const now = new Date().toISOString();
+      const nextWeight =
+        unitWeightKg !== undefined
+          ? Math.max(0.0001, Number(unitWeightKg) || 1)
+          : prod.unitWeightKg ?? 1;
+
+      const prevSnap = state;
+      setState((prev) => ({
+        ...prev,
+        products: prev.products.map((p) =>
+          p.id === productId
+            ? { ...p, valuationMethod, unitWeightKg: nextWeight, updatedAt: now }
+            : p
+        ),
+        inventoryCostLayers: (prev.inventoryCostLayers || []).map((l) =>
+          l.productId === productId ? { ...l, valuationMethod, updatedAt: now } : l
+        ),
+      }));
+
+      if (authMode === 'supabase' && activeCompanyId) {
+        try {
+          await updateProductValuationMethodInSupabase({
+            companyId: activeCompanyId,
+            productId,
+            valuationMethod,
+            unitWeightKg: nextWeight,
+          });
+        } catch (err) {
+          setState(prevSnap);
+          toast.error(
+            `Gagal memperbarui metode valuasi ke database: ${err instanceof Error ? err.message : 'Kesalahan jaringan'}`
+          );
+          return false;
+        }
+      }
+
+      await recordAudit(
+        'Inventory',
+        `Update Valuasi HPP ${prod.sku}`,
+        prod.id,
+        prod.sku,
+        `Metode: ${valuationMethod}; Berat: ${nextWeight} Kg`
+      );
+      toast.success(`Valuasi ${prod.sku} diperbarui ke ${valuationMethod === 'FIFO' ? 'FIFO' : 'Moving Average'} (${nextWeight} Kg).`);
+      return true;
+    },
+    [activeCompanyId, authMode, currentUser, recordAudit, state]
+  );
+
+  const createAndPostLandedCost = useCallback(
+    async (input: {
+      goodsReceiptId: string;
+      postingDate: string;
+      allocationMethod: LandedCostAllocationMethod;
+      creditAccountType: LandedCostCreditAccountType;
+      vendorName: string;
+      referenceNumber: string;
+      customsDutyIdr: number;
+      freightIdr: number;
+      insuranceIdr: number;
+      otherChargesIdr: number;
+      notes?: string;
+    }): Promise<boolean> => {
+      if (
+        !currentUser ||
+        (!hasPermission(currentUser.role, 'inventory:write') &&
+          !hasPermission(currentUser.role, 'po:receive') &&
+          !hasPermission(currentUser.role, 'accounting:write'))
+      ) {
+        toast.error('Role Anda tidak memiliki izin memposting Landed Cost.');
+        return false;
+      }
+
+      const postingDate = sanitizeString(input.postingDate, 24) || new Date().toISOString().slice(0, 10);
+      const lockCheck = isDateInClosedPeriod(
+        postingDate,
+        state.periodClosings,
+        state.accountingPeriods
+      );
+      if (lockCheck.locked) {
+        toast.error(
+          `Periode akuntansi ${lockCheck.periodKey} berstatus ${lockCheck.status || 'Closed'}. Tidak dapat memposting Landed Cost.`
+        );
+        return false;
+      }
+
+      const customsDutyIdr = Math.round(Math.max(0, Number(input.customsDutyIdr) || 0) * 100) / 100;
+      const freightIdr = Math.round(Math.max(0, Number(input.freightIdr) || 0) * 100) / 100;
+      const insuranceIdr = Math.round(Math.max(0, Number(input.insuranceIdr) || 0) * 100) / 100;
+      const otherChargesIdr = Math.round(Math.max(0, Number(input.otherChargesIdr) || 0) * 100) / 100;
+      const totalLandedCostIdr =
+        Math.round((customsDutyIdr + freightIdr + insuranceIdr + otherChargesIdr) * 100) / 100;
+
+      if (totalLandedCostIdr <= 0) {
+        toast.error('Total biaya Landed Cost (Bea Masuk / Ongkir / Asuransi / Lainnya) harus > Rp 0.');
+        return false;
+      }
+
+      let grpo = (state.goodsReceipts || []).find((g) => g.id === input.goodsReceiptId);
+      if (!grpo && input.goodsReceiptId.startsWith('po_')) {
+        const po = state.purchaseOrders.find((p) => p.id === input.goodsReceiptId);
+        if (po) {
+          const receivedItems = po.items.filter((it) => !it.isService && it.fulfilledQty > 0);
+          grpo = {
+            id: po.id,
+            grpoNumber: `GR-${po.poNumber}`,
+            purchaseOrderId: po.id,
+            purchaseOrderNumber: po.poNumber,
+            supplierId: po.supplierId,
+            supplierName: po.supplierName,
+            warehouseId: po.warehouseId,
+            warehouseName: po.warehouseName,
+            currency: po.currency,
+            exchangeRate: po.exchangeRate,
+            receiptDate: postingDate,
+            status: 'Open',
+            isPosted: true,
+            items: receivedItems.map((it, idx) => {
+              const prod = state.products.find((p) => p.id === it.productId);
+              return {
+                id: `${po.id}_gri_${idx}`,
+                goodsReceiptId: po.id,
+                purchaseOrderId: po.id,
+                poItemIndex: idx,
+                productId: it.productId,
+                sku: it.sku,
+                productName: it.productName,
+                uomCode: it.uomCode,
+                isService: false,
+                orderedQty: it.qty,
+                receivedQty: it.fulfilledQty,
+                invoicedQty: it.fulfilledQty,
+                returnedQty: 0,
+                unitPrice: it.unitPrice,
+                lineTotal: Math.round(it.fulfilledQty * it.unitPrice * 100) / 100,
+                landedCostIdr: 0,
+                unitWeightKg: prod?.unitWeightKg ?? 1,
+              };
+            }),
+            subtotal: po.subtotal,
+            taxAmount: po.taxAmount,
+            totalAmount: po.totalAmount,
+            createdBy: currentUser.uid,
+            createdByName: currentUser.displayName,
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+          };
+        }
+      }
+
+      if (!grpo) {
+        toast.error('Dokumen GRPO referensi tidak ditemukan.');
+        return false;
+      }
+
+      const grpoFx =
+        grpo.currency === 'IDR'
+          ? 1
+          : Math.max(1, Number(grpo.exchangeRate) || state.settings.defaultExchangeRateUsdIdr);
+
+      const physicalItems = grpo.items.filter((it) => !it.isService && it.receivedQty > 0);
+      if (physicalItems.length === 0) {
+        toast.error('GRPO tidak memiliki item fisik yang dapat dibebankan Landed Cost.');
+        return false;
+      }
+
+      const lcId = makeId('lc');
+      const landedCostNumber = buildNextSequentialDocNumber(
+        'LC-2026-',
+        (state.landedCosts || []).map((l) => l.landedCostNumber),
+        1
+      );
+
+      const { allocations } = allocateLandedCostProportionally({
+        landedCostId: lcId,
+        method: input.allocationMethod,
+        totalLandedCostIdr,
+        items: physicalItems.map((it) => {
+          const prod = state.products.find((p) => p.id === it.productId);
+          return {
+            goodsReceiptItemId: it.id,
+            productId: it.productId,
+            sku: it.sku,
+            productName: it.productName,
+            warehouseId: grpo!.warehouseId,
+            qty: it.receivedQty,
+            baseUnitCostIdr: convertToIdr(it.unitPrice, grpo!.currency, grpoFx),
+            unitWeightKg: it.unitWeightKg ?? prod?.unitWeightKg ?? 1,
+            existingLandedCostIdr: it.landedCostIdr ?? 0,
+            isService: it.isService,
+          };
+        }),
+      });
+
+      const charges: LandedCostChargeLine[] = [];
+      if (customsDutyIdr > 0) {
+        charges.push({
+          id: makeId('lcc'),
+          costType: 'CUSTOMS_DUTY',
+          label: 'Bea Masuk & Pajak Impor (PDRI)',
+          amountIdr: customsDutyIdr,
+        });
+      }
+      if (freightIdr > 0) {
+        charges.push({
+          id: makeId('lcc'),
+          costType: 'OCEAN_FREIGHT',
+          label: 'Ongkir Kapal / Kontainer / Trucking',
+          amountIdr: freightIdr,
+        });
+      }
+      if (insuranceIdr > 0) {
+        charges.push({
+          id: makeId('lcc'),
+          costType: 'INSURANCE',
+          label: 'Asuransi Pengiriman & Kargo',
+          amountIdr: insuranceIdr,
+        });
+      }
+      if (otherChargesIdr > 0) {
+        charges.push({
+          id: makeId('lcc'),
+          costType: 'OTHER',
+          label: 'Biaya Pelabuhan / THC / Handling',
+          amountIdr: otherChargesIdr,
+        });
+      }
+
+      const now = new Date().toISOString();
+      const { updatedLayers, inventoryCapitalizedIdr, cogsAdjustedIdr } = applyLandedCostToLayers({
+        layers: state.inventoryCostLayers || [],
+        allocations,
+        goodsReceiptId: grpo.id,
+        landedCostNumber,
+        updatedAt: now,
+      });
+
+      const draftLc: LandedCost = {
+        id: lcId,
+        landedCostNumber,
+        goodsReceiptId: grpo.id,
+        goodsReceiptNumber: grpo.grpoNumber,
+        purchaseOrderId: grpo.purchaseOrderId || null,
+        purchaseOrderNumber: grpo.purchaseOrderNumber,
+        vendorName: sanitizeString(input.vendorName, 160) || 'Forwarder / EMKL',
+        referenceBillNo: sanitizeString(input.referenceNumber, 80) || '-',
+        postingDate,
+        allocationMethod: input.allocationMethod,
+        creditAccountType: input.creditAccountType,
+        currency: 'IDR',
+        exchangeRate: state.settings.defaultExchangeRateUsdIdr,
+        customsDutyIdr,
+        oceanFreightIdr: freightIdr,
+        insuranceIdr,
+        otherChargesIdr,
+        totalLandedCostIdr,
+        charges,
+        allocations,
+        status: 'Posted',
+        isPosted: true,
+        notes: sanitizeString(input.notes || '', 400),
+        createdBy: currentUser.uid,
+        createdByName: currentUser.displayName,
+        postedAt: now,
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      const journalLines = buildAutoJournalPreviewForLandedCost({
+        landedCost: draftLc,
+        inventoryCapitalizedIdr,
+        cogsAdjustedIdr,
+        chartOfAccounts: state.chartOfAccounts,
+        determination: state.glAccountDeterminations,
+      });
+      const jCheck = validateBalancedJournalLines(journalLines);
+      let lcJournal: JournalEntry | null = null;
+      if (jCheck.valid) {
+        const yearPrefix = `JRN-${postingDate.slice(0, 4) || '2026'}-`;
+        const entryNumber = buildNextSequentialDocNumber(
+          yearPrefix,
+          state.journalEntries.map((j) => j.entryNumber),
+          1
+        );
+        lcJournal = {
+          id: makeId('jrn'),
+          entryNumber,
+          entryDate: postingDate,
+          postingDate,
+          journalType: 'Pembelian (AP)',
+          referenceType: 'LANDED_COST',
+          referenceId: lcId,
+          referenceNumber: landedCostNumber,
+          description: `Kapitalisasi Landed Cost ${landedCostNumber} (${grpo.grpoNumber}) — ${draftLc.vendorName}`,
+          lines: journalLines,
+          totalDebitIdr: jCheck.totalDebitIdr,
+          totalCreditIdr: jCheck.totalCreditIdr,
+          status: 'Posted',
+          isAutoGenerated: true,
+          sourceModule: 'INVENTORY',
+          createdBy: currentUser.uid,
+          createdByName: currentUser.displayName,
+          createdAt: now,
+          updatedAt: now,
+        };
+      }
+
+      const affectedProductIds = new Set(
+        allocations.map((a) => a.productId).filter((id): id is string => Boolean(id))
+      );
+      const allocByGri = new Map(
+        allocations
+          .filter((a) => Boolean(a.goodsReceiptItemId))
+          .map((a) => [a.goodsReceiptItemId!, a])
+      );
+
+      const prevSnapshot = state;
+      setState((prev) => ({
+        ...prev,
+        inventoryCostLayers: updatedLayers,
+        landedCosts: [draftLc, ...(prev.landedCosts || [])],
+        goodsReceipts: (prev.goodsReceipts || []).map((g) =>
+          g.id === grpo!.id
+            ? {
+                ...g,
+                items: g.items.map((it) => {
+                  const al = allocByGri.get(it.id);
+                  return al
+                    ? { ...it, landedCostIdr: Math.round(((it.landedCostIdr || 0) + al.allocatedCostIdr) * 100) / 100 }
+                    : it;
+                }),
+                updatedAt: now,
+              }
+            : g
+        ),
+        products: prev.products.map((p) => {
+          if (!affectedProductIds.has(p.id)) return p;
+          const nextAvg = recalculateProductMovingAvgCostIdr({
+            product: p,
+            costLayers: updatedLayers,
+            usdToIdrRate: state.settings.defaultExchangeRateUsdIdr,
+          });
+          return { ...p, movingAvgCostIdr: nextAvg, updatedAt: now };
+        }),
+        journalEntries: lcJournal ? [lcJournal, ...prev.journalEntries] : prev.journalEntries,
+      }));
+
+      if (authMode === 'supabase' && activeCompanyId) {
+        try {
+          await saveAndPostLandedCostRpc({
+            companyId: activeCompanyId,
+            landedCost: draftLc,
+          });
+        } catch (err) {
+          setState(prevSnapshot);
+          toast.error(
+            `Gagal memposting Landed Cost ke database: ${err instanceof Error ? err.message : 'Kesalahan database'}`
+          );
+          return false;
+        }
+      }
+
+      await recordAudit(
+        'Inventory',
+        `Posting Landed Cost ${landedCostNumber}`,
+        lcId,
+        landedCostNumber,
+        `GRPO: ${grpo.grpoNumber}; Metode: ${input.allocationMethod}; Total: Rp ${totalLandedCostIdr.toLocaleString('id-ID')}`
+      );
+      toast.success(
+        `Landed Cost ${landedCostNumber} berhasil diposting! HPP ${allocations.length} item & Jurnal Buku Besar diperbarui.`
+      );
+      return true;
+    },
+    [activeCompanyId, authMode, currentUser, recordAudit, state]
   );
 
   const saveBudget = useCallback(
@@ -6960,7 +7836,7 @@ export function useErpController() {
       for (const entryId of Array.from(new Set(entryIds))) {
         const target = state.journalEntries.find((j) => j.id === entryId);
         if (!target || target.status === 'Void') continue;
-        const lockCheck = isDateInClosedPeriod(target.entryDate, state.periodClosings);
+        const lockCheck = isDateInClosedPeriod(target.entryDate, state.periodClosings, state.accountingPeriods);
         if (lockCheck.locked) {
           lockedSkipped += 1;
           continue;
@@ -6998,7 +7874,7 @@ export function useErpController() {
       }
       return updatedIds.size;
     },
-    [activeCompanyId, authMode, currentUser, recordAudit, state.journalEntries, state.periodClosings]
+    [activeCompanyId, authMode, currentUser, recordAudit, state.accountingPeriods, state.journalEntries, state.periodClosings]
   );
 
   const bulkDeleteJournalEntries = useCallback(
@@ -7093,7 +7969,7 @@ export function useErpController() {
       return { repairedCount: 0, summary: '' };
     }
     const now = new Date().toISOString();
-    const lockCheck = isDateInClosedPeriod(now.slice(0, 10), state.periodClosings);
+    const lockCheck = isDateInClosedPeriod(now.slice(0, 10), state.periodClosings, state.accountingPeriods);
     if (lockCheck.locked) {
       toast.error(`Periode ${lockCheck.periodKey} sudah ditutup (Closed). Sinkronisasi jurnal diblokir.`);
       return { repairedCount: 0, summary: '' };
@@ -8807,6 +9683,10 @@ export function useErpController() {
     deleteInvoice,
     togglePeriodClosing,
     deletePeriodClosing,
+    savePostingPeriod,
+    transitionPostingPeriodStatus,
+    deletePostingPeriod,
+    saveGlAccountDetermination,
     saveBudget,
     deleteBudget,
     updateInvoiceTaxNumber,
@@ -8852,6 +9732,8 @@ export function useErpController() {
     toggleCatalogItemFeatured,
     addMasterProductsToCatalog,
     syncCatalogItemsFromMasterData,
+    updateProductValuationMethod,
+    createAndPostLandedCost,
   };
 }
 export type ErpController = ReturnType<typeof useErpController>;

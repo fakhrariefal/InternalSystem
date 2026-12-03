@@ -2,28 +2,45 @@ import {
   BLUEPRINT_CONSTRAINTS,
   type AccountCategory,
   type AccountingInvoice,
+  type AccountingPeriod,
   type AccountingPeriodLock,
+  type ApInvoice,
   type AppModule,
+  type ArInvoice,
   type BuyerPaymentScheme,
   type ChartAccount,
   type CompanySettings,
   type CurrencyCode,
   type Customer,
+  type DeliveryOrder,
+  type DocumentReturn,
+  type GlAccountDetermination,
+  type GoodsReceipt,
   type GoodsReturn,
   type InventoryBatch,
+  type InventoryCostLayer,
+  type InventoryValuationMethod,
   type InvoiceStatus,
   type JournalEntry,
   type JournalLine,
+  type LandedCost,
+  type LandedCostAllocation,
+  type LandedCostAllocationMethod,
   type MonthlyBudget,
   type OrderItem,
   type PartnerVerificationStatus,
   type PoStatus,
+  type PostingPeriodStatus,
   type Product,
   type PurchaseOrder,
   type SalesOrder,
+  type SapDocumentStatus,
+  type SapThreeWayMatchStatus,
   type SoStatus,
+  type StockMovement,
   type Supplier,
   type SupplierPaymentScheme,
+  type Warehouse,
 } from './types';
 
 export function convertToIdr(
@@ -108,9 +125,10 @@ export function calculateTotalStockValueIdr(
 
 export function canTransitionPoStatus(from: PoStatus, to: PoStatus): boolean {
   const transitions: Record<PoStatus, PoStatus[]> = {
-    Draft: ['Submitted', 'Cancelled'],
-    Submitted: ['Approved by Manager', 'Cancelled'],
-    'Approved by Manager': ['Ordered', 'Partially Received', 'Fully Received', 'Cancelled'],
+    Draft: ['Open', 'Submitted', 'Cancelled'],
+    Open: ['Submitted', 'Approved by Manager', 'Ordered', 'Partially Received', 'Fully Received', 'Cancelled'],
+    Submitted: ['Open', 'Approved by Manager', 'Cancelled'],
+    'Approved by Manager': ['Open', 'Ordered', 'Partially Received', 'Fully Received', 'Cancelled'],
     Ordered: ['Partially Received', 'Fully Received', 'Cancelled'],
     'Partially Received': ['Partially Received', 'Fully Received', 'Cancelled'],
     'Fully Received': ['Closed'],
@@ -122,12 +140,14 @@ export function canTransitionPoStatus(from: PoStatus, to: PoStatus): boolean {
 
 export function canTransitionSoStatus(from: SoStatus, to: SoStatus): boolean {
   const transitions: Record<SoStatus, SoStatus[]> = {
-    Draft: ['Confirmed'],
-    Confirmed: ['Partially Delivered', 'Fully Delivered'],
-    'Partially Delivered': ['Partially Delivered', 'Fully Delivered'],
+    Draft: ['Open', 'Confirmed', 'Cancelled'],
+    Open: ['Confirmed', 'Partially Delivered', 'Fully Delivered', 'Cancelled'],
+    Confirmed: ['Partially Delivered', 'Fully Delivered', 'Cancelled'],
+    'Partially Delivered': ['Partially Delivered', 'Fully Delivered', 'Cancelled'],
     'Fully Delivered': ['Invoiced'],
     Invoiced: ['Closed'],
     Closed: [],
+    Cancelled: [],
   };
   return transitions[from]?.includes(to) ?? false;
 }
@@ -210,7 +230,7 @@ export function computeWarehouseReservedByProduct(
   for (const so of salesOrders) {
     if (excludeSoId && so.id === excludeSoId) continue;
     if (so.warehouseId !== warehouseId) continue;
-    if (so.status !== 'Confirmed' && so.status !== 'Partially Delivered') continue;
+    if (so.status !== 'Open' && so.status !== 'Confirmed' && so.status !== 'Partially Delivered') continue;
     for (const item of so.items) {
       if (!item.productId || isServiceOrderItem(item, products)) continue;
       const openQty = Math.max(0, Number(item.qty || 0) - Number(item.fulfilledQty || 0));
@@ -1673,9 +1693,33 @@ export function computeVatReconciliation(
 
 export function isDateInClosedPeriod(
   isoDate: string,
-  periodClosings: AccountingPeriodLock[]
-): { locked: boolean; periodKey: string; lockRecord?: AccountingPeriodLock } {
-  const periodKey = (isoDate || '').slice(0, 7);
+  periodClosings: AccountingPeriodLock[],
+  accountingPeriods?: AccountingPeriod[]
+): {
+  locked: boolean;
+  periodKey: string;
+  lockRecord?: AccountingPeriodLock;
+  postingPeriod?: AccountingPeriod;
+  status?: PostingPeriodStatus;
+} {
+  const datePart = (isoDate || '').slice(0, 10);
+  const periodKey = datePart.slice(0, 7);
+  if (datePart.length === 10 && accountingPeriods && accountingPeriods.length > 0) {
+    const matchedPeriod = accountingPeriods.find(
+      (p) =>
+        (p.status === 'Locked' || p.status === 'Closed') &&
+        datePart >= p.startDate &&
+        datePart <= p.endDate
+    );
+    if (matchedPeriod) {
+      return {
+        locked: true,
+        periodKey: matchedPeriod.periodCode || periodKey,
+        postingPeriod: matchedPeriod,
+        status: matchedPeriod.status,
+      };
+    }
+  }
   if (!periodKey || periodKey.length !== 7) {
     return { locked: false, periodKey: '' };
   }
@@ -1684,6 +1728,7 @@ export function isDateInClosedPeriod(
     locked: Boolean(found),
     periodKey,
     lockRecord: found,
+    status: found ? 'Locked' : undefined,
   };
 }
 
@@ -2113,3 +2158,1854 @@ export function computeBalancedIdrSplit(
   };
 }
 
+// ============================================================================
+// SAP BUSINESS ONE DOCUMENT FLOW & 3-WAY MATCHING ENGINE (TAHAP 1)
+// ============================================================================
+
+export interface SapValidationResult {
+  valid: boolean;
+  errors: string[];
+}
+
+export interface SapThreeWayValidationResult extends SapValidationResult {
+  matchStatus: SapThreeWayMatchStatus;
+  totalInvoiceableQty: number;
+  calculatedSubtotal: number;
+}
+
+export interface OpenOrderLineSummary {
+  itemIndex: number;
+  productId: string;
+  sku: string;
+  productName: string;
+  uomCode: string;
+  isService: boolean;
+  orderedQty: number;
+  fulfilledNetQty: number;
+  remainingOpenQty: number;
+  unitPrice: number;
+}
+
+export interface InvoiceableGrpoLine {
+  goodsReceiptId: string;
+  grpoNumber: string;
+  goodsReceiptItemId: string;
+  purchaseOrderId: string;
+  productId?: string | null;
+  sku: string;
+  productName: string;
+  uomCode: string;
+  isService: boolean;
+  receivedQty: number;
+  returnedQty: number;
+  invoicedQty: number;
+  remainingInvoiceableQty: number;
+  lockedUnitPrice: number;
+}
+
+export interface InvoiceableDoLine {
+  deliveryOrderId: string;
+  doNumber: string;
+  deliveryOrderItemId: string;
+  salesOrderId: string;
+  productId?: string | null;
+  sku: string;
+  productName: string;
+  uomCode: string;
+  isService: boolean;
+  deliveredQty: number;
+  returnedQty: number;
+  invoicedQty: number;
+  remainingInvoiceableQty: number;
+  lockedUnitPrice: number;
+}
+
+export function canTransitionSapDocumentStatus(
+  from: SapDocumentStatus,
+  to: SapDocumentStatus
+): boolean {
+  const transitions: Record<SapDocumentStatus, SapDocumentStatus[]> = {
+    Draft: ['Open', 'Partially Delivered', 'Partially Received', 'Closed', 'Cancelled'],
+    Open: ['Partially Delivered', 'Partially Received', 'Closed', 'Cancelled'],
+    'Partially Delivered': ['Partially Delivered', 'Closed', 'Cancelled'],
+    'Partially Received': ['Partially Received', 'Closed', 'Cancelled'],
+    Closed: [],
+    Cancelled: [],
+  };
+  return transitions[from]?.includes(to) ?? false;
+}
+
+export function computeOpenPoReceiptItems(
+  po: PurchaseOrder,
+  existingReceipts: GoodsReceipt[]
+): OpenOrderLineSummary[] {
+  const postedReceipts = existingReceipts.filter(
+    (gr) => gr.purchaseOrderId === po.id && gr.isPosted && gr.status !== 'Cancelled'
+  );
+  const hasPriorGrpo = postedReceipts.length > 0;
+
+  return (po.items || []).map((item, idx) => {
+    const orderedQty = Math.max(0, Number(item.qty) || 0);
+    const poFulfilledQty = Math.max(0, Number(item.fulfilledQty) || 0);
+    const sumGrpoNetQty = postedReceipts.reduce((sum, gr) => {
+      const matched = gr.items
+        .filter(
+          (gi) =>
+            gi.poItemIndex === idx ||
+            (Boolean(item.productId) && gi.productId === item.productId)
+        )
+        .reduce(
+          (lineSum, gi) =>
+            lineSum + Math.max(0, (Number(gi.receivedQty) || 0) - (Number(gi.returnedQty) || 0)),
+          0
+        );
+      return sum + matched;
+    }, 0);
+
+    const fulfilledNetQty = hasPriorGrpo
+      ? Math.max(sumGrpoNetQty, poFulfilledQty)
+      : poFulfilledQty;
+    const remainingOpenQty = Math.max(0, Math.round((orderedQty - fulfilledNetQty) * 100) / 100);
+
+    return {
+      itemIndex: idx,
+      productId: item.productId,
+      sku: item.sku,
+      productName: item.productName,
+      uomCode: item.uomCode,
+      isService: Boolean(item.isService),
+      orderedQty,
+      fulfilledNetQty,
+      remainingOpenQty,
+      unitPrice: Math.max(0, Number(item.unitPrice) || 0),
+    };
+  });
+}
+
+export function computeOpenSoDeliveryItems(
+  so: SalesOrder,
+  existingDeliveries: DeliveryOrder[]
+): OpenOrderLineSummary[] {
+  const postedDeliveries = existingDeliveries.filter(
+    (d) => d.salesOrderId === so.id && d.isPosted && d.status !== 'Cancelled'
+  );
+  const hasPriorDo = postedDeliveries.length > 0;
+
+  return (so.items || []).map((item, idx) => {
+    const orderedQty = Math.max(0, Number(item.qty) || 0);
+    const soFulfilledQty = Math.max(0, Number(item.fulfilledQty) || 0);
+    const sumDoNetQty = postedDeliveries.reduce((sum, d) => {
+      const matched = d.items
+        .filter(
+          (di) =>
+            di.soItemIndex === idx ||
+            (Boolean(item.productId) && di.productId === item.productId)
+        )
+        .reduce(
+          (lineSum, di) =>
+            lineSum + Math.max(0, (Number(di.deliveredQty) || 0) - (Number(di.returnedQty) || 0)),
+          0
+        );
+      return sum + matched;
+    }, 0);
+
+    const fulfilledNetQty = hasPriorDo ? Math.max(sumDoNetQty, soFulfilledQty) : soFulfilledQty;
+    const remainingOpenQty = Math.max(0, Math.round((orderedQty - fulfilledNetQty) * 100) / 100);
+
+    return {
+      itemIndex: idx,
+      productId: item.productId,
+      sku: item.sku,
+      productName: item.productName,
+      uomCode: item.uomCode,
+      isService: Boolean(item.isService),
+      orderedQty,
+      fulfilledNetQty,
+      remainingOpenQty,
+      unitPrice: Math.max(0, Number(item.unitPrice) || 0),
+    };
+  });
+}
+
+export function validateGrpoPosting(params: {
+  po: PurchaseOrder;
+  grpo: GoodsReceipt;
+  existingReceipts: GoodsReceipt[];
+}): SapValidationResult {
+  const { po, grpo, existingReceipts } = params;
+  const errors: string[] = [];
+
+  if (grpo.isPosted || (grpo.status !== 'Draft' && grpo.status !== 'Open')) {
+    errors.push(`GRPO ${grpo.grpoNumber} sudah diposting atau berstatus ${grpo.status}.`);
+  }
+  if (grpo.purchaseOrderId !== po.id) {
+    errors.push(`GRPO ${grpo.grpoNumber} tidak terhubung ke PO ${po.poNumber}.`);
+  }
+  if (['Draft', 'Submitted', 'Cancelled', 'Closed'].includes(po.status)) {
+    errors.push(`Purchase Order ${po.poNumber} berstatus ${po.status} sehingga belum/tidak bisa menerima barang.`);
+  }
+  if (!grpo.items || grpo.items.length === 0) {
+    errors.push('GRPO harus memiliki minimal 1 baris item.');
+  }
+
+  const openLines = computeOpenPoReceiptItems(
+    po,
+    existingReceipts.filter((r) => r.id !== grpo.id)
+  );
+  const requestedByIdx = new Map<number, number>();
+
+  for (const item of grpo.items || []) {
+    const qty = Number(item.receivedQty) || 0;
+    if (qty <= 0) {
+      errors.push(`Kuantitas terima untuk ${item.productName} harus lebih dari 0.`);
+      continue;
+    }
+    if (!item.isService && item.productId && !grpo.warehouseId) {
+      errors.push(`Gudang tujuan wajib dipilih untuk penerimaan barang ${item.productName}.`);
+    }
+
+    const lineSummary =
+      openLines.find((l) => l.itemIndex === item.poItemIndex) ||
+      openLines.find((l) => item.productId && l.productId === item.productId);
+
+    if (!lineSummary) {
+      errors.push(`Item ${item.productName} tidak ditemukan pada PO ${po.poNumber}.`);
+      continue;
+    }
+
+    const prevReq = requestedByIdx.get(lineSummary.itemIndex) || 0;
+    const totalReq = prevReq + qty;
+    requestedByIdx.set(lineSummary.itemIndex, totalReq);
+
+    if (totalReq > lineSummary.remainingOpenQty + 0.0001) {
+      errors.push(
+        `Over-receipt ditolak untuk ${item.productName}: sisa open PO ${lineSummary.remainingOpenQty}, diminta ${totalReq}.`
+      );
+    }
+  }
+
+  return { valid: errors.length === 0, errors };
+}
+
+export function validateDeliveryOrderPosting(params: {
+  so: SalesOrder;
+  deliveryOrder: DeliveryOrder;
+  existingDeliveries: DeliveryOrder[];
+  products: Product[];
+}): SapValidationResult {
+  const { so, deliveryOrder, existingDeliveries, products } = params;
+  const errors: string[] = [];
+
+  if (
+    deliveryOrder.isPosted ||
+    (deliveryOrder.status !== 'Draft' && deliveryOrder.status !== 'Open')
+  ) {
+    errors.push(`DO ${deliveryOrder.doNumber} sudah diposting atau berstatus ${deliveryOrder.status}.`);
+  }
+  if (deliveryOrder.salesOrderId !== so.id) {
+    errors.push(`DO ${deliveryOrder.doNumber} tidak terhubung ke SO ${so.soNumber}.`);
+  }
+  if (['Draft', 'Cancelled', 'Closed', 'Invoiced'].includes(so.status)) {
+    errors.push(`Sales Order ${so.soNumber} berstatus ${so.status} sehingga tidak dapat diproses kirim.`);
+  }
+  if (!deliveryOrder.items || deliveryOrder.items.length === 0) {
+    errors.push('Delivery Order harus memiliki minimal 1 baris item.');
+  }
+
+  const openLines = computeOpenSoDeliveryItems(
+    so,
+    existingDeliveries.filter((d) => d.id !== deliveryOrder.id)
+  );
+  const requestedByIdx = new Map<number, number>();
+  const stockNeededByProd = new Map<string, { name: string; qty: number }>();
+
+  for (const item of deliveryOrder.items || []) {
+    const qty = Number(item.deliveredQty) || 0;
+    if (qty <= 0) {
+      errors.push(`Kuantitas kirim untuk ${item.productName} harus lebih dari 0.`);
+      continue;
+    }
+
+    const lineSummary =
+      openLines.find((l) => l.itemIndex === item.soItemIndex) ||
+      openLines.find((l) => item.productId && l.productId === item.productId);
+
+    if (!lineSummary) {
+      errors.push(`Item ${item.productName} tidak ditemukan pada SO ${so.soNumber}.`);
+      continue;
+    }
+
+    const prevReq = requestedByIdx.get(lineSummary.itemIndex) || 0;
+    const totalReq = prevReq + qty;
+    requestedByIdx.set(lineSummary.itemIndex, totalReq);
+
+    if (totalReq > lineSummary.remainingOpenQty + 0.0001) {
+      errors.push(
+        `Over-delivery ditolak untuk ${item.productName}: sisa open SO ${lineSummary.remainingOpenQty}, diminta ${totalReq}.`
+      );
+    }
+
+    const prod = item.productId ? products.find((p) => p.id === item.productId) : undefined;
+    const isSvc = Boolean(item.isService || prod?.isService);
+    if (!isSvc && item.productId) {
+      if (!deliveryOrder.warehouseId) {
+        errors.push(`Gudang asal wajib dipilih untuk pengiriman barang ${item.productName}.`);
+      } else {
+        const cur = stockNeededByProd.get(item.productId) || { name: item.productName, qty: 0 };
+        stockNeededByProd.set(item.productId, { name: cur.name, qty: cur.qty + qty });
+      }
+    }
+  }
+
+  if (deliveryOrder.warehouseId) {
+    for (const [productId, req] of stockNeededByProd.entries()) {
+      const prod = products.find((p) => p.id === productId);
+      const available = Number(prod?.warehouseStocks?.[deliveryOrder.warehouseId] || 0);
+      if (available + 0.0001 < req.qty) {
+        errors.push(
+          `Stok gudang tidak cukup untuk ${req.name} (tersedia: ${available}, dibutuhkan: ${req.qty}).`
+        );
+      }
+    }
+  }
+
+  return { valid: errors.length === 0, errors };
+}
+
+export function applyGrpoStockDelta(products: Product[], grpo: GoodsReceipt): Product[] {
+  if (!grpo.warehouseId) return products;
+  const whId = grpo.warehouseId;
+  const deltaByProd = new Map<string, number>();
+
+  for (const item of grpo.items || []) {
+    if (item.isService || !item.productId) continue;
+    const qty = Math.max(0, Number(item.receivedQty) || 0);
+    if (qty > 0) {
+      deltaByProd.set(item.productId, (deltaByProd.get(item.productId) || 0) + qty);
+    }
+  }
+
+  return products.map((p) => {
+    if (p.isService) return p;
+    const delta = deltaByProd.get(p.id);
+    if (!delta) return p;
+    const current = Number(p.warehouseStocks?.[whId] || 0);
+    return {
+      ...p,
+      warehouseStocks: {
+        ...p.warehouseStocks,
+        [whId]: Math.round((current + delta) * 100) / 100,
+      },
+    };
+  });
+}
+
+export function applyDeliveryOrderStockDelta(
+  products: Product[],
+  deliveryOrder: DeliveryOrder
+): Product[] {
+  if (!deliveryOrder.warehouseId) return products;
+  const whId = deliveryOrder.warehouseId;
+  const deltaByProd = new Map<string, number>();
+
+  for (const item of deliveryOrder.items || []) {
+    if (item.isService || !item.productId) continue;
+    const qty = Math.max(0, Number(item.deliveredQty) || 0);
+    if (qty > 0) {
+      deltaByProd.set(item.productId, (deltaByProd.get(item.productId) || 0) + qty);
+    }
+  }
+
+  return products.map((p) => {
+    if (p.isService) return p;
+    const delta = deltaByProd.get(p.id);
+    if (!delta) return p;
+    const current = Number(p.warehouseStocks?.[whId] || 0);
+    return {
+      ...p,
+      warehouseStocks: {
+        ...p.warehouseStocks,
+        [whId]: Math.max(0, Math.round((current - delta) * 100) / 100),
+      },
+    };
+  });
+}
+
+export function computeGrpoInvoiceableLines(
+  grpos: GoodsReceipt[],
+  existingApInvoices: ApInvoice[] = []
+): InvoiceableGrpoLine[] {
+  const postedInvQtyByGrItem = new Map<string, number>();
+  for (const inv of existingApInvoices) {
+    if (inv.status === 'Draft' || inv.status === 'Cancelled') continue;
+    for (const line of inv.items || []) {
+      postedInvQtyByGrItem.set(
+        line.goodsReceiptItemId,
+        (postedInvQtyByGrItem.get(line.goodsReceiptItemId) || 0) + (Number(line.qty) || 0)
+      );
+    }
+  }
+
+  const lines: InvoiceableGrpoLine[] = [];
+  for (const gr of grpos) {
+    if (!gr.isPosted || gr.status === 'Draft' || gr.status === 'Cancelled') continue;
+    for (const item of gr.items || []) {
+      const receivedQty = Math.max(0, Number(item.receivedQty) || 0);
+      const returnedQty = Math.max(0, Number(item.returnedQty) || 0);
+      const trackedInvoiced = Math.max(
+        Number(item.invoicedQty) || 0,
+        postedInvQtyByGrItem.get(item.id) || 0
+      );
+      const remaining = Math.max(
+        0,
+        Math.round((receivedQty - returnedQty - trackedInvoiced) * 100) / 100
+      );
+      lines.push({
+        goodsReceiptId: gr.id,
+        grpoNumber: gr.grpoNumber,
+        goodsReceiptItemId: item.id,
+        purchaseOrderId: gr.purchaseOrderId,
+        productId: item.productId,
+        sku: item.sku,
+        productName: item.productName,
+        uomCode: item.uomCode,
+        isService: Boolean(item.isService),
+        receivedQty,
+        returnedQty,
+        invoicedQty: trackedInvoiced,
+        remainingInvoiceableQty: remaining,
+        lockedUnitPrice: Math.max(0, Number(item.unitPrice) || 0),
+      });
+    }
+  }
+  return lines;
+}
+
+export function computeDoInvoiceableLines(
+  deliveries: DeliveryOrder[],
+  existingArInvoices: ArInvoice[] = []
+): InvoiceableDoLine[] {
+  const postedInvQtyByDoItem = new Map<string, number>();
+  for (const inv of existingArInvoices) {
+    if (inv.status === 'Draft' || inv.status === 'Cancelled') continue;
+    for (const line of inv.items || []) {
+      postedInvQtyByDoItem.set(
+        line.deliveryOrderItemId,
+        (postedInvQtyByDoItem.get(line.deliveryOrderItemId) || 0) + (Number(line.qty) || 0)
+      );
+    }
+  }
+
+  const lines: InvoiceableDoLine[] = [];
+  for (const d of deliveries) {
+    if (!d.isPosted || d.status === 'Draft' || d.status === 'Cancelled') continue;
+    for (const item of d.items || []) {
+      const deliveredQty = Math.max(0, Number(item.deliveredQty) || 0);
+      const returnedQty = Math.max(0, Number(item.returnedQty) || 0);
+      const trackedInvoiced = Math.max(
+        Number(item.invoicedQty) || 0,
+        postedInvQtyByDoItem.get(item.id) || 0
+      );
+      const remaining = Math.max(
+        0,
+        Math.round((deliveredQty - returnedQty - trackedInvoiced) * 100) / 100
+      );
+      lines.push({
+        deliveryOrderId: d.id,
+        doNumber: d.doNumber,
+        deliveryOrderItemId: item.id,
+        salesOrderId: d.salesOrderId,
+        productId: item.productId,
+        sku: item.sku,
+        productName: item.productName,
+        uomCode: item.uomCode,
+        isService: Boolean(item.isService),
+        deliveredQty,
+        returnedQty,
+        invoicedQty: trackedInvoiced,
+        remainingInvoiceableQty: remaining,
+        lockedUnitPrice: Math.max(0, Number(item.unitPrice) || 0),
+      });
+    }
+  }
+  return lines;
+}
+
+export function validateApInvoiceThreeWayMatch(params: {
+  po: PurchaseOrder;
+  grpos: GoodsReceipt[];
+  invoice: ApInvoice;
+  existingApInvoices?: ApInvoice[];
+  priceTolerancePercent?: number;
+}): SapThreeWayValidationResult {
+  const {
+    po,
+    grpos,
+    invoice,
+    existingApInvoices = [],
+    priceTolerancePercent = 0,
+  } = params;
+  const errors: string[] = [];
+
+  if (invoice.purchaseOrderId !== po.id) {
+    errors.push(`A/P Invoice ${invoice.invoiceNumber} tidak cocok dengan PO ${po.poNumber}.`);
+  }
+  if (!invoice.items || invoice.items.length === 0) {
+    errors.push('A/P Invoice wajib memiliki minimal 1 baris item yang terhubung ke GRPO.');
+  }
+
+  const poGrpos = grpos.filter((g) => g.purchaseOrderId === po.id);
+  const invoiceableLines = computeGrpoInvoiceableLines(
+    poGrpos,
+    existingApInvoices.filter((x) => x.id !== invoice.id)
+  );
+  const lineMap = new Map(invoiceableLines.map((l) => [l.goodsReceiptItemId, l]));
+  const requestedByGrItem = new Map<string, number>();
+
+  let calculatedSubtotal = 0;
+  let totalInvoiceableQty = 0;
+
+  for (const line of invoice.items || []) {
+    const qty = Number(line.qty) || 0;
+    const price = Number(line.unitPrice) || 0;
+    if (qty <= 0) {
+      errors.push(`Kuantitas tagihan untuk ${line.productName} harus lebih dari 0.`);
+      continue;
+    }
+    const source = lineMap.get(line.goodsReceiptItemId);
+    if (!source) {
+      errors.push(
+        `3-Way Match Gagal: Baris GRPO untuk ${line.productName} belum diposting atau tidak milik PO ${po.poNumber}.`
+      );
+      continue;
+    }
+
+    const totalReqForGrItem = (requestedByGrItem.get(line.goodsReceiptItemId) || 0) + qty;
+    requestedByGrItem.set(line.goodsReceiptItemId, totalReqForGrItem);
+    if (totalReqForGrItem > source.remainingInvoiceableQty + 0.0001) {
+      errors.push(
+        `3-Way Match Gagal (${line.productName}): Qty tagihan (${totalReqForGrItem}) melebihi sisa qty diterima yang belum ditagih (${source.remainingInvoiceableQty}) pada ${source.grpoNumber}.`
+      );
+    }
+
+    const allowedDiff = Math.max(
+      0.01,
+      Math.round(((source.lockedUnitPrice * Math.max(0, priceTolerancePercent)) / 100) * 100) / 100
+    );
+    if (Math.abs(price - source.lockedUnitPrice) > allowedDiff) {
+      errors.push(
+        `3-Way Match Gagal (${line.productName}): Harga A/P (${price}) menyimpang dari harga terkunci PO/GRPO (${source.lockedUnitPrice}).`
+      );
+    }
+
+    calculatedSubtotal += Math.round(qty * price * 100) / 100;
+    totalInvoiceableQty += qty;
+  }
+
+  calculatedSubtotal = Math.round(calculatedSubtotal * 100) / 100;
+  if (Math.abs(calculatedSubtotal - (Number(invoice.subtotal) || 0)) > 1) {
+    errors.push(
+      `Subtotal A/P Invoice (${invoice.subtotal}) tidak sesuai dengan akumulasi baris item (${calculatedSubtotal}).`
+    );
+  }
+
+  if (errors.length > 0) {
+    return {
+      valid: false,
+      errors,
+      matchStatus: 'VARIANCE_BLOCKED',
+      totalInvoiceableQty,
+      calculatedSubtotal,
+    };
+  }
+
+  const totalOrdered = (po.items || []).reduce((s, it) => s + Math.max(0, Number(it.qty) || 0), 0);
+  const totalNetReceivedAfterReturn = poGrpos
+    .filter((g) => g.isPosted && g.status !== 'Cancelled')
+    .reduce(
+      (s, g) =>
+        s +
+        g.items.reduce(
+          (ls, gi) => ls + Math.max(0, (Number(gi.receivedQty) || 0) - (Number(gi.returnedQty) || 0)),
+          0
+        ),
+      0
+    );
+  const allGrConsumed = invoiceableLines.every(
+    (l) => l.remainingInvoiceableQty - (requestedByGrItem.get(l.goodsReceiptItemId) || 0) <= 0.0001
+  );
+
+  const matchStatus: SapThreeWayMatchStatus =
+    allGrConsumed && totalNetReceivedAfterReturn + 0.0001 >= totalOrdered
+      ? 'MATCHED'
+      : 'PARTIAL_GR';
+
+  return {
+    valid: true,
+    errors: [],
+    matchStatus,
+    totalInvoiceableQty,
+    calculatedSubtotal,
+  };
+}
+
+export function validateArInvoiceThreeWayMatch(params: {
+  so: SalesOrder;
+  deliveries: DeliveryOrder[];
+  invoice: ArInvoice;
+  existingArInvoices?: ArInvoice[];
+  priceTolerancePercent?: number;
+}): SapThreeWayValidationResult {
+  const {
+    so,
+    deliveries,
+    invoice,
+    existingArInvoices = [],
+    priceTolerancePercent = 0,
+  } = params;
+  const errors: string[] = [];
+
+  if (invoice.salesOrderId !== so.id) {
+    errors.push(`A/R Invoice ${invoice.invoiceNumber} tidak cocok dengan SO ${so.soNumber}.`);
+  }
+  if (!invoice.items || invoice.items.length === 0) {
+    errors.push('A/R Invoice wajib memiliki minimal 1 baris item yang terhubung ke Delivery Order.');
+  }
+
+  const soDeliveries = deliveries.filter((d) => d.salesOrderId === so.id);
+  const invoiceableLines = computeDoInvoiceableLines(
+    soDeliveries,
+    existingArInvoices.filter((x) => x.id !== invoice.id)
+  );
+  const lineMap = new Map(invoiceableLines.map((l) => [l.deliveryOrderItemId, l]));
+  const requestedByDoItem = new Map<string, number>();
+
+  let calculatedSubtotal = 0;
+  let totalInvoiceableQty = 0;
+
+  for (const line of invoice.items || []) {
+    const qty = Number(line.qty) || 0;
+    const price = Number(line.unitPrice) || 0;
+    if (qty <= 0) {
+      errors.push(`Kuantitas tagihan untuk ${line.productName} harus lebih dari 0.`);
+      continue;
+    }
+    const source = lineMap.get(line.deliveryOrderItemId);
+    if (!source) {
+      errors.push(
+        `3-Way Match Gagal: Baris Delivery Order untuk ${line.productName} belum diposting atau tidak milik SO ${so.soNumber}.`
+      );
+      continue;
+    }
+
+    const totalReqForDoItem = (requestedByDoItem.get(line.deliveryOrderItemId) || 0) + qty;
+    requestedByDoItem.set(line.deliveryOrderItemId, totalReqForDoItem);
+    if (totalReqForDoItem > source.remainingInvoiceableQty + 0.0001) {
+      errors.push(
+        `3-Way Match Gagal (${line.productName}): Qty tagihan (${totalReqForDoItem}) melebihi sisa qty terkirim yang belum ditagih (${source.remainingInvoiceableQty}) pada ${source.doNumber}.`
+      );
+    }
+
+    const allowedDiff = Math.max(
+      0.01,
+      Math.round(((source.lockedUnitPrice * Math.max(0, priceTolerancePercent)) / 100) * 100) / 100
+    );
+    if (Math.abs(price - source.lockedUnitPrice) > allowedDiff) {
+      errors.push(
+        `3-Way Match Gagal (${line.productName}): Harga A/R (${price}) menyimpang dari harga terkunci SO/DO (${source.lockedUnitPrice}).`
+      );
+    }
+
+    calculatedSubtotal += Math.round(qty * price * 100) / 100;
+    totalInvoiceableQty += qty;
+  }
+
+  calculatedSubtotal = Math.round(calculatedSubtotal * 100) / 100;
+  if (Math.abs(calculatedSubtotal - (Number(invoice.subtotal) || 0)) > 1) {
+    errors.push(
+      `Subtotal A/R Invoice (${invoice.subtotal}) tidak sesuai dengan akumulasi baris item (${calculatedSubtotal}).`
+    );
+  }
+
+  if (errors.length > 0) {
+    return {
+      valid: false,
+      errors,
+      matchStatus: 'VARIANCE_BLOCKED',
+      totalInvoiceableQty,
+      calculatedSubtotal,
+    };
+  }
+
+  const totalOrdered = (so.items || []).reduce((s, it) => s + Math.max(0, Number(it.qty) || 0), 0);
+  const totalNetDeliveredAfterReturn = soDeliveries
+    .filter((d) => d.isPosted && d.status !== 'Cancelled')
+    .reduce(
+      (s, d) =>
+        s +
+        d.items.reduce(
+          (ls, di) =>
+            ls + Math.max(0, (Number(di.deliveredQty) || 0) - (Number(di.returnedQty) || 0)),
+          0
+        ),
+      0
+    );
+  const allDoConsumed = invoiceableLines.every(
+    (l) => l.remainingInvoiceableQty - (requestedByDoItem.get(l.deliveryOrderItemId) || 0) <= 0.0001
+  );
+
+  const matchStatus: SapThreeWayMatchStatus =
+    allDoConsumed && totalNetDeliveredAfterReturn + 0.0001 >= totalOrdered
+      ? 'MATCHED'
+      : 'PARTIAL_DO';
+
+  return {
+    valid: true,
+    errors: [],
+    matchStatus,
+    totalInvoiceableQty,
+    calculatedSubtotal,
+  };
+}
+
+export function validateDocumentReturnPosting(params: {
+  docReturn: DocumentReturn;
+  goodsReceipts?: GoodsReceipt[];
+  deliveryOrders?: DeliveryOrder[];
+  products?: Product[];
+}): SapValidationResult {
+  const {
+    docReturn,
+    goodsReceipts = [],
+    deliveryOrders = [],
+    products = [],
+  } = params;
+  const errors: string[] = [];
+
+  if (docReturn.isPosted || (docReturn.status !== 'Draft' && docReturn.status !== 'Open')) {
+    errors.push(`Dokumen ${docReturn.returnNumber} sudah diposting atau dibatalkan.`);
+  }
+
+  if (docReturn.returnType === 'GOODS_RETURN' || docReturn.returnType === 'SALES_RETURN') {
+    if (!docReturn.items || docReturn.items.length === 0) {
+      errors.push('Dokumen retur fisik wajib memiliki minimal 1 baris item.');
+    }
+
+    for (const item of docReturn.items || []) {
+      const qty = Number(item.qty) || 0;
+      if (qty <= 0) {
+        errors.push(`Kuantitas retur ${item.productName} harus lebih dari 0.`);
+        continue;
+      }
+
+      if (docReturn.returnType === 'GOODS_RETURN' && item.goodsReceiptItemId) {
+        const grItem = goodsReceipts
+          .flatMap((g) => g.items)
+          .find((gi) => gi.id === item.goodsReceiptItemId);
+        if (!grItem) {
+          errors.push(`Baris GRPO sumber untuk ${item.productName} tidak ditemukan.`);
+        } else {
+          const maxReturnable = Math.max(
+            0,
+            grItem.receivedQty - grItem.invoicedQty - grItem.returnedQty
+          );
+          if (qty > maxReturnable + 0.0001) {
+            errors.push(
+              `Retur ${item.productName} (${qty}) melebihi sisa barang GRPO yang belum ditagih (${maxReturnable}).`
+            );
+          }
+        }
+
+        if (docReturn.affectsStock && !item.isService && item.productId && docReturn.warehouseId) {
+          const prod = products.find((p) => p.id === item.productId);
+          const available = Number(prod?.warehouseStocks?.[docReturn.warehouseId] || 0);
+          if (available + 0.0001 < qty) {
+            errors.push(
+              `Stok gudang tidak cukup untuk retur vendor ${item.productName} (tersedia: ${available}, retur: ${qty}).`
+            );
+          }
+        }
+      }
+
+      if (docReturn.returnType === 'SALES_RETURN' && item.deliveryOrderItemId) {
+        const doItem = deliveryOrders
+          .flatMap((d) => d.items)
+          .find((di) => di.id === item.deliveryOrderItemId);
+        if (!doItem) {
+          errors.push(`Baris DO sumber untuk ${item.productName} tidak ditemukan.`);
+        } else {
+          const maxReturnable = Math.max(
+            0,
+            doItem.deliveredQty - doItem.invoicedQty - doItem.returnedQty
+          );
+          if (qty > maxReturnable + 0.0001) {
+            errors.push(
+              `Retur penjualan ${item.productName} (${qty}) melebihi sisa barang DO yang belum ditagih (${maxReturnable}).`
+            );
+          }
+        }
+      }
+    }
+  } else if (
+    (docReturn.returnType === 'AP_CREDIT_MEMO' || docReturn.returnType === 'AP_DEBIT_MEMO') &&
+    !docReturn.apInvoiceId
+  ) {
+    errors.push('AP Credit/Debit Memo wajib terhubung ke A/P Invoice.');
+  } else if (
+    (docReturn.returnType === 'AR_CREDIT_MEMO' || docReturn.returnType === 'AR_DEBIT_MEMO') &&
+    !docReturn.arInvoiceId
+  ) {
+    errors.push('AR Credit/Debit Memo wajib terhubung ke A/R Invoice.');
+  }
+
+  return { valid: errors.length === 0, errors };
+}
+
+// ============================================================================
+// SAP BUSINESS ONE AUTOMATED ACCOUNTING & POSTING PERIODS (TAHAP 2)
+// ============================================================================
+
+export function canTransitionPostingPeriodStatus(
+  from: PostingPeriodStatus,
+  to: PostingPeriodStatus
+): boolean {
+  if (from === 'Closed') return to === 'Closed';
+  if (from === 'Locked') return to === 'Open' || to === 'Closed' || to === 'Locked';
+  return to === 'Open' || to === 'Locked' || to === 'Closed';
+}
+
+export function validatePostingPeriodRange(params: {
+  periodCode: string;
+  startDate: string;
+  endDate: string;
+  existingPeriods: AccountingPeriod[];
+  excludeId?: string;
+}): SapValidationResult {
+  const { periodCode, startDate, endDate, existingPeriods, excludeId } = params;
+  const errors: string[] = [];
+  const code = periodCode.trim();
+
+  if (!code || code.length < 4) {
+    errors.push('Kode periode wajib diisi (contoh: 2026-12).');
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate)) {
+    errors.push('Format tanggal mulai dan tanggal akhir periode harus YYYY-MM-DD.');
+  } else if (startDate > endDate) {
+    errors.push('Tanggal mulai periode tidak boleh melebihi tanggal akhir.');
+  }
+
+  for (const p of existingPeriods) {
+    if (excludeId && p.id === excludeId) continue;
+    if (p.periodCode.toLowerCase() === code.toLowerCase()) {
+      errors.push(`Kode periode ${code} sudah terdaftar.`);
+      break;
+    }
+    if (
+      /^\d{4}-\d{2}-\d{2}$/.test(startDate) &&
+      /^\d{4}-\d{2}-\d{2}$/.test(endDate) &&
+      p.startDate <= endDate &&
+      p.endDate >= startDate
+    ) {
+      errors.push(
+        `Rentang tanggal ${startDate} s/d ${endDate} bertabrakan dengan periode ${p.periodCode} (${p.startDate} s/d ${p.endDate}).`
+      );
+      break;
+    }
+  }
+
+  return { valid: errors.length === 0, errors };
+}
+
+export interface ResolvedGlAccountSet {
+  inventory: { accountId: string; accountCode: string; accountName: string };
+  grni: { accountId: string; accountCode: string; accountName: string };
+  cogs: { accountId: string; accountCode: string; accountName: string };
+  revenue: { accountId: string; accountCode: string; accountName: string };
+  ar: { accountId: string; accountCode: string; accountName: string };
+  ap: { accountId: string; accountCode: string; accountName: string };
+  ppnMasukan: { accountId: string; accountCode: string; accountName: string };
+  ppnKeluaran: { accountId: string; accountCode: string; accountName: string };
+  realizedFxGain: { accountId: string; accountCode: string; accountName: string };
+  realizedFxLoss: { accountId: string; accountCode: string; accountName: string };
+  unrealizedFxGain: { accountId: string; accountCode: string; accountName: string };
+  unrealizedFxLoss: { accountId: string; accountCode: string; accountName: string };
+  expenseFallback: { accountId: string; accountCode: string; accountName: string };
+}
+
+function pickCoaEntry(
+  accounts: ChartAccount[],
+  preferredId: string | null | undefined,
+  fallbackCodes: string[],
+  defaultId: string,
+  defaultName: string
+): { accountId: string; accountCode: string; accountName: string } {
+  if (preferredId) {
+    const found = accounts.find((a) => a.id === preferredId);
+    if (found) {
+      return { accountId: found.id, accountCode: found.code, accountName: found.name };
+    }
+  }
+  for (const code of fallbackCodes) {
+    const byCode = accounts.find((a) => a.code === code);
+    if (byCode) {
+      return { accountId: byCode.id, accountCode: byCode.code, accountName: byCode.name };
+    }
+  }
+  return {
+    accountId: defaultId,
+    accountCode: fallbackCodes[0] || '-',
+    accountName: defaultName,
+  };
+}
+
+export function resolveGlAccountMapping(
+  accounts: ChartAccount[],
+  determination?: GlAccountDetermination | null
+): ResolvedGlAccountSet {
+  return {
+    inventory: pickCoaEntry(accounts, determination?.inventoryAccountId, ['1301'], 'coa_1301', 'Persediaan Barang Dagang'),
+    grni: pickCoaEntry(accounts, determination?.grniAccountId, ['2102', '2101'], 'coa_2102', 'Hutang Penerimaan Belum Ditagih (GRNI)'),
+    cogs: pickCoaEntry(accounts, determination?.cogsAccountId, ['5101'], 'coa_5101', 'Harga Pokok Penjualan (HPP)'),
+    revenue: pickCoaEntry(accounts, determination?.revenueAccountId, ['4101'], 'coa_4101', 'Penjualan Barang Dagang'),
+    ar: pickCoaEntry(accounts, determination?.arAccountId, ['1201'], 'coa_1201', 'Piutang Usaha (AR)'),
+    ap: pickCoaEntry(accounts, determination?.apAccountId, ['2101'], 'coa_2101', 'Hutang Usaha (AP)'),
+    ppnMasukan: pickCoaEntry(accounts, determination?.ppnMasukanAccountId, ['1401'], 'coa_1401', 'PPN Masukan'),
+    ppnKeluaran: pickCoaEntry(accounts, determination?.ppnKeluaranAccountId, ['2201'], 'coa_2201', 'PPN Keluaran'),
+    realizedFxGain: pickCoaEntry(accounts, determination?.realizedFxGainAccountId, ['7101'], 'coa_7101', 'Laba Selisih Kurs Terealisasi'),
+    realizedFxLoss: pickCoaEntry(accounts, determination?.realizedFxLossAccountId, ['7201', '6104'], 'coa_7201', 'Rugi Selisih Kurs Terealisasi'),
+    unrealizedFxGain: pickCoaEntry(accounts, determination?.unrealizedFxGainAccountId, ['7102', '7101'], 'coa_7102', 'Selisih Kurs Belum Terealisasi'),
+    unrealizedFxLoss: pickCoaEntry(accounts, determination?.unrealizedFxLossAccountId, ['7201', '6104'], 'coa_7201', 'Rugi Selisih Kurs Terealisasi'),
+    expenseFallback: pickCoaEntry(accounts, null, ['6104', '5101'], 'coa_6104', 'Beban Operasional & Bank'),
+  };
+}
+
+export function buildAutoJournalPreviewForGrpo(params: {
+  grpo: GoodsReceipt;
+  poNumber?: string;
+  chartOfAccounts: ChartAccount[];
+  determination?: GlAccountDetermination | null;
+}): JournalLine[] {
+  const { grpo, chartOfAccounts, determination } = params;
+  const gl = resolveGlAccountMapping(chartOfAccounts, determination);
+  const fx = grpo.currency === 'IDR' ? 1 : Math.max(1, Number(grpo.exchangeRate) || 16250);
+  const inventoryIdr = Math.round(
+    (grpo.items || [])
+      .filter((it) => !it.isService)
+      .reduce((s, it) => s + (Number(it.receivedQty) || 0) * (Number(it.unitPrice) || 0) * fx, 0) * 100
+  ) / 100;
+
+  if (inventoryIdr <= 0) return [];
+  return [
+    {
+      ...gl.inventory,
+      debitIdr: inventoryIdr,
+      creditIdr: 0,
+      memo: `Masuk Persediaan GRPO ${grpo.grpoNumber}`,
+    },
+    {
+      ...gl.grni,
+      debitIdr: 0,
+      creditIdr: inventoryIdr,
+      memo: `Akrual GRNI menunggu A/P Invoice (${params.poNumber || grpo.purchaseOrderNumber})`,
+    },
+  ];
+}
+
+export function buildAutoJournalPreviewForApInvoice(params: {
+  apInvoice: ApInvoice;
+  goodsReceipts: GoodsReceipt[];
+  chartOfAccounts: ChartAccount[];
+  determination?: GlAccountDetermination | null;
+}): JournalLine[] {
+  const { apInvoice, goodsReceipts, chartOfAccounts, determination } = params;
+  const gl = resolveGlAccountMapping(chartOfAccounts, determination);
+  const invFx = apInvoice.currency === 'IDR' ? 1 : Math.max(1, Number(apInvoice.exchangeRate) || 16250);
+
+  const grByItemId = new Map<string, { gr: GoodsReceipt; itemUnitPrice: number }>();
+  for (const gr of goodsReceipts) {
+    for (const gi of gr.items || []) {
+      grByItemId.set(gi.id, { gr, itemUnitPrice: Number(gi.unitPrice) || 0 });
+    }
+  }
+
+  let grniClearIdr = 0;
+  let serviceExpIdr = 0;
+  for (const line of apInvoice.items || []) {
+    const qty = Number(line.qty) || 0;
+    const matched = grByItemId.get(line.goodsReceiptItemId);
+    const grFx =
+      matched && matched.gr.currency !== 'IDR'
+        ? Math.max(1, Number(matched.gr.exchangeRate) || invFx)
+        : matched?.gr.currency === 'IDR'
+          ? 1
+          : invFx;
+    if (line.isService) {
+      serviceExpIdr += Math.round(qty * (Number(line.unitPrice) || 0) * invFx * 100) / 100;
+    } else {
+      const unitPrice = matched ? matched.itemUnitPrice : Number(line.unitPrice) || 0;
+      grniClearIdr += Math.round(qty * unitPrice * grFx * 100) / 100;
+    }
+  }
+
+  const ppnIdr = Math.round((Number(apInvoice.taxAmount) || 0) * invFx * 100) / 100;
+  const apTotalIdr = Math.round((Number(apInvoice.totalAmount) || 0) * invFx * 100) / 100;
+  if (apTotalIdr <= 0) return [];
+
+  const lines: JournalLine[] = [];
+  if (grniClearIdr > 0) {
+    lines.push({
+      ...gl.grni,
+      debitIdr: grniClearIdr,
+      creditIdr: 0,
+      memo: `Clearing GRNI oleh ${apInvoice.invoiceNumber}`,
+    });
+  }
+  if (serviceExpIdr > 0) {
+    lines.push({
+      ...gl.expenseFallback,
+      debitIdr: serviceExpIdr,
+      creditIdr: 0,
+      memo: `Biaya jasa ${apInvoice.invoiceNumber}`,
+    });
+  }
+  if (ppnIdr > 0) {
+    lines.push({
+      ...gl.ppnMasukan,
+      debitIdr: ppnIdr,
+      creditIdr: 0,
+      memo: `PPN Masukan ${apInvoice.invoiceNumber}`,
+    });
+  }
+
+  const fxDiffIdr = Math.round((apTotalIdr - (grniClearIdr + serviceExpIdr + ppnIdr)) * 100) / 100;
+  if (Math.abs(fxDiffIdr) > 0.05) {
+    if (fxDiffIdr > 0) {
+      lines.push({
+        ...gl.realizedFxLoss,
+        debitIdr: fxDiffIdr,
+        creditIdr: 0,
+        memo: `Selisih kurs GRPO vs A/P ${apInvoice.invoiceNumber}`,
+      });
+    } else {
+      lines.push({
+        ...gl.realizedFxGain,
+        debitIdr: 0,
+        creditIdr: Math.abs(fxDiffIdr),
+        memo: `Laba selisih kurs GRPO vs A/P ${apInvoice.invoiceNumber}`,
+      });
+    }
+  }
+
+  lines.push({
+    ...gl.ap,
+    debitIdr: 0,
+    creditIdr: apTotalIdr,
+    memo: `Hutang Usaha ${apInvoice.supplierName}`,
+  });
+
+  return lines;
+}
+
+export function buildAutoJournalPreviewForDo(params: {
+  deliveryOrder: DeliveryOrder;
+  products: Product[];
+  chartOfAccounts: ChartAccount[];
+  determination?: GlAccountDetermination | null;
+}): JournalLine[] {
+  const { deliveryOrder, products, chartOfAccounts, determination } = params;
+  const gl = resolveGlAccountMapping(chartOfAccounts, determination);
+  const productById = new Map(products.map((p) => [p.id, p]));
+
+  const cogsIdr = Math.round(
+    (deliveryOrder.items || [])
+      .filter((it) => !it.isService && Boolean(it.productId))
+      .reduce((sum, it) => {
+        if (it.cogsLocked && (Number(it.totalCogsIdr) || 0) > 0) {
+          return sum + Number(it.totalCogsIdr);
+        }
+        const prod = it.productId ? productById.get(it.productId) : undefined;
+        const unitCost =
+          prod && (Number(prod.movingAvgCostIdr) || 0) > 0
+            ? Number(prod.movingAvgCostIdr)
+            : prod && prod.buyPrice > 0
+              ? prod.buyPrice
+              : Number(it.unitPrice) || 0;
+        return sum + (Number(it.deliveredQty) || 0) * unitCost;
+      }, 0) * 100
+  ) / 100;
+
+  if (cogsIdr <= 0) return [];
+  return [
+    {
+      ...gl.cogs,
+      debitIdr: cogsIdr,
+      creditIdr: 0,
+      memo: `HPP Pengiriman ${deliveryOrder.doNumber}`,
+    },
+    {
+      ...gl.inventory,
+      debitIdr: 0,
+      creditIdr: cogsIdr,
+      memo: `Pengurangan Persediaan DO ${deliveryOrder.doNumber}`,
+    },
+  ];
+}
+
+export function buildAutoJournalPreviewForArInvoice(params: {
+  arInvoice: ArInvoice;
+  chartOfAccounts: ChartAccount[];
+  determination?: GlAccountDetermination | null;
+}): JournalLine[] {
+  const { arInvoice, chartOfAccounts, determination } = params;
+  const gl = resolveGlAccountMapping(chartOfAccounts, determination);
+  const fx = arInvoice.currency === 'IDR' ? 1 : Math.max(1, Number(arInvoice.exchangeRate) || 16250);
+  const arTotalIdr = Math.round((Number(arInvoice.totalAmount) || 0) * fx * 100) / 100;
+  const ppnIdr = Math.round((Number(arInvoice.taxAmount) || 0) * fx * 100) / 100;
+  const revIdr = Math.max(0, Math.round((arTotalIdr - ppnIdr) * 100) / 100);
+
+  if (arTotalIdr <= 0) return [];
+  const lines: JournalLine[] = [
+    {
+      ...gl.ar,
+      debitIdr: arTotalIdr,
+      creditIdr: 0,
+      memo: `Piutang Usaha ${arInvoice.customerName}`,
+    },
+  ];
+  if (revIdr > 0) {
+    lines.push({
+      ...gl.revenue,
+      debitIdr: 0,
+      creditIdr: revIdr,
+      memo: `Pendapatan Penjualan ${arInvoice.invoiceNumber}`,
+    });
+  }
+  if (ppnIdr > 0) {
+    lines.push({
+      ...gl.ppnKeluaran,
+      debitIdr: 0,
+      creditIdr: ppnIdr,
+      memo: `PPN Keluaran ${arInvoice.invoiceNumber}`,
+    });
+  }
+  return lines;
+}
+
+// ============================================================================
+// SAP BUSINESS ONE INVENTORY VALUATION (FIFO / MOVING AVG) & LANDED COST (TAHAP 3)
+// ============================================================================
+
+export interface LandedCostAllocationInputItem {
+  goodsReceiptItemId?: string | null;
+  productId?: string | null;
+  sku: string;
+  productName: string;
+  warehouseId?: string | null;
+  qty: number;
+  baseUnitCostIdr: number;
+  unitWeightKg?: number;
+  existingLandedCostIdr?: number;
+  isService?: boolean;
+}
+
+export function allocateLandedCostProportionally(params: {
+  landedCostId?: string;
+  items: LandedCostAllocationInputItem[];
+  totalLandedCostIdr: number;
+  method: LandedCostAllocationMethod;
+}): {
+  allocations: LandedCostAllocation[];
+  totalAllocatedIdr: number;
+} {
+  const landedCostId = params.landedCostId || 'lc_preview';
+  const totalCostIdr = Math.round(Math.max(0, Number(params.totalLandedCostIdr) || 0) * 100) / 100;
+  const physicalItems = params.items.filter((it) => !it.isService && (Number(it.qty) || 0) > 0);
+
+  if (physicalItems.length === 0 || totalCostIdr <= 0) {
+    return { allocations: [], totalAllocatedIdr: 0 };
+  }
+
+  const enriched = physicalItems.map((it) => {
+    const qty = Math.max(0, Number(it.qty) || 0);
+    const baseUnitCostIdr = Math.max(0, Number(it.baseUnitCostIdr) || 0);
+    const baseValueIdr = Math.round(qty * baseUnitCostIdr * 100) / 100;
+    const unitWeightKg = Math.max(0.0001, Number(it.unitWeightKg) || 1);
+    const weightKg = Math.round(qty * unitWeightKg * 10000) / 10000;
+    const basisValue =
+      params.method === 'WEIGHT'
+        ? weightKg
+        : params.method === 'QTY'
+          ? qty
+          : Math.max(baseValueIdr, 1);
+    return {
+      it,
+      qty,
+      baseUnitCostIdr,
+      baseValueIdr,
+      weightKg,
+      basisValue,
+    };
+  });
+
+  const totalBasis = enriched.reduce((sum, row) => sum + row.basisValue, 0);
+  if (totalBasis <= 0) {
+    return { allocations: [], totalAllocatedIdr: 0 };
+  }
+
+  let runningAllocated = 0;
+  const allocations: LandedCostAllocation[] = enriched.map((row, idx) => {
+    const ratio = Math.round((row.basisValue / totalBasis) * 1_000_000) / 1_000_000;
+    const allocatedCostIdr =
+      idx === enriched.length - 1
+        ? Math.round((totalCostIdr - runningAllocated) * 100) / 100
+        : Math.round(totalCostIdr * (row.basisValue / totalBasis) * 100) / 100;
+    runningAllocated = Math.round((runningAllocated + allocatedCostIdr) * 100) / 100;
+
+    const priorLandedPerUnit =
+      row.qty > 0 ? Math.max(0, Number(row.it.existingLandedCostIdr) || 0) / row.qty : 0;
+    const allocatedUnitCostIdr = Math.round((allocatedCostIdr / row.qty) * 100) / 100;
+    const newUnitCostIdr =
+      Math.round((row.baseUnitCostIdr + priorLandedPerUnit + allocatedUnitCostIdr) * 100) / 100;
+
+    return {
+      id: `lca_${landedCostId}_${idx + 1}`,
+      landedCostId,
+      goodsReceiptItemId: row.it.goodsReceiptItemId ?? null,
+      productId: row.it.productId ?? null,
+      sku: row.it.sku,
+      productName: row.it.productName,
+      warehouseId: row.it.warehouseId ?? null,
+      qty: row.qty,
+      baseValueIdr: row.baseValueIdr,
+      weightKg: row.weightKg,
+      allocationBasisValue: row.basisValue,
+      allocationRatio: ratio,
+      allocatedCostIdr,
+      allocatedUnitCostIdr,
+      newUnitCostIdr,
+    };
+  });
+
+  return {
+    allocations,
+    totalAllocatedIdr: Math.round(allocations.reduce((s, a) => s + a.allocatedCostIdr, 0) * 100) / 100,
+  };
+}
+
+export function createCostLayerFromGrpoItem(params: {
+  id: string;
+  product: Product;
+  warehouseId: string;
+  warehouseName?: string;
+  goodsReceiptId?: string | null;
+  goodsReceiptItemId?: string | null;
+  sourceDocumentNumber: string;
+  layerDate: string;
+  qty: number;
+  baseUnitCostIdr: number;
+  batchNumber?: string;
+  serialNumber?: string;
+  expiryDate?: string;
+  notes?: string;
+  createdBy?: string;
+  createdAt?: string;
+}): InventoryCostLayer {
+  const now = params.createdAt || new Date().toISOString();
+  const unitCostIdr = Math.round(Math.max(0, params.baseUnitCostIdr) * 100) / 100;
+  const qty = Math.max(0, Number(params.qty) || 0);
+  return {
+    id: params.id,
+    productId: params.product.id,
+    productSku: params.product.sku,
+    productName: params.product.name,
+    warehouseId: params.warehouseId,
+    warehouseName: params.warehouseName,
+    goodsReceiptId: params.goodsReceiptId ?? null,
+    goodsReceiptItemId: params.goodsReceiptItemId ?? null,
+    sourceType: 'GRPO',
+    sourceDocumentNumber: params.sourceDocumentNumber,
+    layerDate: params.layerDate,
+    valuationMethod: params.product.valuationMethod || 'MOVING_AVERAGE',
+    initialQty: qty,
+    remainingQty: qty,
+    baseUnitCostIdr: unitCostIdr,
+    landedUnitCostIdr: 0,
+    unitCostIdr,
+    totalCostIdr: Math.round(qty * unitCostIdr * 100) / 100,
+    batchNumber: params.batchNumber,
+    serialNumber: params.serialNumber,
+    expiryDate: params.expiryDate,
+    notes: params.notes,
+    createdBy: params.createdBy,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+export function recalculateProductMovingAvgCostIdr(params: {
+  product: Product;
+  costLayers: InventoryCostLayer[];
+  usdToIdrRate: number;
+  warehouseId?: string;
+}): number {
+  const { product, costLayers, usdToIdrRate, warehouseId } = params;
+  const active = costLayers.filter(
+    (l) =>
+      l.productId === product.id &&
+      (!warehouseId || warehouseId === 'ALL' || l.warehouseId === warehouseId) &&
+      l.remainingQty > 0
+  );
+  const qty = active.reduce((s, l) => s + l.remainingQty, 0);
+  const val = active.reduce((s, l) => s + l.remainingQty * l.unitCostIdr, 0);
+  if (qty > 0) {
+    return Math.round((val / qty) * 100) / 100;
+  }
+  return (
+    Number(product.movingAvgCostIdr) ||
+    convertToIdr(product.buyPrice, product.currency, usdToIdrRate)
+  );
+}
+
+export function applyLandedCostToLayers(params: {
+  layers: InventoryCostLayer[];
+  allocations: LandedCostAllocation[];
+  goodsReceiptId: string;
+  landedCostNumber: string;
+  updatedAt?: string;
+}): {
+  updatedLayers: InventoryCostLayer[];
+  inventoryCapitalizedIdr: number;
+  cogsAdjustedIdr: number;
+} {
+  const { layers, allocations, goodsReceiptId, landedCostNumber } = params;
+  const now = params.updatedAt || new Date().toISOString();
+  let inventoryCapitalizedIdr = 0;
+  let totalAllocatedIdr = 0;
+
+  const nextLayers = layers.map((layer) => ({ ...layer }));
+
+  for (const alloc of allocations) {
+    totalAllocatedIdr += alloc.allocatedCostIdr;
+    const matchedLayer =
+      nextLayers.find(
+        (l) =>
+          (alloc.goodsReceiptItemId && l.goodsReceiptItemId === alloc.goodsReceiptItemId) ||
+          (l.goodsReceiptId === goodsReceiptId &&
+            alloc.productId &&
+            l.productId === alloc.productId)
+      ) ||
+      nextLayers.find(
+        (l) =>
+          alloc.productId &&
+          l.productId === alloc.productId &&
+          (!alloc.warehouseId || l.warehouseId === alloc.warehouseId)
+      );
+
+    if (matchedLayer) {
+      const remRatio =
+        matchedLayer.initialQty > 0
+          ? Math.min(1, Math.max(0, matchedLayer.remainingQty / matchedLayer.initialQty))
+          : 1;
+      const invPart = Math.round(alloc.allocatedCostIdr * remRatio * 100) / 100;
+      inventoryCapitalizedIdr = Math.round((inventoryCapitalizedIdr + invPart) * 100) / 100;
+
+      const addUnit = alloc.allocatedUnitCostIdr;
+      matchedLayer.landedUnitCostIdr =
+        Math.round((matchedLayer.landedUnitCostIdr + addUnit) * 100) / 100;
+      matchedLayer.unitCostIdr =
+        Math.round((matchedLayer.unitCostIdr + addUnit) * 100) / 100;
+      matchedLayer.totalCostIdr =
+        Math.round(matchedLayer.remainingQty * matchedLayer.unitCostIdr * 100) / 100;
+      matchedLayer.notes = `${matchedLayer.notes ? `${matchedLayer.notes} | ` : ''}+${landedCostNumber}`;
+      matchedLayer.updatedAt = now;
+    } else {
+      inventoryCapitalizedIdr =
+        Math.round((inventoryCapitalizedIdr + alloc.allocatedCostIdr) * 100) / 100;
+    }
+  }
+
+  const cogsAdjustedIdr = Math.max(
+    0,
+    Math.round((totalAllocatedIdr - inventoryCapitalizedIdr) * 100) / 100
+  );
+
+  return {
+    updatedLayers: nextLayers,
+    inventoryCapitalizedIdr,
+    cogsAdjustedIdr,
+  };
+}
+
+export function consumeInventoryCostLayers(params: {
+  layers: InventoryCostLayer[];
+  productId: string;
+  warehouseId: string;
+  qty: number;
+  valuationMethod?: InventoryValuationMethod;
+  fallbackUnitCostIdr: number;
+  preferredBatchNumber?: string;
+  updatedAt?: string;
+}): {
+  updatedLayers: InventoryCostLayer[];
+  unitCogsIdr: number;
+  totalCogsIdr: number;
+  layersConsumed: number;
+  resolvedBatchNumber: string;
+  resolvedSerialNumber: string;
+} {
+  const {
+    layers,
+    productId,
+    warehouseId,
+    qty,
+    valuationMethod = 'MOVING_AVERAGE',
+    fallbackUnitCostIdr,
+    preferredBatchNumber,
+  } = params;
+  const now = params.updatedAt || new Date().toISOString();
+  let needed = Math.max(0, Number(qty) || 0);
+
+  if (needed <= 0) {
+    return {
+      updatedLayers: layers,
+      unitCogsIdr: fallbackUnitCostIdr,
+      totalCogsIdr: 0,
+      layersConsumed: 0,
+      resolvedBatchNumber: '',
+      resolvedSerialNumber: '',
+    };
+  }
+
+  const nextLayers = layers.map((l) => ({ ...l }));
+  const eligible = nextLayers
+    .filter(
+      (l) => l.productId === productId && l.warehouseId === warehouseId && l.remainingQty > 0
+    )
+    .sort((a, b) => {
+      if (preferredBatchNumber) {
+        const aMatch = a.batchNumber === preferredBatchNumber ? 0 : 1;
+        const bMatch = b.batchNumber === preferredBatchNumber ? 0 : 1;
+        if (aMatch !== bMatch) return aMatch - bMatch;
+      }
+      const dateCmp = (a.layerDate || '').localeCompare(b.layerDate || '');
+      if (dateCmp !== 0) return dateCmp;
+      const createdCmp = (a.createdAt || '').localeCompare(b.createdAt || '');
+      if (createdCmp !== 0) return createdCmp;
+      return a.id.localeCompare(b.id);
+    });
+
+  const whRemainingQty = eligible.reduce((s, l) => s + l.remainingQty, 0);
+  const whRemainingVal = eligible.reduce((s, l) => s + l.remainingQty * l.unitCostIdr, 0);
+  const movingAvgUnitIdr =
+    valuationMethod === 'MOVING_AVERAGE' && whRemainingQty > 0
+      ? Math.round((whRemainingVal / whRemainingQty) * 100) / 100
+      : 0;
+
+  let consumedQty = 0;
+  let totalCogsIdr = 0;
+  let layersConsumed = 0;
+  let firstBatch = '';
+  let firstSerial = '';
+
+  for (const layer of eligible) {
+    if (needed <= 0.0001) break;
+    const take = Math.min(needed, layer.remainingQty);
+    if (take <= 0) continue;
+
+    layer.remainingQty = Math.round(Math.max(0, layer.remainingQty - take) * 100) / 100;
+    layer.totalCostIdr = Math.round(layer.remainingQty * layer.unitCostIdr * 100) / 100;
+    layer.updatedAt = now;
+
+    const unitCost =
+      valuationMethod === 'MOVING_AVERAGE' && movingAvgUnitIdr > 0
+        ? movingAvgUnitIdr
+        : layer.unitCostIdr || fallbackUnitCostIdr;
+
+    totalCogsIdr = Math.round((totalCogsIdr + take * unitCost) * 100) / 100;
+    consumedQty += take;
+    needed -= take;
+    layersConsumed += 1;
+
+    if (!firstBatch && layer.batchNumber) firstBatch = layer.batchNumber;
+    if (!firstSerial && layer.serialNumber) firstSerial = layer.serialNumber;
+  }
+
+  if (needed > 0.0001) {
+    totalCogsIdr = Math.round((totalCogsIdr + needed * fallbackUnitCostIdr) * 100) / 100;
+    consumedQty += needed;
+  }
+
+  const unitCogsIdr =
+    consumedQty > 0 ? Math.round((totalCogsIdr / consumedQty) * 100) / 100 : fallbackUnitCostIdr;
+
+  return {
+    updatedLayers: nextLayers,
+    unitCogsIdr,
+    totalCogsIdr,
+    layersConsumed,
+    resolvedBatchNumber: preferredBatchNumber || firstBatch,
+    resolvedSerialNumber: firstSerial,
+  };
+}
+
+export interface ProductWarehouseValuationSummary {
+  productId: string;
+  sku: string;
+  productName: string;
+  valuationMethod: InventoryValuationMethod;
+  onHandQty: number;
+  layeredQty: number;
+  movingAvgUnitCostIdr: number;
+  fifoNextUnitCostIdr: number;
+  totalLandedCostIdr: number;
+  totalInventoryValueIdr: number;
+  activeLayersCount: number;
+}
+
+export function computeProductValuationSummary(params: {
+  products: Product[];
+  costLayers: InventoryCostLayer[];
+  usdToIdrRate: number;
+  warehouseId?: string;
+}): ProductWarehouseValuationSummary[] {
+  const { products, costLayers, usdToIdrRate, warehouseId } = params;
+  const physicalProducts = products.filter((p) => !p.isService);
+
+  return physicalProducts.map((prod) => {
+    const onHandQty =
+      !warehouseId || warehouseId === 'ALL'
+        ? getTotalProductStock(prod)
+        : Number(prod.warehouseStocks?.[warehouseId] ?? 0);
+
+    const activeLayers = costLayers
+      .filter(
+        (l) =>
+          l.productId === prod.id &&
+          (!warehouseId || warehouseId === 'ALL' || l.warehouseId === warehouseId) &&
+          l.remainingQty > 0
+      )
+      .sort((a, b) => (a.layerDate || '').localeCompare(b.layerDate || ''));
+
+    const layeredQty = activeLayers.reduce((s, l) => s + l.remainingQty, 0);
+    const layeredVal = activeLayers.reduce((s, l) => s + l.remainingQty * l.unitCostIdr, 0);
+    const totalLanded = activeLayers.reduce(
+      (s, l) => s + l.remainingQty * (Number(l.landedUnitCostIdr) || 0),
+      0
+    );
+
+    const baseUnitIdr = convertToIdr(prod.buyPrice, prod.currency, usdToIdrRate);
+    const fallbackUnitIdr =
+      (Number(prod.movingAvgCostIdr) || 0) > 0 ? Number(prod.movingAvgCostIdr) : baseUnitIdr;
+
+    const movingAvgUnitCostIdr =
+      layeredQty > 0 ? Math.round((layeredVal / layeredQty) * 100) / 100 : fallbackUnitIdr;
+    const fifoNextUnitCostIdr =
+      activeLayers.length > 0 ? activeLayers[0].unitCostIdr : fallbackUnitIdr;
+
+    const unlayeredQty = Math.max(0, onHandQty - layeredQty);
+    const valuationMethod: InventoryValuationMethod = prod.valuationMethod || 'MOVING_AVERAGE';
+    const totalInventoryValueIdr =
+      layeredQty > 0
+        ? Math.round((layeredVal + unlayeredQty * fallbackUnitIdr) * 100) / 100
+        : Math.round(onHandQty * fallbackUnitIdr * 100) / 100;
+
+    return {
+      productId: prod.id,
+      sku: prod.sku,
+      productName: prod.name,
+      valuationMethod,
+      onHandQty,
+      layeredQty,
+      movingAvgUnitCostIdr,
+      fifoNextUnitCostIdr,
+      totalLandedCostIdr: Math.round(totalLanded * 100) / 100,
+      totalInventoryValueIdr,
+      activeLayersCount: activeLayers.length,
+    };
+  });
+}
+
+export interface StockCardRow {
+  id: string;
+  date: string;
+  documentNumber: string;
+  eventType: 'GOODS_RECEIPT' | 'GOODS_ISSUE' | 'TRANSFER' | 'STOCK_OPNAME' | 'LANDED_COST';
+  warehouseName: string;
+  batchNumber?: string;
+  serialNumber?: string;
+  expiryDate?: string;
+  qtyIn: number;
+  qtyOut: number;
+  runningQty: number;
+  unitCostIdr: number;
+  valueDeltaIdr: number;
+  runningValueIdr: number;
+  notes?: string;
+}
+
+export function buildProductStockCard(params: {
+  product: Product;
+  warehouseId?: string;
+  movements: StockMovement[];
+  costLayers: InventoryCostLayer[];
+  landedCosts: LandedCost[];
+  warehouses: Warehouse[];
+  usdToIdrRate: number;
+}): {
+  rows: StockCardRow[];
+  openingQty: number;
+  openingValueIdr: number;
+  closingQty: number;
+  closingValueIdr: number;
+  currentAvgUnitCostIdr: number;
+} {
+  const { product, warehouseId = 'ALL', movements, landedCosts, warehouses, usdToIdrRate } = params;
+  const whById = new Map(warehouses.map((w) => [w.id, w.name]));
+  const baseUnitIdr = convertToIdr(product.buyPrice, product.currency, usdToIdrRate);
+  const currentOnHand =
+    warehouseId === 'ALL'
+      ? getTotalProductStock(product)
+      : Number(product.warehouseStocks?.[warehouseId] ?? 0);
+
+  type RawEvent = {
+    id: string;
+    sortDate: string;
+    date: string;
+    documentNumber: string;
+    eventType: StockCardRow['eventType'];
+    warehouseName: string;
+    batchNumber?: string;
+    serialNumber?: string;
+    expiryDate?: string;
+    qtyDelta: number;
+    unitCostIdr: number;
+    valueDeltaIdr: number;
+    notes?: string;
+  };
+
+  const events: RawEvent[] = [];
+
+  for (const m of movements) {
+    if (m.productId !== product.id) continue;
+    const isSourceMatch = warehouseId === 'ALL' || m.warehouseId === warehouseId;
+    const isTargetMatch =
+      m.type === 'TRANSFER' && (warehouseId === 'ALL' || m.targetWarehouseId === warehouseId);
+
+    if (m.type === 'TRANSFER') {
+      if (warehouseId === 'ALL') {
+        events.push({
+          id: m.id,
+          sortDate: m.createdAt,
+          date: m.createdAt.slice(0, 10),
+          documentNumber: m.movementNumber,
+          eventType: 'TRANSFER',
+          warehouseName: `${m.warehouseName || whById.get(m.warehouseId) || '-'} → ${m.targetWarehouseName || (m.targetWarehouseId ? whById.get(m.targetWarehouseId) : '-') || '-'}`,
+          batchNumber: m.batchNumber,
+          serialNumber: m.serialNumber,
+          expiryDate: m.expiryDate,
+          qtyDelta: 0,
+          unitCostIdr: m.unitCostIdr || baseUnitIdr,
+          valueDeltaIdr: 0,
+          notes: m.notes,
+        });
+      } else if (isSourceMatch) {
+        const q = Math.abs(m.quantityDelta);
+        const uc =
+          m.unitCostIdr ||
+          (m.unitCost ? convertToIdr(m.unitCost, product.currency, usdToIdrRate) : baseUnitIdr);
+        events.push({
+          id: `${m.id}_out`,
+          sortDate: m.createdAt,
+          date: m.createdAt.slice(0, 10),
+          documentNumber: m.movementNumber,
+          eventType: 'TRANSFER',
+          warehouseName: `${m.warehouseName || '-'} → ${m.targetWarehouseName || '-'}`,
+          batchNumber: m.batchNumber,
+          serialNumber: m.serialNumber,
+          expiryDate: m.expiryDate,
+          qtyDelta: -q,
+          unitCostIdr: uc,
+          valueDeltaIdr: -Math.round(q * uc * 100) / 100,
+          notes: m.notes,
+        });
+      } else if (isTargetMatch) {
+        const q = Math.abs(m.quantityDelta);
+        const uc =
+          m.unitCostIdr ||
+          (m.unitCost ? convertToIdr(m.unitCost, product.currency, usdToIdrRate) : baseUnitIdr);
+        events.push({
+          id: `${m.id}_in`,
+          sortDate: m.createdAt,
+          date: m.createdAt.slice(0, 10),
+          documentNumber: m.movementNumber,
+          eventType: 'TRANSFER',
+          warehouseName: `${m.warehouseName || '-'} → ${m.targetWarehouseName || '-'}`,
+          batchNumber: m.batchNumber,
+          serialNumber: m.serialNumber,
+          expiryDate: m.expiryDate,
+          qtyDelta: q,
+          unitCostIdr: uc,
+          valueDeltaIdr: Math.round(q * uc * 100) / 100,
+          notes: m.notes,
+        });
+      }
+      continue;
+    }
+
+    if (!isSourceMatch) continue;
+    const rawUnit =
+      m.unitCostIdr && m.unitCostIdr > 0
+        ? m.unitCostIdr
+        : m.unitCost && m.unitCost > 0
+          ? convertToIdr(m.unitCost, m.unitCost < 1000 && product.currency === 'USD' ? 'USD' : 'IDR', usdToIdrRate)
+          : baseUnitIdr;
+    const valDelta =
+      m.totalCostIdr && m.totalCostIdr > 0
+        ? m.quantityDelta >= 0
+          ? m.totalCostIdr
+          : -m.totalCostIdr
+        : Math.round(m.quantityDelta * rawUnit * 100) / 100;
+
+    events.push({
+      id: m.id,
+      sortDate: m.createdAt,
+      date: m.createdAt.slice(0, 10),
+      documentNumber: m.referenceNumber || m.movementNumber,
+      eventType: m.type,
+      warehouseName: m.warehouseName || whById.get(m.warehouseId) || '-',
+      batchNumber: m.batchNumber,
+      serialNumber: m.serialNumber,
+      expiryDate: m.expiryDate,
+      qtyDelta: m.quantityDelta,
+      unitCostIdr: rawUnit,
+      valueDeltaIdr: valDelta,
+      notes: m.notes,
+    });
+  }
+
+  for (const lc of landedCosts) {
+    if (!lc.isPosted || lc.status !== 'Posted') continue;
+    for (const alloc of lc.allocations || []) {
+      if (alloc.productId !== product.id) continue;
+      if (warehouseId !== 'ALL' && alloc.warehouseId && alloc.warehouseId !== warehouseId) continue;
+      events.push({
+        id: `lc_${lc.id}_${alloc.id}`,
+        sortDate: lc.postedAt || `${lc.postingDate}T12:00:00.000Z`,
+        date: lc.postingDate,
+        documentNumber: lc.landedCostNumber,
+        eventType: 'LANDED_COST',
+        warehouseName: (alloc.warehouseId && whById.get(alloc.warehouseId)) || 'Multi-Gudang',
+        qtyDelta: 0,
+        unitCostIdr: alloc.allocatedUnitCostIdr,
+        valueDeltaIdr: alloc.allocatedCostIdr,
+        notes: `Alokasi Landed Cost (${lc.allocationMethod}) dari ${lc.goodsReceiptNumber}: +${formatCurrency(alloc.allocatedUnitCostIdr, 'IDR')}/unit`,
+      });
+    }
+  }
+
+  events.sort((a, b) => a.sortDate.localeCompare(b.sortDate));
+
+  const netMovedQty = events.reduce((s, e) => s + e.qtyDelta, 0);
+  const openingQty = Math.max(0, Math.round((currentOnHand - netMovedQty) * 100) / 100);
+  const openingValueIdr = Math.round(openingQty * baseUnitIdr * 100) / 100;
+
+  let runningQty = openingQty;
+  let runningValueIdr = openingValueIdr;
+  const rows: StockCardRow[] = [];
+
+  for (const ev of events) {
+    runningQty = Math.round((runningQty + ev.qtyDelta) * 100) / 100;
+    runningValueIdr = Math.max(0, Math.round((runningValueIdr + ev.valueDeltaIdr) * 100) / 100);
+    rows.push({
+      id: ev.id,
+      date: ev.date,
+      documentNumber: ev.documentNumber,
+      eventType: ev.eventType,
+      warehouseName: ev.warehouseName,
+      batchNumber: ev.batchNumber,
+      serialNumber: ev.serialNumber,
+      expiryDate: ev.expiryDate,
+      qtyIn: ev.qtyDelta > 0 ? ev.qtyDelta : 0,
+      qtyOut: ev.qtyDelta < 0 ? Math.abs(ev.qtyDelta) : 0,
+      runningQty,
+      unitCostIdr: ev.unitCostIdr,
+      valueDeltaIdr: ev.valueDeltaIdr,
+      runningValueIdr,
+      notes: ev.notes,
+    });
+  }
+
+  const closingQty = runningQty;
+  const closingValueIdr = runningValueIdr;
+  const currentAvgUnitCostIdr =
+    closingQty > 0
+      ? Math.round((closingValueIdr / closingQty) * 100) / 100
+      : (Number(product.movingAvgCostIdr) || baseUnitIdr);
+
+  return {
+    rows,
+    openingQty,
+    openingValueIdr,
+    closingQty,
+    closingValueIdr,
+    currentAvgUnitCostIdr,
+  };
+}
+
+export function buildAutoJournalPreviewForLandedCost(params: {
+  landedCost: LandedCost;
+  inventoryCapitalizedIdr?: number;
+  cogsAdjustedIdr?: number;
+  chartOfAccounts: ChartAccount[];
+  determination?: GlAccountDetermination | null;
+}): JournalLine[] {
+  const { landedCost, chartOfAccounts, determination } = params;
+  const totalIdr = Math.round(Math.max(0, landedCost.totalLandedCostIdr) * 100) / 100;
+  if (totalIdr <= 0) return [];
+
+  const gl = resolveGlAccountMapping(chartOfAccounts, determination);
+  const invPart =
+    params.inventoryCapitalizedIdr !== undefined
+      ? Math.min(totalIdr, Math.max(0, Math.round(params.inventoryCapitalizedIdr * 100) / 100))
+      : totalIdr;
+  const cogsPart = Math.max(0, Math.round((totalIdr - invPart) * 100) / 100);
+
+  const creditAccount =
+    landedCost.creditAccountType === 'CASH_BANK'
+      ? pickCoaEntry(
+          chartOfAccounts,
+          determination?.defaultCashBankAccountId,
+          ['1102', '1103', '1101'],
+          'coa_1102',
+          'Bank Mandiri Korporat'
+        )
+      : landedCost.creditAccountType === 'GRNI'
+        ? gl.grni
+        : gl.ap;
+
+  const lines: JournalLine[] = [];
+  if (invPart > 0) {
+    lines.push({
+      ...gl.inventory,
+      debitIdr: invPart,
+      creditIdr: 0,
+      memo: `Kapitalisasi Landed Cost ${landedCost.landedCostNumber} ke Persediaan`,
+    });
+  }
+  if (cogsPart > 0) {
+    lines.push({
+      ...gl.cogs,
+      debitIdr: cogsPart,
+      creditIdr: 0,
+      memo: `Penyesuaian HPP porsi stok terjual (${landedCost.landedCostNumber})`,
+    });
+  }
+  lines.push({
+    ...creditAccount,
+    debitIdr: 0,
+    creditIdr: totalIdr,
+    memo: `Biaya Landed Cost ${landedCost.vendorName || 'Forwarder / Bea Cukai'} (${landedCost.goodsReceiptNumber})`,
+  });
+
+  return lines;
+}
