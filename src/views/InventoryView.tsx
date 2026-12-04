@@ -53,6 +53,8 @@ import {
 } from '../components/ui/primitives';
 import type { ErpController } from '../controllers/useErpController';
 import { useBulkSelection } from '../hooks/useBulkSelection';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
+import { useServerPaginatedCollection } from '../hooks/useServerPaginatedCollection';
 import { useI18n } from '../lib/i18n';
 import { useUiPreferences } from '../lib/uiPreferences';
 import {
@@ -98,7 +100,8 @@ function sanitizeDigits(raw: string): string {
 }
 
 export function InventoryView({ erp }: { erp: ErpController }) {
-  const { state, currentUser } = erp;
+  const { state, currentUser, authMode } = erp;
+  const companyId = currentUser?.companyId || state.settings.id || '';
   const { tr } = useI18n();
   const { openPrintPreview } = usePrintDocument();
   const canInventory = hasPermission(currentUser?.role, 'inventory:write');
@@ -327,8 +330,10 @@ export function InventoryView({ erp }: { erp: ErpController }) {
     (w) => selectedWh === 'ALL' || w.id === selectedWh
   );
 
+  const debouncedSkuSearch = useDebouncedValue(skuSearch, 300);
+
   const filteredStockProducts = useMemo(() => {
-    const q = skuSearch.trim().toLowerCase();
+    const q = debouncedSkuSearch.trim().toLowerCase();
     if (!q) return stockProducts;
     return stockProducts.filter(
       (p) =>
@@ -336,7 +341,7 @@ export function InventoryView({ erp }: { erp: ErpController }) {
         p.name.toLowerCase().includes(q) ||
         (p.categoryName || '').toLowerCase().includes(q)
     );
-  }, [skuSearch, stockProducts]);
+  }, [debouncedSkuSearch, stockProducts]);
 
   const pagedStock = useMemo(
     () => paginateItems(filteredStockProducts, stockPage, stockPageSize),
@@ -347,15 +352,26 @@ export function InventoryView({ erp }: { erp: ErpController }) {
     () => state.stockMovements.filter((m) => filterByPeriodPreset(m.createdAt, movPeriod)),
     [movPeriod, state.stockMovements]
   );
-  const pagedMovements = useMemo(
-    () => paginateItems(filteredMovements, movPage, movPageSize),
-    [filteredMovements, movPage, movPageSize]
-  );
+  const pagedMovements = useServerPaginatedCollection({
+    authMode,
+    companyId,
+    collection: 'stockMovements',
+    localItems: filteredMovements,
+    page: movPage,
+    pageSize: movPageSize,
+    periodPreset: movPeriod,
+    syncTrigger: state.stockMovements.length,
+  });
 
-  const pagedBatches = useMemo(
-    () => paginateItems(state.inventoryBatches, batchPage, batchPageSize),
-    [batchPage, batchPageSize, state.inventoryBatches]
-  );
+  const pagedBatches = useServerPaginatedCollection({
+    authMode,
+    companyId,
+    collection: 'inventoryBatches',
+    localItems: state.inventoryBatches,
+    page: batchPage,
+    pageSize: batchPageSize,
+    syncTrigger: state.inventoryBatches.length,
+  });
 
   useEffect(() => {
     setStockPage(1);

@@ -1,3 +1,4 @@
+import { getRoleMaxDiscountPercent, normalizeUserRole } from './rbac';
 import {
   BLUEPRINT_CONSTRAINTS,
   type AccountCategory,
@@ -6,7 +7,11 @@ import {
   type AccountingPeriodLock,
   type ApInvoice,
   type AppModule,
+  type ApprovalRule,
+  type ApprovalTriggerReason,
   type ArInvoice,
+  type AuditChangedFieldValue,
+  type AuditLog,
   type BuyerPaymentScheme,
   type ChartAccount,
   type CompanySettings,
@@ -40,6 +45,7 @@ import {
   type StockMovement,
   type Supplier,
   type SupplierPaymentScheme,
+  type UserRole,
   type Warehouse,
 } from './types';
 
@@ -4009,3 +4015,352 @@ export function buildAutoJournalPreviewForLandedCost(params: {
 
   return lines;
 }
+
+// =========================================================================
+// TAHAP 4: INTERNAL CONTROL, FIELD-LEVEL AUDIT TRAIL & APPROVAL WORKFLOW
+// =========================================================================
+
+export function computeCustomerOverdueArIdr(params: {
+  invoices: AccountingInvoice[];
+  customerId: string;
+  defaultExchangeRateUsdIdr?: number;
+  referenceDateIso?: string;
+}): number {
+  const { invoices, customerId, defaultExchangeRateUsdIdr = 16250, referenceDateIso } = params;
+  const today = (referenceDateIso || new Date().toISOString()).slice(0, 10);
+  return Math.round(
+    invoices
+      .filter((inv) => {
+        if (inv.ledgerType !== 'AR') return false;
+        if (inv.counterpartyId !== customerId) return false;
+        if (inv.status === 'PAID' || (Number(inv.balanceDue) || 0) <= 0) return false;
+        const due = (inv.dueDate || '').slice(0, 10);
+        return Boolean(due && due < today);
+      })
+      .reduce(
+        (sum, inv) =>
+          sum + convertToIdr(inv.balanceDue, inv.currency, inv.exchangeRate || defaultExchangeRateUsdIdr),
+        0
+      )
+  );
+}
+
+export interface SalesOrderApprovalEvaluation {
+  blocked: boolean;
+  blockReason?: string;
+  needsApproval: boolean;
+  requiredApproverRole: 'Manager' | 'Direktur';
+  triggerReasons: ApprovalTriggerReason[];
+  triggerSummary: string;
+  roleMaxDiscountPercent: number;
+}
+
+export function evaluateSalesOrderApprovalNeeds(params: {
+  customer: Customer;
+  newOrderAmountIdr: number;
+  openArIdr: number;
+  overdueArIdr: number;
+  maxDiscountPercent?: number;
+  actorRole?: UserRole | string;
+  rules?: ApprovalRule[];
+}): SalesOrderApprovalEvaluation {
+  const {
+    customer,
+    newOrderAmountIdr,
+    openArIdr,
+    overdueArIdr,
+    maxDiscountPercent = 0,
+    actorRole = 'Sales',
+    rules = [],
+  } = params;
+
+  const verificationStatus = getPartnerVerificationStatus(customer);
+  if (verificationStatus === 'Blacklisted') {
+    return {
+      blocked: true,
+      blockReason: `Buyer ${customer.name} berstatus Blacklisted dan diblokir untuk transaksi Sales Order.`,
+      needsApproval: false,
+      requiredApproverRole: 'Direktur',
+      triggerReasons: [],
+      triggerSummary: '',
+      roleMaxDiscountPercent: getRoleMaxDiscountPercent(actorRole),
+    };
+  }
+
+  const normalizedRole = normalizeUserRole(actorRole);
+  const activeSoRules = rules.filter((r) => r.documentType === 'SALES_ORDER' && r.active);
+  const findRule = (triggerType: ApprovalRule['triggerType']) =>
+    activeSoRules.find((r) => r.triggerType === triggerType);
+
+  const discRule = findRule('SO_DISCOUNT_EXCEEDED');
+  const roleMaxDiscountPercent = getRoleMaxDiscountPercent(normalizedRole, discRule?.roleMaxDiscounts);
+
+  const triggerReasons: ApprovalTriggerReason[] = [];
+  const summaryParts: string[] = [];
+  let requiredApproverRole: 'Manager' | 'Direktur' = 'Manager';
+
+  const creditLimit = Number(customer.creditLimit || 0);
+  const projectedExposure = Math.max(0, openArIdr) + Math.max(0, newOrderAmountIdr);
+  const clRuleActive = rules.length === 0 || Boolean(findRule('SO_CREDIT_LIMIT_EXCEEDED'));
+  if (clRuleActive && creditLimit > 0 && projectedExposure > creditLimit) {
+    triggerReasons.push('CREDIT_LIMIT_EXCEEDED');
+    summaryParts.push(
+      `Eksposur piutang (${formatCurrency(projectedExposure, 'IDR')}) melampaui Credit Limit (${formatCurrency(creditLimit, 'IDR')})`
+    );
+    const clRule = findRule('SO_CREDIT_LIMIT_EXCEEDED');
+    if (!clRule || clRule.requiredApproverRole === 'Direktur') {
+      requiredApproverRole = 'Direktur';
+    }
+  } else if (clRuleActive && isBuyerTopScheme(customer) && (verificationStatus === 'Pending' || creditLimit <= 0)) {
+    triggerReasons.push('CREDIT_LIMIT_EXCEEDED');
+    summaryParts.push(
+      verificationStatus === 'Pending'
+        ? `Buyer TOP ${customer.name} masih berstatus Pending`
+        : `Credit Limit TOP untuk ${customer.name} belum ditetapkan (Rp 0)`
+    );
+    requiredApproverRole = 'Direktur';
+  }
+
+  const odRuleActive = rules.length === 0 || Boolean(findRule('SO_OVERDUE_AR'));
+  if (odRuleActive && overdueArIdr > 0) {
+    triggerReasons.push('OVERDUE_RECEIVABLE');
+    summaryParts.push(`Customer memiliki piutang jatuh tempo sebesar ${formatCurrency(overdueArIdr, 'IDR')}`);
+    const odRule = findRule('SO_OVERDUE_AR');
+    if (odRule?.requiredApproverRole === 'Direktur') {
+      requiredApproverRole = 'Direktur';
+    }
+  }
+
+  const discRuleActive = rules.length === 0 || Boolean(findRule('SO_DISCOUNT_EXCEEDED'));
+  const cleanMaxDiscount = Math.max(0, Number(maxDiscountPercent) || 0);
+  if (discRuleActive && cleanMaxDiscount > roleMaxDiscountPercent) {
+    triggerReasons.push('DISCOUNT_LIMIT_EXCEEDED');
+    summaryParts.push(
+      `Diskon item ${cleanMaxDiscount.toFixed(1)}% melampaui batas role ${normalizedRole} (maks ${roleMaxDiscountPercent}%)`
+    );
+    if (cleanMaxDiscount > 15 || discRule?.requiredApproverRole === 'Direktur') {
+      requiredApproverRole = 'Direktur';
+    }
+  }
+
+  return {
+    blocked: false,
+    needsApproval: triggerReasons.length > 0,
+    requiredApproverRole,
+    triggerReasons,
+    triggerSummary: summaryParts.join(' · '),
+    roleMaxDiscountPercent,
+  };
+}
+
+export function evaluatePurchaseOrderApprovalNeeds(params: {
+  poTotalIdr: number;
+  managerLimitIdr?: number;
+  rules?: ApprovalRule[];
+}): {
+  needsApproval: boolean;
+  requiredApproverRole: 'Manager' | 'Direktur';
+  triggerReasons: ApprovalTriggerReason[];
+  triggerSummary: string;
+} {
+  const { poTotalIdr, managerLimitIdr = DEFAULT_MANAGER_APPROVAL_LIMIT_IDR, rules = [] } = params;
+  const poRule = rules.find((r) => r.documentType === 'PURCHASE_ORDER' && r.triggerType === 'PO_AMOUNT_THRESHOLD' && r.active);
+  const threshold =
+    poRule && Number(poRule.escalationAmountIdr || poRule.thresholdAmountIdr) > 0
+      ? Number(poRule.escalationAmountIdr || poRule.thresholdAmountIdr)
+      : managerLimitIdr;
+  const needsDirector = requiresDirectorApproval(poTotalIdr, threshold);
+  const requiredApproverRole: 'Manager' | 'Direktur' = needsDirector ? 'Direktur' : 'Manager';
+  return {
+    needsApproval: true,
+    requiredApproverRole,
+    triggerReasons: ['PO_AMOUNT_THRESHOLD'],
+    triggerSummary: needsDirector
+      ? `Nilai PO ${formatCurrency(poTotalIdr, 'IDR')} melebihi batas Manager (${formatCurrency(threshold, 'IDR')}) — wajib Direktur`
+      : `Persetujuan PO senilai ${formatCurrency(poTotalIdr, 'IDR')} oleh Manager`,
+  };
+}
+
+export interface FormattedAuditDiffItem {
+  field: string;
+  oldValue: string;
+  newValue: string;
+}
+
+export interface FormattedAuditTimelineEntry {
+  id: string;
+  action: string;
+  module: string;
+  tableName?: string;
+  recordId?: string;
+  actorEmail: string;
+  actorRole: string;
+  createdAt: string;
+  summary: string;
+  diffs: FormattedAuditDiffItem[];
+}
+
+function formatAuditScalar(val: unknown): string {
+  if (val === null || val === undefined) return '∅ (Kosong)';
+  if (typeof val === 'boolean') return val ? 'Ya' : 'Tidak';
+  if (typeof val === 'number') {
+    return Number.isInteger(val) ? val.toLocaleString('id-ID') : String(val);
+  }
+  if (typeof val === 'string') {
+    const trimmed = val.trim();
+    return trimmed ? trimmed.slice(0, 120) : '""';
+  }
+  if (Array.isArray(val)) return `[${val.length} item]`;
+  try {
+    return JSON.stringify(val).slice(0, 120);
+  } catch {
+    return String(val);
+  }
+}
+
+export function computeChangedFieldsDiff(
+  beforeObj: Record<string, unknown> | undefined | null,
+  afterObj: Record<string, unknown> | undefined | null,
+  keysToTrack?: string[]
+): Record<string, AuditChangedFieldValue> {
+  const result: Record<string, AuditChangedFieldValue> = {};
+  if (!afterObj) return result;
+  const ignored = new Set(['updatedAt', 'updated_at', 'createdAt', 'created_at', 'readBy']);
+  const keys =
+    keysToTrack && keysToTrack.length > 0
+      ? keysToTrack
+      : Array.from(new Set([...Object.keys(beforeObj || {}), ...Object.keys(afterObj)]));
+
+  for (const key of keys) {
+    if (ignored.has(key)) continue;
+    const oldVal = beforeObj ? beforeObj[key] : null;
+    const newVal = afterObj[key];
+    if (JSON.stringify(oldVal ?? null) !== JSON.stringify(newVal ?? null)) {
+      result[key] = {
+        old_value: oldVal ?? null,
+        new_value: newVal ?? null,
+      };
+    }
+  }
+  return result;
+}
+
+export function formatFieldLevelAuditEntries(
+  auditLogs: AuditLog[],
+  identifiers: Array<string | undefined | null>
+): FormattedAuditTimelineEntry[] {
+  const cleanIds = new Set(
+    identifiers
+      .map((s) => (s || '').trim().toLowerCase())
+      .filter(Boolean)
+  );
+  if (cleanIds.size === 0) return [];
+
+  return auditLogs
+    .filter((log) => {
+      const candidates = [log.targetId, log.recordId, log.targetLabel]
+        .map((c) => (c || '').trim().toLowerCase())
+        .filter(Boolean);
+      return candidates.some((c) => cleanIds.has(c));
+    })
+    .map((log) => {
+      const diffs: FormattedAuditDiffItem[] = [];
+      if (log.changedFields && typeof log.changedFields === 'object') {
+        for (const [field, change] of Object.entries(log.changedFields)) {
+          if (!change || typeof change !== 'object') continue;
+          diffs.push({
+            field,
+            oldValue: formatAuditScalar(change.old_value),
+            newValue: formatAuditScalar(change.new_value),
+          });
+        }
+      }
+
+      let summary = (log.details || '').trim();
+      const diffIdx = summary.indexOf(' ||DIFF:');
+      if (diffIdx !== -1) {
+        const rawJson = summary.slice(diffIdx + ' ||DIFF:'.length).trim();
+        summary = summary.slice(0, diffIdx).trim();
+        if (diffs.length === 0) {
+          try {
+            const parsed = JSON.parse(rawJson);
+            if (Array.isArray(parsed)) {
+              for (const item of parsed) {
+                if (item && typeof item.field === 'string') {
+                  diffs.push({
+                    field: item.field,
+                    oldValue: String(item.before ?? '-'),
+                    newValue: String(item.after ?? '-'),
+                  });
+                }
+              }
+            }
+          } catch {
+            // Keep plain summary
+          }
+        }
+      }
+
+      return {
+        id: log.id,
+        action: log.action,
+        module: log.module,
+        tableName: log.tableName,
+        recordId: log.recordId,
+        actorEmail: log.actorEmail || log.actorId || 'System',
+        actorRole: log.actorRole || 'System',
+        createdAt: log.createdAt,
+        summary: summary || log.action,
+        diffs,
+      };
+    })
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+export function formatApprovalTriggerReasonLabel(reason: ApprovalTriggerReason): string {
+  switch (reason) {
+    case 'CREDIT_LIMIT_EXCEEDED':
+      return 'Melebihi Credit Limit Pelanggan';
+    case 'OVERDUE_RECEIVABLE':
+      return 'Pelanggan Memiliki Piutang Jatuh Tempo';
+    case 'DISCOUNT_LIMIT_EXCEEDED':
+      return 'Diskon Item Melebihi Batas Role';
+    case 'PO_AMOUNT_THRESHOLD':
+      return 'Nilai PO Melebihi Batas Otoritas Manager';
+    default:
+      return String(reason);
+  }
+}
+
+const PROTECTED_IMMUTABLE_STATUSES = new Set([
+  'Posted',
+  'Closed',
+  'Partially Received',
+  'Fully Received',
+  'Partially Delivered',
+  'Fully Delivered',
+  'Invoiced',
+  'Partially Paid',
+  'Paid',
+  'PAID',
+  'PARTIAL',
+  'Completed',
+]);
+
+export function canDeleteDocumentSafely(params: {
+  docLabel: string;
+  status?: string;
+  isPosted?: boolean;
+  paidAmount?: number;
+  fulfilledQtyTotal?: number;
+}): { allowed: boolean; reason?: string } {
+  const { docLabel, status = '', isPosted = false, paidAmount = 0, fulfilledQtyTotal = 0 } = params;
+  if (isPosted || PROTECTED_IMMUTABLE_STATUSES.has(status) || paidAmount > 0 || fulfilledQtyTotal > 0) {
+    return {
+      allowed: false,
+      reason: `Dokumen ${docLabel} (status: ${status || 'Posted'}) dilindungi kontrol internal SAP dan tidak dapat dihapus permanen. Gunakan Reversal, Void Jurnal, Credit/Debit Memo, atau Retur Barang.`,
+    };
+  }
+  return { allowed: true };
+}
+

@@ -52,6 +52,8 @@ import {
 } from '../components/ui/primitives';
 import type { ErpController } from '../controllers/useErpController';
 import { useBulkSelection } from '../hooks/useBulkSelection';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
+import { useServerPaginatedCollection } from '../hooks/useServerPaginatedCollection';
 import { useI18n } from '../lib/i18n';
 import { useUiPreferences } from '../lib/uiPreferences';
 import {
@@ -71,10 +73,7 @@ import {
   resolveBuyerTermDays,
   resolveSupplierTermDays,
 } from '../models/erpLogic';
-import {
-  paginateItems,
-  parseMasterImportCsv,
-} from '../models/erpUpgrades';
+import { parseMasterImportCsv } from '../models/erpUpgrades';
 import {
   buildBuyerRegistrationPrintDoc,
   buildSupplierRegistrationPrintDoc,
@@ -128,7 +127,8 @@ function sanitizeDigits(raw: string): string {
 }
 
 export function MasterDataView({ erp }: { erp: ErpController }) {
-  const { state, currentUser } = erp;
+  const { state, currentUser, authMode } = erp;
+  const companyId = currentUser?.companyId || state.settings.id || '';
   const { tr } = useI18n();
   const { openPrintPreview } = usePrintDocument();
   const { openDetailDrawer } = useUiPreferences();
@@ -303,7 +303,8 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
   const [uRole, setURole] = useState<UserRole>('Purchasing');
   const [uActive, setUActive] = useState(true);
 
-  const q = search.trim().toLowerCase();
+  const debouncedSearch = useDebouncedValue(search, 300);
+  const q = debouncedSearch.trim().toLowerCase();
 
   const pL2Options = useMemo(
     () => (pCatL1Id ? getCategoriesByLevel(state.catalogCategories, 2, pCatL1Id) : []),
@@ -554,18 +555,36 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
       (u.department || '').toLowerCase().includes(q)
   );
 
-  const prodPagination = useMemo(
-    () => paginateItems(filteredProducts, prodPage, prodPageSize),
-    [filteredProducts, prodPage, prodPageSize]
-  );
-  const supPagination = useMemo(
-    () => paginateItems(filteredSuppliers, supPage, supPageSize),
-    [filteredSuppliers, supPage, supPageSize]
-  );
-  const cusPagination = useMemo(
-    () => paginateItems(filteredCustomers, cusPage, cusPageSize),
-    [filteredCustomers, cusPage, cusPageSize]
-  );
+  const prodPagination = useServerPaginatedCollection({
+    authMode,
+    companyId,
+    collection: 'products',
+    localItems: filteredProducts,
+    page: prodPage,
+    pageSize: prodPageSize,
+    search,
+    syncTrigger: state.products.length,
+  });
+  const supPagination = useServerPaginatedCollection({
+    authMode,
+    companyId,
+    collection: 'suppliers',
+    localItems: filteredSuppliers,
+    page: supPage,
+    pageSize: supPageSize,
+    search,
+    syncTrigger: state.suppliers.length,
+  });
+  const cusPagination = useServerPaginatedCollection({
+    authMode,
+    companyId,
+    collection: 'customers',
+    localItems: filteredCustomers,
+    page: cusPage,
+    pageSize: cusPageSize,
+    search,
+    syncTrigger: state.customers.length,
+  });
 
   const importPreview = useMemo(
     () =>

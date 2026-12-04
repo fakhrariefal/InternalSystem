@@ -59,6 +59,8 @@ import {
 } from '../components/ui/primitives';
 import type { ErpController } from '../controllers/useErpController';
 import { useBulkSelection } from '../hooks/useBulkSelection';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
+import { useServerPaginatedCollection } from '../hooks/useServerPaginatedCollection';
 import { useI18n } from '../lib/i18n';
 import { useUiPreferences } from '../lib/uiPreferences';
 import {
@@ -87,7 +89,6 @@ import {
   computePph23Summary,
   filterByPeriodPreset,
   matchBankTransactionsToInvoices,
-  paginateItems,
   parseBankStatementCsv,
   type BankInvoiceMatch,
   type TablePeriodPreset,
@@ -213,7 +214,8 @@ interface DraftJournalLine {
 }
 
 export function AccountingView({ erp }: { erp: ErpController }) {
-  const { state, currentUser } = erp;
+  const { state, currentUser, authMode } = erp;
+  const companyId = currentUser?.companyId || state.settings.id || '';
   const { lang, tr } = useI18n();
   const { openPrintPreview } = usePrintDocument();
   const { openDetailDrawer } = useUiPreferences();
@@ -639,9 +641,11 @@ export function AccountingView({ erp }: { erp: ErpController }) {
     return row ? row.closingBalanceIdr : 0;
   }, [allTimeTrialBalance.rows, resolvedGlMapping.grni.accountId]);
 
+  const debouncedJournalSearch = useDebouncedValue(journalSearch, 300);
+
   // Filtered lists & pagination
   const filteredJournals = useMemo(() => {
-    const q = journalSearch.trim().toLowerCase();
+    const q = debouncedJournalSearch.trim().toLowerCase();
     return sortedJournals.filter((j) => {
       if (journalTypeFilter !== 'ALL' && j.journalType !== journalTypeFilter) return false;
       if (journalStatusFilter !== 'ALL' && j.status !== journalStatusFilter) return false;
@@ -659,12 +663,21 @@ export function AccountingView({ erp }: { erp: ErpController }) {
       }
       return true;
     });
-  }, [jnlPeriod, journalSearch, journalSourceFilter, journalStatusFilter, journalTypeFilter, sortedJournals]);
+  }, [debouncedJournalSearch, jnlPeriod, journalSourceFilter, journalStatusFilter, journalTypeFilter, sortedJournals]);
 
-  const jnlPagination = useMemo(
-    () => paginateItems(filteredJournals, jnlPage, jnlPageSize),
-    [filteredJournals, jnlPage, jnlPageSize]
-  );
+  const jnlPagination = useServerPaginatedCollection({
+    authMode: journalSourceFilter === 'ALL' ? authMode : 'preview',
+    companyId,
+    collection: 'journalEntries',
+    localItems: filteredJournals,
+    page: jnlPage,
+    pageSize: jnlPageSize,
+    search: journalSearch,
+    status: journalStatusFilter,
+    journalType: journalTypeFilter,
+    periodPreset: jnlPeriod,
+    syncTrigger: state.journalEntries.length,
+  });
 
   const filteredCoaRows = useMemo(() => {
     const q = coaSearch.trim().toLowerCase();
@@ -686,10 +699,18 @@ export function AccountingView({ erp }: { erp: ErpController }) {
     });
   }, [invPeriod, invoiceLedgerFilter, invoiceStatusFilter, state.invoices]);
 
-  const invPagination = useMemo(
-    () => paginateItems(filteredInvoices, invPage, invPageSize),
-    [filteredInvoices, invPage, invPageSize]
-  );
+  const invPagination = useServerPaginatedCollection({
+    authMode,
+    companyId,
+    collection: 'invoices',
+    localItems: filteredInvoices,
+    page: invPage,
+    pageSize: invPageSize,
+    ledgerType: invoiceLedgerFilter,
+    status: invoiceStatusFilter,
+    periodPreset: invPeriod,
+    syncTrigger: state.invoices.length,
+  });
 
   const pphSummary = useMemo(
     () => computePph23Summary(state.purchaseOrders, state.salesOrders, state.products, rate),

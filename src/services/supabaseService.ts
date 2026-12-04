@@ -21,6 +21,13 @@ import type {
   AccountingPeriod,
   AccountingPeriodLock,
   AppNotification,
+  ApprovalDocumentType,
+  ApprovalRequest,
+  ApprovalRequestStatus,
+  ApprovalRule,
+  ApprovalRuleTriggerType,
+  ApprovalTriggerReason,
+  AuditChangedFieldValue,
   AuditLog,
   CatalogBrand,
   CatalogCategory,
@@ -29,10 +36,12 @@ import type {
   Category,
   ChartAccount,
   CompanySettings,
+  CurrencyCode,
   Customer,
   DeliveryOrder,
   DeliveryOrderItem,
   DeliveryOrderStatus,
+  DocumentApprovalStatus,
   ErpState,
   GlAccountDetermination,
   GoodsReceipt,
@@ -606,6 +615,8 @@ function mapPoRow(row: Record<string, unknown>, logsByPo: Map<string, OrderLog[]
     termsAndConditions: str(row.terms_and_conditions),
     attachmentUrls: Array.isArray(row.attachment_urls) ? (row.attachment_urls as string[]) : [],
     approvalTierRequired: (row.approval_tier_required as PurchaseOrder['approvalTierRequired']) || 'Manager',
+    ...(row.approval_status ? { approvalStatus: str(row.approval_status) as DocumentApprovalStatus } : {}),
+    ...(row.approval_request_id ? { approvalRequestId: str(row.approval_request_id) } : {}),
     ...(row.director_approved_by ? { directorApprovedBy: str(row.director_approved_by) } : {}),
     createdBy: str(row.created_by),
     createdByName: str(row.created_by_name),
@@ -677,6 +688,11 @@ function mapSoRow(row: Record<string, unknown>): SalesOrder {
     incoterm: str(row.incoterm),
     deliveryLocation: str(row.delivery_location),
     termsAndConditions: str(row.terms_and_conditions),
+    ...(row.approval_status ? { approvalStatus: str(row.approval_status) as DocumentApprovalStatus } : {}),
+    ...(row.approval_request_id ? { approvalRequestId: str(row.approval_request_id) } : {}),
+    ...(row.max_discount_percent !== undefined && row.max_discount_percent !== null
+      ? { maxDiscountPercent: num(row.max_discount_percent, 0) }
+      : {}),
     createdBy: str(row.created_by),
     createdByName: str(row.created_by_name),
     createdAt: iso(row.created_at),
@@ -1169,17 +1185,98 @@ function mapBudgetRow(row: Record<string, unknown>): MonthlyBudget {
 }
 
 function mapAuditRow(row: Record<string, unknown>): AuditLog {
+  const rawChanged = row.changed_fields;
+  const changedFields =
+    rawChanged && typeof rawChanged === 'object' && !Array.isArray(rawChanged)
+      ? (rawChanged as Record<string, AuditChangedFieldValue>)
+      : undefined;
   return {
     id: str(row.id),
     module: str(row.module),
     action: str(row.action),
     ...(row.target_id ? { targetId: str(row.target_id) } : {}),
     ...(row.target_label ? { targetLabel: str(row.target_label) } : {}),
+    ...(row.table_name ? { tableName: str(row.table_name) } : {}),
+    ...(row.record_id ? { recordId: str(row.record_id) } : {}),
+    ...(changedFields && Object.keys(changedFields).length > 0 ? { changedFields } : {}),
+    ...(row.user_id ? { userId: str(row.user_id) } : {}),
     actorId: str(row.actor_id),
     actorEmail: str(row.actor_email),
     actorRole: str(row.actor_role),
     details: str(row.details),
     createdAt: iso(row.created_at),
+  };
+}
+
+function mapApprovalRuleRow(row: Record<string, unknown>): ApprovalRule {
+  const rawRole = normalizeUserRole(str(row.required_approver_role, 'Manager'));
+  const requiredApproverRole: 'Manager' | 'Direktur' =
+    rawRole === 'Direktur' ? 'Direktur' : 'Manager';
+  const rawDocType = str(row.document_type, 'SALES_ORDER').toUpperCase();
+  const documentType: ApprovalDocumentType =
+    rawDocType === 'PURCHASE_ORDER' ? 'PURCHASE_ORDER' : 'SALES_ORDER';
+  return {
+    id: str(row.id),
+    ...(row.company_id ? { companyId: str(row.company_id) } : {}),
+    ruleCode: str(row.rule_code),
+    ruleName: str(row.rule_name),
+    documentType,
+    triggerType: (str(row.trigger_type, 'SO_CREDIT_LIMIT_EXCEEDED') as ApprovalRuleTriggerType),
+    thresholdAmountIdr: num(row.threshold_amount_idr, 0),
+    maxDiscountPercent: num(row.max_discount_percent, 0),
+    ...(row.role_max_discounts && typeof row.role_max_discounts === 'object'
+      ? { roleMaxDiscounts: row.role_max_discounts as Record<string, number> }
+      : {}),
+    requiredApproverRole,
+    escalationAmountIdr: num(row.escalation_amount_idr, 0),
+    active: row.active !== false,
+    description: str(row.description),
+    ...(row.updated_by ? { updatedBy: str(row.updated_by) } : {}),
+    createdAt: iso(row.created_at),
+    updatedAt: iso(row.updated_at),
+  };
+}
+
+function mapApprovalRequestRow(row: Record<string, unknown>): ApprovalRequest {
+  const rawRole = normalizeUserRole(str(row.required_approver_role, 'Manager'));
+  const requiredApproverRole: 'Manager' | 'Direktur' =
+    rawRole === 'Direktur' ? 'Direktur' : 'Manager';
+  const rawDocType = str(row.document_type, 'SALES_ORDER').toUpperCase();
+  const documentType: ApprovalDocumentType =
+    rawDocType === 'PURCHASE_ORDER' ? 'PURCHASE_ORDER' : 'SALES_ORDER';
+  return {
+    id: str(row.id),
+    ...(row.company_id ? { companyId: str(row.company_id) } : {}),
+    requestNumber: str(row.request_number),
+    documentType,
+    documentId: str(row.document_id),
+    documentNumber: str(row.document_number),
+    ...(row.counterparty_id ? { counterpartyId: str(row.counterparty_id) } : {}),
+    counterpartyName: str(row.counterparty_name),
+    currency: (str(row.currency, 'IDR') as CurrencyCode),
+    documentAmount: num(row.document_amount, num(row.document_amount_idr, 0)),
+    documentAmountIdr: num(row.document_amount_idr, 0),
+    triggerReasons: Array.isArray(row.trigger_reasons)
+      ? (row.trigger_reasons as ApprovalTriggerReason[])
+      : [],
+    triggerSummary: str(row.trigger_summary),
+    maxDiscountPercent: num(row.max_discount_percent, 0),
+    customerCreditLimitIdr: num(row.customer_credit_limit_idr, 0),
+    customerOpenArIdr: num(row.customer_open_ar_idr, 0),
+    customerOverdueArIdr: num(row.customer_overdue_ar_idr, 0),
+    status: (str(row.status, 'Pending') as ApprovalRequestStatus),
+    requiredApproverRole,
+    requestedBy: row.requested_by ? str(row.requested_by) : '',
+    requestedByName: str(row.requested_by_name),
+    requestedByRole: normalizeUserRole(str(row.requested_by_role, 'Sales')),
+    requestedAt: iso(row.requested_at),
+    ...(row.decided_by ? { decidedBy: str(row.decided_by) } : {}),
+    ...(row.decided_by_name ? { decidedByName: str(row.decided_by_name) } : {}),
+    ...(row.decided_by_role ? { decidedByRole: normalizeUserRole(str(row.decided_by_role)) } : {}),
+    ...(row.decided_at ? { decidedAt: iso(row.decided_at) } : {}),
+    ...(row.decision_notes ? { decisionNotes: str(row.decision_notes) } : {}),
+    createdAt: iso(row.created_at),
+    updatedAt: iso(row.updated_at),
   };
 }
 
@@ -1755,10 +1852,17 @@ export async function markSeedCompletedInSupabase(
 // Initial Fetch + Realtime Sync Subscription
 // ============================================================================
 
+export const INITIAL_TRANSACTION_FETCH_LIMIT = 250;
+
 export async function fetchAllErpData(
   companyId: string,
-  options?: { includeUsers?: boolean; currentUserUid?: string }
+  options?: { includeUsers?: boolean; currentUserUid?: string; transactionLimit?: number }
 ): Promise<Partial<ErpState>> {
+  const txLimit = Math.max(
+    50,
+    Math.min(1000, Math.floor(options?.transactionLimit ?? INITIAL_TRANSACTION_FETCH_LIMIT))
+  );
+
   const [
     companyRes,
     profilesRes,
@@ -1769,7 +1873,6 @@ export async function fetchAllErpData(
     customersRes,
     productsRes,
     posRes,
-    poLogsRes,
     quotationsRes,
     sosRes,
     rfqsRes,
@@ -1777,7 +1880,6 @@ export async function fetchAllErpData(
     batchesRes,
     movementsRes,
     invoicesRes,
-    paymentsRes,
     coaRes,
     journalsRes,
     periodsRes,
@@ -1789,12 +1891,11 @@ export async function fetchAllErpData(
     sapPeriodsRes,
     glDetRes,
     grpoRes,
-    grpoItemsRes,
     doRes,
-    doItemsRes,
     costLayersRes,
     landedCostsRes,
-    landedAllocsRes,
+    approvalRulesRes,
+    approvalRequestsRes,
   ] = await Promise.all([
     supabase.from('companies').select('*').eq('id', companyId).maybeSingle(),
     options?.includeUsers
@@ -1803,36 +1904,33 @@ export async function fetchAllErpData(
     supabase.from('warehouses').select('*').eq('company_id', companyId).order('created_at', { ascending: true }),
     supabase.from('categories').select('*').eq('company_id', companyId).order('created_at', { ascending: true }),
     supabase.from('uoms').select('*').eq('company_id', companyId).order('created_at', { ascending: true }),
-    supabase.from('suppliers').select('*').eq('company_id', companyId).order('created_at', { ascending: false }),
-    supabase.from('customers').select('*').eq('company_id', companyId).order('created_at', { ascending: false }),
-    supabase.from('products').select('*').eq('company_id', companyId).order('created_at', { ascending: false }),
-    supabase.from('purchase_orders').select('*').eq('company_id', companyId).order('created_at', { ascending: false }),
-    supabase.from('purchase_order_logs').select('*').eq('company_id', companyId).order('timestamp', { ascending: true }),
-    supabase.from('sales_quotations').select('*').eq('company_id', companyId).order('created_at', { ascending: false }),
-    supabase.from('sales_orders').select('*').eq('company_id', companyId).order('created_at', { ascending: false }),
-    supabase.from('vendor_rfqs').select('*').eq('company_id', companyId).order('created_at', { ascending: false }),
-    supabase.from('goods_returns').select('*').eq('company_id', companyId).order('created_at', { ascending: false }),
-    supabase.from('inventory_batches').select('*').eq('company_id', companyId).order('created_at', { ascending: false }),
-    supabase.from('stock_movements').select('*').eq('company_id', companyId).order('created_at', { ascending: false }),
-    supabase.from('invoices').select('*').eq('company_id', companyId).order('created_at', { ascending: false }),
-    supabase.from('invoice_payments').select('*').eq('company_id', companyId).order('paid_at', { ascending: true }),
+    supabase.from('suppliers').select('*').eq('company_id', companyId).order('created_at', { ascending: false }).limit(txLimit * 2),
+    supabase.from('customers').select('*').eq('company_id', companyId).order('created_at', { ascending: false }).limit(txLimit * 2),
+    supabase.from('products').select('*').eq('company_id', companyId).order('created_at', { ascending: false }).limit(txLimit * 2),
+    supabase.from('purchase_orders').select('*').eq('company_id', companyId).order('created_at', { ascending: false }).limit(txLimit),
+    supabase.from('sales_quotations').select('*').eq('company_id', companyId).order('created_at', { ascending: false }).limit(txLimit),
+    supabase.from('sales_orders').select('*').eq('company_id', companyId).order('created_at', { ascending: false }).limit(txLimit),
+    supabase.from('vendor_rfqs').select('*').eq('company_id', companyId).order('created_at', { ascending: false }).limit(txLimit),
+    supabase.from('goods_returns').select('*').eq('company_id', companyId).order('created_at', { ascending: false }).limit(txLimit),
+    supabase.from('inventory_batches').select('*').eq('company_id', companyId).order('created_at', { ascending: false }).limit(txLimit),
+    supabase.from('stock_movements').select('*').eq('company_id', companyId).order('created_at', { ascending: false }).limit(txLimit),
+    supabase.from('invoices').select('*').eq('company_id', companyId).order('created_at', { ascending: false }).limit(txLimit),
     supabase.from('chart_of_accounts').select('*').eq('company_id', companyId).order('code', { ascending: true }),
-    supabase.from('journal_entries').select('*').eq('company_id', companyId).order('created_at', { ascending: false }),
+    supabase.from('journal_entries').select('*').eq('company_id', companyId).order('created_at', { ascending: false }).limit(txLimit),
     supabase.from('accounting_period_locks').select('*').eq('company_id', companyId).order('period_key', { ascending: false }),
     supabase.from('monthly_budgets').select('*').eq('company_id', companyId).order('period_key', { ascending: false }),
-    supabase.from('audit_logs').select('*').eq('company_id', companyId).order('created_at', { ascending: false }).limit(500),
+    supabase.from('audit_logs').select('*').eq('company_id', companyId).order('created_at', { ascending: false }).limit(txLimit),
     supabase.from('notifications').select('*').eq('company_id', companyId).order('created_at', { ascending: false }).limit(200),
     supabase.from('catalog_categories').select('*').eq('company_id', companyId).order('sort_order', { ascending: true }),
-    supabase.from('catalog_items').select('*').eq('company_id', companyId).order('sort_order', { ascending: true }),
+    supabase.from('catalog_items').select('*').eq('company_id', companyId).order('sort_order', { ascending: true }).limit(txLimit * 2),
     supabase.from('accounting_periods').select('*').eq('company_id', companyId).order('start_date', { ascending: false }),
     supabase.from('gl_account_determinations').select('*').eq('company_id', companyId).maybeSingle(),
-    supabase.from('goods_receipts').select('*').eq('company_id', companyId).order('created_at', { ascending: false }),
-    supabase.from('goods_receipt_items').select('*').eq('company_id', companyId).order('po_item_index', { ascending: true }),
-    supabase.from('delivery_orders').select('*').eq('company_id', companyId).order('created_at', { ascending: false }),
-    supabase.from('delivery_order_items').select('*').eq('company_id', companyId).order('so_item_index', { ascending: true }),
-    supabase.from('inventory_cost_layers').select('*').eq('company_id', companyId).order('layer_date', { ascending: true }),
-    supabase.from('landed_costs').select('*').eq('company_id', companyId).order('created_at', { ascending: false }),
-    supabase.from('landed_cost_allocations').select('*').eq('company_id', companyId),
+    supabase.from('goods_receipts').select('*').eq('company_id', companyId).order('created_at', { ascending: false }).limit(txLimit),
+    supabase.from('delivery_orders').select('*').eq('company_id', companyId).order('created_at', { ascending: false }).limit(txLimit),
+    supabase.from('inventory_cost_layers').select('*').eq('company_id', companyId).order('layer_date', { ascending: true }).limit(txLimit * 2),
+    supabase.from('landed_costs').select('*').eq('company_id', companyId).order('created_at', { ascending: false }).limit(txLimit),
+    supabase.from('approval_rules').select('*').eq('company_id', companyId).order('rule_code', { ascending: true }),
+    supabase.from('approval_requests').select('*').eq('company_id', companyId).order('requested_at', { ascending: false }).limit(txLimit),
   ]);
 
   throwIfError(companyRes.error, 'companies');
@@ -1844,7 +1942,6 @@ export async function fetchAllErpData(
   throwIfError(customersRes.error, 'customers');
   throwIfError(productsRes.error, 'products');
   throwIfError(posRes.error, 'purchase_orders');
-  throwIfError(poLogsRes.error, 'purchase_order_logs');
   throwIfError(quotationsRes.error, 'sales_quotations');
   throwIfError(sosRes.error, 'sales_orders');
   throwIfError(rfqsRes.error, 'vendor_rfqs');
@@ -1852,7 +1949,6 @@ export async function fetchAllErpData(
   throwIfError(batchesRes.error, 'inventory_batches');
   throwIfError(movementsRes.error, 'stock_movements');
   throwIfError(invoicesRes.error, 'invoices');
-  throwIfError(paymentsRes.error, 'invoice_payments');
   throwIfError(coaRes.error, 'chart_of_accounts');
   throwIfError(journalsRes.error, 'journal_entries');
   throwIfError(periodsRes.error, 'accounting_period_locks');
@@ -1874,20 +1970,84 @@ export async function fetchAllErpData(
   if (grpoRes.error && !isTableMissingError(grpoRes.error)) {
     throwIfError(grpoRes.error, 'goods_receipts');
   }
-  if (grpoItemsRes.error && !isTableMissingError(grpoItemsRes.error)) {
-    throwIfError(grpoItemsRes.error, 'goods_receipt_items');
-  }
   if (doRes.error && !isTableMissingError(doRes.error)) {
     throwIfError(doRes.error, 'delivery_orders');
-  }
-  if (doItemsRes.error && !isTableMissingError(doItemsRes.error)) {
-    throwIfError(doItemsRes.error, 'delivery_order_items');
   }
   if (costLayersRes.error && !isTableMissingError(costLayersRes.error)) {
     throwIfError(costLayersRes.error, 'inventory_cost_layers');
   }
   if (landedCostsRes.error && !isTableMissingError(landedCostsRes.error)) {
     throwIfError(landedCostsRes.error, 'landed_costs');
+  }
+  if (approvalRulesRes.error && !isTableMissingError(approvalRulesRes.error)) {
+    throwIfError(approvalRulesRes.error, 'approval_rules');
+  }
+  if (approvalRequestsRes.error && !isTableMissingError(approvalRequestsRes.error)) {
+    throwIfError(approvalRequestsRes.error, 'approval_requests');
+  }
+
+  // Hydrate child rows only for the fetched parent page IDs (prevents full child table scans)
+  const poIds = (posRes.data || []).map((r) => str((r as Record<string, unknown>).id)).filter(Boolean);
+  const invIds = (invoicesRes.data || []).map((r) => str((r as Record<string, unknown>).id)).filter(Boolean);
+  const grpoIds = !grpoRes.error
+    ? (grpoRes.data || []).map((r) => str((r as Record<string, unknown>).id)).filter(Boolean)
+    : [];
+  const doIds = !doRes.error
+    ? (doRes.data || []).map((r) => str((r as Record<string, unknown>).id)).filter(Boolean)
+    : [];
+  const landedCostIds = !landedCostsRes.error
+    ? (landedCostsRes.data || []).map((r) => str((r as Record<string, unknown>).id)).filter(Boolean)
+    : [];
+
+  const [poLogsRes, paymentsRes, grpoItemsRes, doItemsRes, landedAllocsRes] = await Promise.all([
+    poIds.length > 0
+      ? supabase
+          .from('purchase_order_logs')
+          .select('*')
+          .eq('company_id', companyId)
+          .in('purchase_order_id', poIds)
+          .order('timestamp', { ascending: true })
+      : Promise.resolve({ data: [], error: null }),
+    invIds.length > 0
+      ? supabase
+          .from('invoice_payments')
+          .select('*')
+          .eq('company_id', companyId)
+          .in('invoice_id', invIds)
+          .order('paid_at', { ascending: true })
+      : Promise.resolve({ data: [], error: null }),
+    grpoIds.length > 0
+      ? supabase
+          .from('goods_receipt_items')
+          .select('*')
+          .eq('company_id', companyId)
+          .in('goods_receipt_id', grpoIds)
+          .order('po_item_index', { ascending: true })
+      : Promise.resolve({ data: [], error: null }),
+    doIds.length > 0
+      ? supabase
+          .from('delivery_order_items')
+          .select('*')
+          .eq('company_id', companyId)
+          .in('delivery_order_id', doIds)
+          .order('so_item_index', { ascending: true })
+      : Promise.resolve({ data: [], error: null }),
+    landedCostIds.length > 0
+      ? supabase
+          .from('landed_cost_allocations')
+          .select('*')
+          .eq('company_id', companyId)
+          .in('landed_cost_id', landedCostIds)
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+
+  throwIfError(poLogsRes.error, 'purchase_order_logs');
+  throwIfError(paymentsRes.error, 'invoice_payments');
+  if (grpoItemsRes.error && !isTableMissingError(grpoItemsRes.error)) {
+    throwIfError(grpoItemsRes.error, 'goods_receipt_items');
+  }
+  if (doItemsRes.error && !isTableMissingError(doItemsRes.error)) {
+    throwIfError(doItemsRes.error, 'delivery_order_items');
   }
   if (landedAllocsRes.error && !isTableMissingError(landedAllocsRes.error)) {
     throwIfError(landedAllocsRes.error, 'landed_cost_allocations');
@@ -1984,14 +2144,24 @@ export async function fetchAllErpData(
     budgets: (budgetsRes.data || []).map((r) => mapBudgetRow(r as Record<string, unknown>)),
     auditLogs: (auditsRes.data || []).map((r) => mapAuditRow(r as Record<string, unknown>)),
     notifications: (notifsRes.data || []).map((r) => mapNotificationRow(r as Record<string, unknown>)),
+    approvalRules: approvalRulesRes.error
+      ? []
+      : (approvalRulesRes.data || []).map((r) => mapApprovalRuleRow(r as Record<string, unknown>)),
+    approvalRequests: approvalRequestsRes.error
+      ? []
+      : (approvalRequestsRes.data || []).map((r) => mapApprovalRequestRow(r as Record<string, unknown>)),
   };
 }
 
 export async function refreshErpTables(
   companyId: string,
   tables: ErpTableName[],
-  options?: { includeUsers?: boolean; currentUserUid?: string }
+  options?: { includeUsers?: boolean; currentUserUid?: string; transactionLimit?: number }
 ): Promise<Partial<ErpState>> {
+  const txLimit = Math.max(
+    50,
+    Math.min(1000, Math.floor(options?.transactionLimit ?? INITIAL_TRANSACTION_FETCH_LIMIT))
+  );
   const tableSet = new Set<ErpTableName>(tables);
   const partial: Partial<ErpState> = {};
   const tasks: Promise<void>[] = [];
@@ -2046,7 +2216,7 @@ export async function refreshErpTables(
   if (tableSet.has('suppliers')) {
     tasks.push(
       (async () => {
-        const res = await supabase.from('suppliers').select('*').eq('company_id', companyId).order('created_at', { ascending: false });
+        const res = await supabase.from('suppliers').select('*').eq('company_id', companyId).order('created_at', { ascending: false }).limit(txLimit * 2);
         throwIfError(res.error, 'suppliers');
         partial.suppliers = (res.data || []).map((r) => mapSupplierRow(r as Record<string, unknown>));
       })()
@@ -2055,7 +2225,7 @@ export async function refreshErpTables(
   if (tableSet.has('customers')) {
     tasks.push(
       (async () => {
-        const res = await supabase.from('customers').select('*').eq('company_id', companyId).order('created_at', { ascending: false });
+        const res = await supabase.from('customers').select('*').eq('company_id', companyId).order('created_at', { ascending: false }).limit(txLimit * 2);
         throwIfError(res.error, 'customers');
         partial.customers = (res.data || []).map((r) => mapCustomerRow(r as Record<string, unknown>));
       })()
@@ -2064,7 +2234,7 @@ export async function refreshErpTables(
   if (tableSet.has('products')) {
     tasks.push(
       (async () => {
-        const res = await supabase.from('products').select('*').eq('company_id', companyId).order('created_at', { ascending: false });
+        const res = await supabase.from('products').select('*').eq('company_id', companyId).order('created_at', { ascending: false }).limit(txLimit * 2);
         throwIfError(res.error, 'products');
         partial.products = (res.data || []).map((r) => mapProductRow(r as Record<string, unknown>));
       })()
@@ -2073,11 +2243,23 @@ export async function refreshErpTables(
   if (tableSet.has('purchase_orders') || tableSet.has('purchase_order_logs')) {
     tasks.push(
       (async () => {
-        const [posRes, poLogsRes] = await Promise.all([
-          supabase.from('purchase_orders').select('*').eq('company_id', companyId).order('created_at', { ascending: false }),
-          supabase.from('purchase_order_logs').select('*').eq('company_id', companyId).order('timestamp', { ascending: true }),
-        ]);
+        const posRes = await supabase
+          .from('purchase_orders')
+          .select('*')
+          .eq('company_id', companyId)
+          .order('created_at', { ascending: false })
+          .limit(txLimit);
         throwIfError(posRes.error, 'purchase_orders');
+        const poIds = (posRes.data || []).map((r) => str((r as Record<string, unknown>).id)).filter(Boolean);
+        const poLogsRes =
+          poIds.length > 0
+            ? await supabase
+                .from('purchase_order_logs')
+                .select('*')
+                .eq('company_id', companyId)
+                .in('purchase_order_id', poIds)
+                .order('timestamp', { ascending: true })
+            : { data: [], error: null };
         throwIfError(poLogsRes.error, 'purchase_order_logs');
         const logsByPo = new Map<string, OrderLog[]>();
         for (const row of poLogsRes.data || []) {
@@ -2093,7 +2275,7 @@ export async function refreshErpTables(
   if (tableSet.has('sales_quotations')) {
     tasks.push(
       (async () => {
-        const res = await supabase.from('sales_quotations').select('*').eq('company_id', companyId).order('created_at', { ascending: false });
+        const res = await supabase.from('sales_quotations').select('*').eq('company_id', companyId).order('created_at', { ascending: false }).limit(txLimit);
         throwIfError(res.error, 'sales_quotations');
         partial.salesQuotations = (res.data || []).map((r) => mapQuotationRow(r as Record<string, unknown>));
       })()
@@ -2102,7 +2284,7 @@ export async function refreshErpTables(
   if (tableSet.has('sales_orders')) {
     tasks.push(
       (async () => {
-        const res = await supabase.from('sales_orders').select('*').eq('company_id', companyId).order('created_at', { ascending: false });
+        const res = await supabase.from('sales_orders').select('*').eq('company_id', companyId).order('created_at', { ascending: false }).limit(txLimit);
         throwIfError(res.error, 'sales_orders');
         partial.salesOrders = (res.data || []).map((r) => mapSoRow(r as Record<string, unknown>));
       })()
@@ -2111,7 +2293,7 @@ export async function refreshErpTables(
   if (tableSet.has('vendor_rfqs')) {
     tasks.push(
       (async () => {
-        const res = await supabase.from('vendor_rfqs').select('*').eq('company_id', companyId).order('created_at', { ascending: false });
+        const res = await supabase.from('vendor_rfqs').select('*').eq('company_id', companyId).order('created_at', { ascending: false }).limit(txLimit);
         throwIfError(res.error, 'vendor_rfqs');
         partial.vendorRfqs = (res.data || []).map((r) => mapRfqRow(r as Record<string, unknown>));
       })()
@@ -2120,7 +2302,7 @@ export async function refreshErpTables(
   if (tableSet.has('goods_returns')) {
     tasks.push(
       (async () => {
-        const res = await supabase.from('goods_returns').select('*').eq('company_id', companyId).order('created_at', { ascending: false });
+        const res = await supabase.from('goods_returns').select('*').eq('company_id', companyId).order('created_at', { ascending: false }).limit(txLimit);
         throwIfError(res.error, 'goods_returns');
         partial.goodsReturns = (res.data || []).map((r) => mapGoodsReturnRow(r as Record<string, unknown>));
       })()
@@ -2129,7 +2311,7 @@ export async function refreshErpTables(
   if (tableSet.has('inventory_batches')) {
     tasks.push(
       (async () => {
-        const res = await supabase.from('inventory_batches').select('*').eq('company_id', companyId).order('created_at', { ascending: false });
+        const res = await supabase.from('inventory_batches').select('*').eq('company_id', companyId).order('created_at', { ascending: false }).limit(txLimit);
         throwIfError(res.error, 'inventory_batches');
         partial.inventoryBatches = (res.data || []).map((r) => mapBatchRow(r as Record<string, unknown>));
       })()
@@ -2138,7 +2320,7 @@ export async function refreshErpTables(
   if (tableSet.has('stock_movements')) {
     tasks.push(
       (async () => {
-        const res = await supabase.from('stock_movements').select('*').eq('company_id', companyId).order('created_at', { ascending: false });
+        const res = await supabase.from('stock_movements').select('*').eq('company_id', companyId).order('created_at', { ascending: false }).limit(txLimit);
         throwIfError(res.error, 'stock_movements');
         partial.stockMovements = (res.data || []).map((r) => mapStockMovementRow(r as Record<string, unknown>));
       })()
@@ -2147,11 +2329,23 @@ export async function refreshErpTables(
   if (tableSet.has('invoices') || tableSet.has('invoice_payments')) {
     tasks.push(
       (async () => {
-        const [invRes, payRes] = await Promise.all([
-          supabase.from('invoices').select('*').eq('company_id', companyId).order('created_at', { ascending: false }),
-          supabase.from('invoice_payments').select('*').eq('company_id', companyId).order('paid_at', { ascending: true }),
-        ]);
+        const invRes = await supabase
+          .from('invoices')
+          .select('*')
+          .eq('company_id', companyId)
+          .order('created_at', { ascending: false })
+          .limit(txLimit);
         throwIfError(invRes.error, 'invoices');
+        const invIds = (invRes.data || []).map((r) => str((r as Record<string, unknown>).id)).filter(Boolean);
+        const payRes =
+          invIds.length > 0
+            ? await supabase
+                .from('invoice_payments')
+                .select('*')
+                .eq('company_id', companyId)
+                .in('invoice_id', invIds)
+                .order('paid_at', { ascending: true })
+            : { data: [], error: null };
         throwIfError(payRes.error, 'invoice_payments');
         const paymentsByInvoice = new Map<string, InvoicePayment[]>();
         for (const row of payRes.data || []) {
@@ -2176,7 +2370,7 @@ export async function refreshErpTables(
   if (tableSet.has('journal_entries')) {
     tasks.push(
       (async () => {
-        const res = await supabase.from('journal_entries').select('*').eq('company_id', companyId).order('created_at', { ascending: false });
+        const res = await supabase.from('journal_entries').select('*').eq('company_id', companyId).order('created_at', { ascending: false }).limit(txLimit);
         throwIfError(res.error, 'journal_entries');
         partial.journalEntries = (res.data || []).map((r) => mapJournalRow(r as Record<string, unknown>));
       })()
@@ -2831,6 +3025,146 @@ export async function saveAndPostLandedCostRpc(params: {
   }
 }
 
+export async function upsertApprovalRuleInSupabase(
+  rule: ApprovalRule,
+  companyId: string
+): Promise<void> {
+  const { error } = await supabase.from('approval_rules').upsert(
+    {
+      id: rule.id,
+      company_id: companyId,
+      rule_code: rule.ruleCode,
+      rule_name: rule.ruleName,
+      document_type: rule.documentType,
+      trigger_type: rule.triggerType,
+      threshold_amount_idr: rule.thresholdAmountIdr,
+      max_discount_percent: rule.maxDiscountPercent,
+      role_max_discounts: rule.roleMaxDiscounts || {},
+      required_approver_role: rule.requiredApproverRole,
+      escalation_amount_idr: rule.escalationAmountIdr || 0,
+      active: rule.active,
+      description: rule.description || '',
+      updated_by: toNullableUuid(rule.updatedBy || undefined),
+      created_at: rule.createdAt,
+      updated_at: rule.updatedAt,
+    },
+    { onConflict: 'id' }
+  );
+  if (error && !isTableMissingError(error)) {
+    throwIfError(error, 'approval_rules.upsert');
+  }
+}
+
+export async function upsertApprovalRequestInSupabase(
+  request: ApprovalRequest,
+  companyId: string
+): Promise<void> {
+  const { error } = await supabase.from('approval_requests').upsert(
+    {
+      id: request.id,
+      company_id: companyId,
+      request_number: request.requestNumber,
+      document_type: request.documentType,
+      document_id: request.documentId,
+      document_number: request.documentNumber,
+      counterparty_id: toNullableUuid(request.counterpartyId || undefined),
+      counterparty_name: request.counterpartyName,
+      currency: request.currency || 'IDR',
+      document_amount: request.documentAmount,
+      document_amount_idr: request.documentAmountIdr,
+      trigger_reasons: request.triggerReasons,
+      trigger_summary: request.triggerSummary || '',
+      max_discount_percent: request.maxDiscountPercent || 0,
+      customer_credit_limit_idr: request.customerCreditLimitIdr || 0,
+      customer_open_ar_idr: request.customerOpenArIdr || 0,
+      customer_overdue_ar_idr: request.customerOverdueArIdr || 0,
+      status: request.status,
+      required_approver_role: request.requiredApproverRole,
+      requested_by: toNullableUuid(request.requestedBy || undefined),
+      requested_by_name: request.requestedByName,
+      requested_by_role: request.requestedByRole,
+      requested_at: request.requestedAt,
+      decided_by: toNullableUuid(request.decidedBy || undefined),
+      decided_by_name: request.decidedByName || null,
+      decided_by_role: request.decidedByRole || null,
+      decided_at: request.decidedAt || null,
+      decision_notes: request.decisionNotes || null,
+      created_at: request.createdAt,
+      updated_at: request.updatedAt,
+    },
+    { onConflict: 'id' }
+  );
+  if (error && !isTableMissingError(error)) {
+    throwIfError(error, 'approval_requests.upsert');
+  }
+}
+
+export async function processApprovalDecisionRpc(params: {
+  companyId: string;
+  request: ApprovalRequest;
+  decision: 'Approved' | 'Rejected';
+  decisionNotes?: string;
+  decidedBy: string;
+  decidedByName: string;
+  decidedByRole: string;
+}): Promise<void> {
+  const { companyId, request, decision, decisionNotes, decidedBy, decidedByName, decidedByRole } = params;
+  const rpcRes = await supabase.rpc('rpc_process_approval_decision', {
+    p_request_id: request.id,
+    p_decision: decision,
+    p_decision_notes: decisionNotes || '',
+  });
+
+  if (rpcRes.error) {
+    if (isRpcMissingError(rpcRes.error)) {
+      const now = new Date().toISOString();
+      await upsertApprovalRequestInSupabase(
+        {
+          ...request,
+          status: decision,
+          decidedBy,
+          decidedByName,
+          decidedByRole: normalizeUserRole(decidedByRole),
+          decidedAt: now,
+          decisionNotes: decisionNotes || '',
+          updatedAt: now,
+        },
+        companyId
+      );
+      return;
+    }
+    throwIfError(rpcRes.error, 'rpc_process_approval_decision');
+  }
+}
+
+export async function enrichFieldAuditLogInSupabase(params: {
+  auditId: string;
+  companyId: string;
+  tableName?: string;
+  recordId?: string;
+  changedFields?: Record<string, AuditChangedFieldValue>;
+  userId?: string;
+}): Promise<void> {
+  const patch: Record<string, unknown> = {};
+  if (params.tableName) patch.table_name = params.tableName;
+  if (params.recordId) patch.record_id = params.recordId;
+  if (params.changedFields && Object.keys(params.changedFields).length > 0) {
+    patch.changed_fields = params.changedFields;
+  }
+  if (params.userId) patch.user_id = toNullableUuid(params.userId);
+  if (Object.keys(patch).length === 0) return;
+
+  const { error } = await supabase
+    .from('audit_logs')
+    .update(patch)
+    .eq('id', params.auditId)
+    .eq('company_id', params.companyId);
+  // Ignore missing column errors when Stage 4 SQL migration hasn't been applied yet
+  if (error && !/column .* does not exist|schema cache/i.test(error.message)) {
+    throwIfError(error, 'audit_logs.enrichFieldAudit');
+  }
+}
+
 // ============================================================================
 // CRUD Operations (Direct PostgreSQL via Supabase JS Client)
 // ============================================================================
@@ -3240,7 +3574,7 @@ export async function seedInitialDataToSupabase(
   await upsertBatch('accounting_period_locks', seed.periodClosings as unknown as Array<Record<string, unknown>>);
   await upsertBatch('monthly_budgets', seed.budgets as unknown as Array<Record<string, unknown>>);
 
-  // 5. Audit Logs, Notifications & E-Katalog Showcase
+  // 5. Audit Logs, Notifications, E-Katalog Showcase & Stage 4 Approvals
   await upsertBatch('audit_logs', seed.auditLogs as unknown as Array<Record<string, unknown>>);
   await upsertBatch('notifications', seed.notifications as unknown as Array<Record<string, unknown>>);
   try {
@@ -3248,6 +3582,16 @@ export async function seedInitialDataToSupabase(
     await upsertBatch('catalog_items', seed.catalogItems as unknown as Array<Record<string, unknown>>);
   } catch (err) {
     console.warn('[Seed catalog warning]', err);
+  }
+  try {
+    for (const rule of seed.approvalRules) {
+      await upsertApprovalRuleInSupabase(rule, companyId);
+    }
+    for (const req of seed.approvalRequests) {
+      await upsertApprovalRequestInSupabase(req, companyId);
+    }
+  } catch (err) {
+    console.warn('[Seed approval warning]', err);
   }
 
   // 6. Update company metadata & mark initial seed complete
@@ -3267,4 +3611,563 @@ export async function seedInitialDataToSupabase(
 
   return true;
 }
+
+// ============================================================================
+// Server-Side Pagination, Filtering & Debounced Search Engine (100k+ Scale)
+// ============================================================================
+
+export type ServerPaginatedCollectionKey =
+  | 'products'
+  | 'suppliers'
+  | 'customers'
+  | 'purchaseOrders'
+  | 'salesOrders'
+  | 'salesQuotations'
+  | 'vendorRfqs'
+  | 'goodsReturns'
+  | 'inventoryBatches'
+  | 'stockMovements'
+  | 'invoices'
+  | 'journalEntries'
+  | 'auditLogs'
+  | 'goodsReceipts'
+  | 'deliveryOrders'
+  | 'landedCosts'
+  | 'approvalRequests';
+
+export type ServerPeriodFilter = 'all' | 'month' | '30d' | '90d';
+
+export interface ServerQueryParams {
+  companyId: string;
+  collection: ServerPaginatedCollectionKey;
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  status?: string;
+  periodPreset?: ServerPeriodFilter;
+  dateFrom?: string;
+  dateTo?: string;
+  ledgerType?: 'AP' | 'AR' | 'ALL';
+  returnType?: 'PURCHASE_RETURN' | 'SALES_RETURN' | 'ALL';
+  warehouseId?: string;
+  journalType?: string;
+  sortField?: string;
+  sortAsc?: boolean;
+}
+
+export interface ServerPaginatedResult<T> {
+  items: T[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  from: number;
+  to: number;
+}
+
+export interface ServerCollectionDescriptor {
+  table: string;
+  defaultSortField: string;
+  defaultSortAsc: boolean;
+  dateColumn: string;
+  statusColumn?: string;
+  warehouseColumn?: string;
+  searchColumns: string[];
+  allowedSortFields: string[];
+}
+
+const SERVER_COLLECTION_DESCRIPTORS: Record<
+  ServerPaginatedCollectionKey,
+  ServerCollectionDescriptor
+> = {
+  products: {
+    table: 'products',
+    defaultSortField: 'created_at',
+    defaultSortAsc: false,
+    dateColumn: 'created_at',
+    searchColumns: ['sku', 'name', 'brand', 'category_name', 'sub_category_name'],
+    allowedSortFields: ['created_at', 'name', 'sku', 'buy_price', 'sell_price'],
+  },
+  suppliers: {
+    table: 'suppliers',
+    defaultSortField: 'created_at',
+    defaultSortAsc: false,
+    dateColumn: 'created_at',
+    statusColumn: 'verification_status',
+    searchColumns: ['code', 'name', 'vendor_category', 'email', 'contact_person'],
+    allowedSortFields: ['created_at', 'name', 'code'],
+  },
+  customers: {
+    table: 'customers',
+    defaultSortField: 'created_at',
+    defaultSortAsc: false,
+    dateColumn: 'created_at',
+    statusColumn: 'verification_status',
+    searchColumns: ['code', 'name', 'email', 'contact_person'],
+    allowedSortFields: ['created_at', 'name', 'code', 'credit_limit'],
+  },
+  purchaseOrders: {
+    table: 'purchase_orders',
+    defaultSortField: 'created_at',
+    defaultSortAsc: false,
+    dateColumn: 'created_at',
+    statusColumn: 'status',
+    warehouseColumn: 'warehouse_id',
+    searchColumns: ['po_number', 'supplier_name', 'warehouse_name', 'notes'],
+    allowedSortFields: ['created_at', 'po_number', 'total_amount', 'expected_date'],
+  },
+  salesOrders: {
+    table: 'sales_orders',
+    defaultSortField: 'created_at',
+    defaultSortAsc: false,
+    dateColumn: 'created_at',
+    statusColumn: 'status',
+    warehouseColumn: 'warehouse_id',
+    searchColumns: ['so_number', 'customer_name', 'invoice_number', 'warehouse_name'],
+    allowedSortFields: ['created_at', 'so_number', 'total_amount', 'due_date'],
+  },
+  salesQuotations: {
+    table: 'sales_quotations',
+    defaultSortField: 'created_at',
+    defaultSortAsc: false,
+    dateColumn: 'created_at',
+    statusColumn: 'status',
+    warehouseColumn: 'warehouse_id',
+    searchColumns: ['quotation_number', 'customer_name', 'converted_so_number'],
+    allowedSortFields: ['created_at', 'quotation_number', 'total_amount'],
+  },
+  vendorRfqs: {
+    table: 'vendor_rfqs',
+    defaultSortField: 'created_at',
+    defaultSortAsc: false,
+    dateColumn: 'created_at',
+    statusColumn: 'status',
+    warehouseColumn: 'warehouse_id',
+    searchColumns: ['rfq_number', 'title', 'warehouse_name', 'awarded_po_number'],
+    allowedSortFields: ['created_at', 'rfq_number', 'deadline_date'],
+  },
+  goodsReturns: {
+    table: 'goods_returns',
+    defaultSortField: 'created_at',
+    defaultSortAsc: false,
+    dateColumn: 'created_at',
+    statusColumn: 'status',
+    warehouseColumn: 'warehouse_id',
+    searchColumns: ['return_number', 'reference_order_number', 'counterparty_name'],
+    allowedSortFields: ['created_at', 'return_number', 'return_date', 'total_amount'],
+  },
+  inventoryBatches: {
+    table: 'inventory_batches',
+    defaultSortField: 'created_at',
+    defaultSortAsc: false,
+    dateColumn: 'created_at',
+    statusColumn: 'status',
+    warehouseColumn: 'warehouse_id',
+    searchColumns: ['product_sku', 'product_name', 'batch_number', 'serial_number', 'warehouse_name'],
+    allowedSortFields: ['created_at', 'expiry_date', 'qty'],
+  },
+  stockMovements: {
+    table: 'stock_movements',
+    defaultSortField: 'created_at',
+    defaultSortAsc: false,
+    dateColumn: 'created_at',
+    statusColumn: 'type',
+    warehouseColumn: 'warehouse_id',
+    searchColumns: ['movement_number', 'reference_number', 'product_sku', 'product_name', 'warehouse_name'],
+    allowedSortFields: ['created_at', 'movement_number', 'quantity_delta'],
+  },
+  invoices: {
+    table: 'invoices',
+    defaultSortField: 'created_at',
+    defaultSortAsc: false,
+    dateColumn: 'issue_date',
+    statusColumn: 'status',
+    searchColumns: ['invoice_number', 'counterparty_name', 'reference_order_number', 'tax_invoice_number'],
+    allowedSortFields: ['created_at', 'issue_date', 'due_date', 'total_amount', 'balance_due'],
+  },
+  journalEntries: {
+    table: 'journal_entries',
+    defaultSortField: 'created_at',
+    defaultSortAsc: false,
+    dateColumn: 'entry_date',
+    statusColumn: 'status',
+    searchColumns: ['entry_number', 'description', 'reference_number', 'source_module'],
+    allowedSortFields: ['created_at', 'entry_date', 'entry_number', 'total_debit_idr'],
+  },
+  auditLogs: {
+    table: 'audit_logs',
+    defaultSortField: 'created_at',
+    defaultSortAsc: false,
+    dateColumn: 'created_at',
+    statusColumn: 'module',
+    searchColumns: ['module', 'action', 'target_label', 'actor_email', 'details'],
+    allowedSortFields: ['created_at', 'module', 'action'],
+  },
+  goodsReceipts: {
+    table: 'goods_receipts',
+    defaultSortField: 'created_at',
+    defaultSortAsc: false,
+    dateColumn: 'receipt_date',
+    statusColumn: 'status',
+    warehouseColumn: 'warehouse_id',
+    searchColumns: ['grpo_number', 'purchase_order_number', 'supplier_name', 'warehouse_name'],
+    allowedSortFields: ['created_at', 'receipt_date', 'grpo_number', 'total_amount'],
+  },
+  deliveryOrders: {
+    table: 'delivery_orders',
+    defaultSortField: 'created_at',
+    defaultSortAsc: false,
+    dateColumn: 'delivery_date',
+    statusColumn: 'status',
+    warehouseColumn: 'warehouse_id',
+    searchColumns: ['do_number', 'sales_order_number', 'customer_name', 'warehouse_name'],
+    allowedSortFields: ['created_at', 'delivery_date', 'do_number', 'total_amount'],
+  },
+  landedCosts: {
+    table: 'landed_costs',
+    defaultSortField: 'created_at',
+    defaultSortAsc: false,
+    dateColumn: 'posting_date',
+    statusColumn: 'status',
+    searchColumns: ['landed_cost_number', 'goods_receipt_number', 'vendor_name', 'reference_bill_no'],
+    allowedSortFields: ['created_at', 'posting_date', 'total_landed_cost_idr'],
+  },
+  approvalRequests: {
+    table: 'approval_requests',
+    defaultSortField: 'requested_at',
+    defaultSortAsc: false,
+    dateColumn: 'requested_at',
+    statusColumn: 'status',
+    searchColumns: ['request_number', 'document_number', 'counterparty_name', 'trigger_summary'],
+    allowedSortFields: ['requested_at', 'document_amount_idr', 'status'],
+  },
+};
+
+export function sanitizePostgrestSearchTerm(raw?: string): string {
+  if (!raw || typeof raw !== 'string') return '';
+  return raw
+    .replace(/[,()*%'"\\]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 100);
+}
+
+export function calculatePaginationRange(
+  pageInput: number = 1,
+  pageSizeInput: number = 25,
+  totalCountInput: number = 0
+): {
+  page: number;
+  pageSize: number;
+  from: number;
+  to: number;
+  totalPages: number;
+} {
+  const pageSize = Math.max(1, Math.min(200, Math.floor(Number(pageSizeInput) || 25)));
+  const safeTotal = Math.max(0, Math.floor(Number(totalCountInput) || 0));
+  const totalPages = Math.max(1, Math.ceil(safeTotal / pageSize));
+  const rawPage = Math.max(1, Math.floor(Number(pageInput) || 1));
+  const page = safeTotal > 0 ? Math.min(rawPage, totalPages) : rawPage;
+  const from = (page - 1) * pageSize;
+  const to = from + pageSize - 1;
+  return { page, pageSize, from, to, totalPages };
+}
+
+export function resolvePeriodDateCutoffIso(
+  preset?: ServerPeriodFilter,
+  now: Date = new Date()
+): string | null {
+  if (!preset || preset === 'all') return null;
+  if (preset === 'month') {
+    const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 0, 0, 0));
+    return start.toISOString();
+  }
+  const days = preset === '30d' ? 30 : 90;
+  const cutoff = new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
+  return cutoff.toISOString();
+}
+
+export function buildServerCollectionPlan(
+  params: Omit<ServerQueryParams, 'companyId'>,
+  now: Date = new Date()
+) {
+  const descriptor = SERVER_COLLECTION_DESCRIPTORS[params.collection];
+  const { page, pageSize, from, to } = calculatePaginationRange(
+    params.page ?? 1,
+    params.pageSize ?? 25,
+    0
+  );
+  const normalizedSearch = sanitizePostgrestSearchTerm(params.search);
+  const sortField =
+    params.sortField && descriptor.allowedSortFields.includes(params.sortField)
+      ? params.sortField
+      : descriptor.defaultSortField;
+  const sortAsc = params.sortAsc ?? descriptor.defaultSortAsc;
+  const periodCutoffIso = resolvePeriodDateCutoffIso(params.periodPreset, now);
+
+  const orSearchClause =
+    normalizedSearch && descriptor.searchColumns.length > 0
+      ? descriptor.searchColumns.map((col) => `${col}.ilike.%${normalizedSearch}%`).join(',')
+      : null;
+
+  return {
+    table: descriptor.table,
+    descriptor,
+    page,
+    pageSize,
+    from,
+    to,
+    sortField,
+    sortAsc,
+    normalizedSearch,
+    orSearchClause,
+    periodCutoffIso,
+    statusFilter:
+      params.status && params.status !== 'ALL' && descriptor.statusColumn
+        ? { column: descriptor.statusColumn, value: params.status }
+        : null,
+    warehouseFilter:
+      params.warehouseId && params.warehouseId !== 'ALL' && descriptor.warehouseColumn
+        ? { column: descriptor.warehouseColumn, value: params.warehouseId }
+        : null,
+  };
+}
+
+export async function fetchPaginatedErpCollection<T = Record<string, unknown>>(
+  params: ServerQueryParams
+): Promise<ServerPaginatedResult<T>> {
+  const plan = buildServerCollectionPlan(params);
+
+  let query = supabase
+    .from(plan.table)
+    .select('*', { count: 'exact' })
+    .eq('company_id', params.companyId);
+
+  if (plan.statusFilter) {
+    query = query.eq(plan.statusFilter.column, plan.statusFilter.value);
+  }
+  if (plan.warehouseFilter) {
+    query = query.eq(plan.warehouseFilter.column, plan.warehouseFilter.value);
+  }
+  if (params.collection === 'invoices' && params.ledgerType && params.ledgerType !== 'ALL') {
+    query = query.eq('ledger_type', params.ledgerType);
+  }
+  if (params.collection === 'goodsReturns' && params.returnType && params.returnType !== 'ALL') {
+    query = query.eq('return_type', params.returnType);
+  }
+  if (params.collection === 'journalEntries' && params.journalType && params.journalType !== 'ALL') {
+    query = query.eq('journal_type', params.journalType);
+  }
+
+  const effectiveDateFrom =
+    params.dateFrom && params.dateFrom.trim()
+      ? params.dateFrom.trim()
+      : plan.periodCutoffIso
+        ? plan.descriptor.dateColumn.endsWith('_date')
+          ? plan.periodCutoffIso.slice(0, 10)
+          : plan.periodCutoffIso
+        : null;
+  if (effectiveDateFrom) {
+    query = query.gte(plan.descriptor.dateColumn, effectiveDateFrom);
+  }
+  if (params.dateTo && params.dateTo.trim()) {
+    query = query.lte(plan.descriptor.dateColumn, params.dateTo.trim());
+  }
+  if (plan.orSearchClause) {
+    query = query.or(plan.orSearchClause);
+  }
+
+  query = query
+    .order(plan.sortField, { ascending: plan.sortAsc })
+    .range(plan.from, plan.to);
+
+  const res = await query;
+  if (res.error) {
+    if (
+      isTableMissingError(res.error) &&
+      ['goodsReceipts', 'deliveryOrders', 'landedCosts', 'approvalRequests'].includes(
+        params.collection
+      )
+    ) {
+      return {
+        items: [],
+        totalCount: 0,
+        page: 1,
+        pageSize: plan.pageSize,
+        totalPages: 1,
+        from: 0,
+        to: 0,
+      };
+    }
+    throwIfError(res.error, `${plan.table}.paginated`);
+  }
+
+  const rows = (res.data || []) as Array<Record<string, unknown>>;
+  const totalCount = res.count ?? rows.length;
+  const rangeMeta = calculatePaginationRange(plan.page, plan.pageSize, totalCount);
+  const pageIds = rows.map((r) => str(r.id)).filter(Boolean);
+
+  let mappedItems: unknown[] = [];
+
+  switch (params.collection) {
+    case 'products':
+      mappedItems = rows.map(mapProductRow);
+      break;
+    case 'suppliers':
+      mappedItems = rows.map(mapSupplierRow);
+      break;
+    case 'customers':
+      mappedItems = rows.map(mapCustomerRow);
+      break;
+    case 'purchaseOrders': {
+      const logsByPo = new Map<string, OrderLog[]>();
+      if (pageIds.length > 0) {
+        const logsRes = await supabase
+          .from('purchase_order_logs')
+          .select('*')
+          .eq('company_id', params.companyId)
+          .in('purchase_order_id', pageIds)
+          .order('timestamp', { ascending: true });
+        throwIfError(logsRes.error, 'purchase_order_logs.paginated');
+        for (const r of logsRes.data || []) {
+          const poId = str((r as Record<string, unknown>).purchase_order_id);
+          const list = logsByPo.get(poId) || [];
+          list.push(mapPoLogRow(r as Record<string, unknown>));
+          logsByPo.set(poId, list);
+        }
+      }
+      mappedItems = rows.map((r) => mapPoRow(r, logsByPo));
+      break;
+    }
+    case 'salesOrders':
+      mappedItems = rows.map(mapSoRow);
+      break;
+    case 'salesQuotations':
+      mappedItems = rows.map(mapQuotationRow);
+      break;
+    case 'vendorRfqs':
+      mappedItems = rows.map(mapRfqRow);
+      break;
+    case 'goodsReturns':
+      mappedItems = rows.map(mapGoodsReturnRow);
+      break;
+    case 'inventoryBatches':
+      mappedItems = rows.map(mapBatchRow);
+      break;
+    case 'stockMovements':
+      mappedItems = rows.map(mapStockMovementRow);
+      break;
+    case 'invoices': {
+      const payByInv = new Map<string, InvoicePayment[]>();
+      if (pageIds.length > 0) {
+        const payRes = await supabase
+          .from('invoice_payments')
+          .select('*')
+          .eq('company_id', params.companyId)
+          .in('invoice_id', pageIds)
+          .order('paid_at', { ascending: true });
+        throwIfError(payRes.error, 'invoice_payments.paginated');
+        for (const r of payRes.data || []) {
+          const invId = str((r as Record<string, unknown>).invoice_id);
+          const list = payByInv.get(invId) || [];
+          list.push(mapInvoicePaymentRow(r as Record<string, unknown>));
+          payByInv.set(invId, list);
+        }
+      }
+      mappedItems = rows.map((r) => mapInvoiceRow(r, payByInv));
+      break;
+    }
+    case 'journalEntries':
+      mappedItems = rows.map(mapJournalRow);
+      break;
+    case 'auditLogs':
+      mappedItems = rows.map(mapAuditRow);
+      break;
+    case 'goodsReceipts': {
+      const itemsByGrpo = new Map<string, GoodsReceiptItem[]>();
+      if (pageIds.length > 0) {
+        const grItemsRes = await supabase
+          .from('goods_receipt_items')
+          .select('*')
+          .eq('company_id', params.companyId)
+          .in('goods_receipt_id', pageIds)
+          .order('po_item_index', { ascending: true });
+        if (grItemsRes.error && !isTableMissingError(grItemsRes.error)) {
+          throwIfError(grItemsRes.error, 'goods_receipt_items.paginated');
+        }
+        if (!grItemsRes.error) {
+          for (const r of grItemsRes.data || []) {
+            const grId = str((r as Record<string, unknown>).goods_receipt_id);
+            const list = itemsByGrpo.get(grId) || [];
+            list.push(mapGoodsReceiptItemRow(r as Record<string, unknown>));
+            itemsByGrpo.set(grId, list);
+          }
+        }
+      }
+      mappedItems = rows.map((r) => mapGoodsReceiptRow(r, itemsByGrpo));
+      break;
+    }
+    case 'deliveryOrders': {
+      const itemsByDo = new Map<string, DeliveryOrderItem[]>();
+      if (pageIds.length > 0) {
+        const doItemsRes = await supabase
+          .from('delivery_order_items')
+          .select('*')
+          .eq('company_id', params.companyId)
+          .in('delivery_order_id', pageIds)
+          .order('so_item_index', { ascending: true });
+        if (doItemsRes.error && !isTableMissingError(doItemsRes.error)) {
+          throwIfError(doItemsRes.error, 'delivery_order_items.paginated');
+        }
+        if (!doItemsRes.error) {
+          for (const r of doItemsRes.data || []) {
+            const doId = str((r as Record<string, unknown>).delivery_order_id);
+            const list = itemsByDo.get(doId) || [];
+            list.push(mapDeliveryOrderItemRow(r as Record<string, unknown>));
+            itemsByDo.set(doId, list);
+          }
+        }
+      }
+      mappedItems = rows.map((r) => mapDeliveryOrderRow(r, itemsByDo));
+      break;
+    }
+    case 'landedCosts': {
+      const allocsByLc = new Map<string, LandedCostAllocation[]>();
+      if (pageIds.length > 0) {
+        const allocRes = await supabase
+          .from('landed_cost_allocations')
+          .select('*')
+          .eq('company_id', params.companyId)
+          .in('landed_cost_id', pageIds);
+        if (allocRes.error && !isTableMissingError(allocRes.error)) {
+          throwIfError(allocRes.error, 'landed_cost_allocations.paginated');
+        }
+        if (!allocRes.error) {
+          for (const r of allocRes.data || []) {
+            const lcId = str((r as Record<string, unknown>).landed_cost_id);
+            const list = allocsByLc.get(lcId) || [];
+            list.push(mapLandedCostAllocationRow(r as Record<string, unknown>));
+            allocsByLc.set(lcId, list);
+          }
+        }
+      }
+      mappedItems = rows.map((r) => mapLandedCostRow(r, allocsByLc));
+      break;
+    }
+    case 'approvalRequests':
+      mappedItems = rows.map(mapApprovalRequestRow);
+      break;
+  }
+
+  return {
+    items: mappedItems as T[],
+    totalCount,
+    page: rangeMeta.page,
+    pageSize: rangeMeta.pageSize,
+    totalPages: rangeMeta.totalPages,
+    from: rangeMeta.from,
+    to: Math.min(totalCount, rangeMeta.from + mappedItems.length),
+  };
+}
+
 

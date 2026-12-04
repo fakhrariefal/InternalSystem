@@ -2,6 +2,8 @@ import type {
   AccountingInvoice,
   AccountingPeriodLock,
   AppNotification,
+  ApprovalRequest,
+  ApprovalRule,
   AuditLog,
   CatalogCategory,
   CatalogItem,
@@ -131,6 +133,8 @@ export function remapSeedStateForCompany(
   for (const pc of seed.periodClosings) registerId('period', pc.id);
   for (const b of seed.budgets) registerId('budget', b.id);
   for (const aud of seed.auditLogs) registerId('audit', aud.id);
+  for (const ar of seed.approvalRules || []) registerId('approval_rule', ar.id);
+  for (const req of seed.approvalRequests || []) registerId('approval_request', req.id);
   for (const n of seed.notifications) registerId('notif', n.id);
 
   // 2. Remap each collection with full FK preservation
@@ -215,6 +219,7 @@ export function remapSeedStateForCompany(
     createdBy: safeActorId,
     ...(po.approvedBy ? { approvedBy: safeActorId } : {}),
     ...(po.directorApprovedBy ? { directorApprovedBy: safeActorId } : {}),
+    ...(po.approvalRequestId ? { approvalRequestId: resolveOptionalId(po.approvalRequestId) } : {}),
     logs: (po.logs || []).map((log) => ({
       ...log,
       id: idMap.get(log.id)!,
@@ -228,6 +233,7 @@ export function remapSeedStateForCompany(
     customerId: idMap.get(so.customerId) || so.customerId,
     warehouseId: idMap.get(so.warehouseId) || so.warehouseId,
     ...(so.quotationId ? { quotationId: resolveOptionalId(so.quotationId) } : {}),
+    ...(so.approvalRequestId ? { approvalRequestId: resolveOptionalId(so.approvalRequestId) } : {}),
     items: so.items.map((it) => ({
       ...it,
       productId: idMap.get(it.productId) || it.productId,
@@ -332,7 +338,26 @@ export function remapSeedStateForCompany(
     ...aud,
     id: idMap.get(aud.id)!,
     ...(aud.targetId ? { targetId: idMap.get(aud.targetId) || aud.targetId } : {}),
+    ...(aud.recordId ? { recordId: idMap.get(aud.recordId) || aud.recordId } : {}),
+    ...(aud.userId ? { userId: safeActorId } : {}),
     actorId: safeActorId,
+  }));
+
+  const approvalRules: ApprovalRule[] = (seed.approvalRules || []).map((rule) => ({
+    ...rule,
+    id: idMap.get(rule.id)!,
+    companyId,
+    updatedBy: safeActorId,
+  }));
+
+  const approvalRequests: ApprovalRequest[] = (seed.approvalRequests || []).map((req) => ({
+    ...req,
+    id: idMap.get(req.id)!,
+    companyId,
+    documentId: idMap.get(req.documentId) || req.documentId,
+    ...(req.counterpartyId ? { counterpartyId: idMap.get(req.counterpartyId) || req.counterpartyId } : {}),
+    requestedBy: safeActorId,
+    ...(req.decidedBy ? { decidedBy: safeActorId } : {}),
   }));
 
   const notifications: AppNotification[] = seed.notifications.map((n) => ({
@@ -453,6 +478,8 @@ export function remapSeedStateForCompany(
     periodClosings,
     budgets,
     auditLogs,
+    approvalRules,
+    approvalRequests,
     notifications,
     settings: {
       ...seed.settings,

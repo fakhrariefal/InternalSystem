@@ -48,11 +48,11 @@ import {
 } from '../components/ui/primitives';
 import type { ErpController } from '../controllers/useErpController';
 import { useBulkSelection } from '../hooks/useBulkSelection';
+import { useServerPaginatedCollection } from '../hooks/useServerPaginatedCollection';
 import { useI18n } from '../lib/i18n';
 import { useUiPreferences } from '../lib/uiPreferences';
 import {
   filterByPeriodPreset,
-  paginateItems,
   type TablePeriodPreset,
 } from '../models/erpUpgrades';
 import {
@@ -141,7 +141,8 @@ function sanitizeDigits(raw: string): string {
 }
 
 export function PurchaseOrderView({ erp }: { erp: ErpController }) {
-  const { state, currentUser } = erp;
+  const { state, currentUser, authMode } = erp;
+  const companyId = currentUser?.companyId || state.settings.id || '';
   const { tr } = useI18n();
   const { openPrintPreview } = usePrintDocument();
   const canCreate = hasPermission(currentUser?.role, 'po:create');
@@ -277,10 +278,17 @@ export function PurchaseOrderView({ erp }: { erp: ErpController }) {
     [periodPreset, state.purchaseOrders, statusFilter]
   );
 
-  const pagedPos = useMemo(
-    () => paginateItems(filteredPos, poPage, poPageSize),
-    [filteredPos, poPage, poPageSize]
-  );
+  const pagedPos = useServerPaginatedCollection({
+    authMode,
+    companyId,
+    collection: 'purchaseOrders',
+    localItems: filteredPos,
+    page: poPage,
+    pageSize: poPageSize,
+    status: statusFilter,
+    periodPreset,
+    syncTrigger: state.purchaseOrders.length,
+  });
 
   useEffect(() => {
     setPoPage(1);

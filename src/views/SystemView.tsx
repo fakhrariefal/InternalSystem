@@ -1,4 +1,21 @@
-import { AlertTriangle, Check, CheckCheck, Copy, Database, Download, Mail, MessageSquare, Trash2 } from 'lucide-react';
+import {
+  AlertTriangle,
+  Check,
+  CheckCheck,
+  CheckCircle2,
+  Copy,
+  Database,
+  Download,
+  ExternalLink,
+  History,
+  Lock,
+  Mail,
+  MessageSquare,
+  ShieldCheck,
+  Sliders,
+  Trash2,
+  XCircle,
+} from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { BulkActionBar, SelectCheckbox } from '../components/ui/BulkActions';
@@ -30,21 +47,24 @@ import {
 } from '../components/ui/primitives';
 import type { ErpController } from '../controllers/useErpController';
 import { useBulkSelection } from '../hooks/useBulkSelection';
+import { useServerPaginatedCollection } from '../hooks/useServerPaginatedCollection';
 import { useI18n } from '../lib/i18n';
+import { useUiPreferences } from '../lib/uiPreferences';
 import {
   buildReminderDrafts,
   DEFAULT_MANAGER_APPROVAL_LIMIT_IDR,
+  formatApprovalTriggerReasonLabel,
   formatCurrency,
   getEffectiveTaxRatePercent,
   isCompanyPkp,
 } from '../models/erpLogic';
 import {
   filterByPeriodPreset,
-  paginateItems,
   parseAuditDiffDetails,
   type TablePeriodPreset,
 } from '../models/erpUpgrades';
-import { hasPermission } from '../models/rbac';
+import { canDecideApproval, hasPermission, ROLE_MAX_DISCOUNT_PERCENT } from '../models/rbac';
+import type { ApprovalRequest, ApprovalRequestStatus, ApprovalRule, UserRole } from '../models/types';
 import { exportTableToCsv } from '../services/exportService';
 
 function sanitizeDigits(raw: string): string {
@@ -54,10 +74,30 @@ function sanitizeDigits(raw: string): string {
 }
 
 export function SystemView({ erp }: { erp: ErpController }) {
-  const { state, currentUser } = erp;
+  const { state, currentUser, authMode } = erp;
+  const companyId = currentUser?.companyId || state.settings.id || '';
   const { lang, tr } = useI18n();
+  const { openDetailDrawer } = useUiPreferences();
   const canEditSettings = hasPermission(currentUser?.role, 'system:settings');
   const isDirektur = hasPermission(currentUser?.role, 'master:users');
+  const canManageApprovalRules = hasPermission(currentUser?.role, 'approval:rules');
+  const canReviewApprovals = hasPermission(currentUser?.role, 'approval:review');
+
+  const [approvalStatusFilter, setApprovalStatusFilter] = useState<'ALL' | ApprovalRequestStatus>('Pending');
+  const [approvalDecisionTarget, setApprovalDecisionTarget] = useState<{
+    request: ApprovalRequest;
+    decision: 'Approved' | 'Rejected';
+  } | null>(null);
+  const [approvalDecisionNotes, setApprovalDecisionNotes] = useState('');
+  const [submittingApprovalDecision, setSubmittingApprovalDecision] = useState(false);
+
+  const [editingRule, setEditingRule] = useState<ApprovalRule | null>(null);
+  const [ruleThresholdInput, setRuleThresholdInput] = useState('0');
+  const [ruleDiscountInput, setRuleDiscountInput] = useState('0');
+  const [ruleApproverRole, setRuleApproverRole] = useState<'Manager' | 'Direktur'>('Manager');
+  const [ruleDescriptionInput, setRuleDescriptionInput] = useState('');
+  const [savingRule, setSavingRule] = useState(false);
+
   const [confirmDelete, setConfirmDelete] = useState<{
     title: string;
     description: string;
@@ -153,10 +193,16 @@ export function SystemView({ erp }: { erp: ErpController }) {
     [auditPeriod, state.auditLogs]
   );
 
-  const pagedAuditLogs = useMemo(
-    () => paginateItems(filteredAuditLogs, auditPage, auditPageSize),
-    [auditPage, auditPageSize, filteredAuditLogs]
-  );
+  const pagedAuditLogs = useServerPaginatedCollection({
+    authMode,
+    companyId,
+    collection: 'auditLogs',
+    localItems: filteredAuditLogs,
+    page: auditPage,
+    pageSize: auditPageSize,
+    periodPreset: auditPeriod,
+    syncTrigger: state.auditLogs.length,
+  });
 
   const auditIds = useMemo(() => filteredAuditLogs.map((l) => l.id), [filteredAuditLogs]);
   const auditSelection = useBulkSelection(auditIds);
@@ -181,22 +227,45 @@ export function SystemView({ erp }: { erp: ErpController }) {
     toast.success(`${picked.length} baris Audit Log diekspor ke CSV.`);
   };
 
+  const pendingApprovalsCount = useMemo(
+    () => state.approvalRequests.filter((r) => r.status === 'Pending').length,
+    [state.approvalRequests]
+  );
+
+  const approvedApprovalsCount = useMemo(
+    () => state.approvalRequests.filter((r) => r.status === 'Approved').length,
+    [state.approvalRequests]
+  );
+
+  const activeRulesCount = useMemo(
+    () => state.approvalRules.filter((r) => r.active).length,
+    [state.approvalRules]
+  );
+
+  const filteredApprovalRequests = useMemo(() => {
+    if (approvalStatusFilter === 'ALL') return state.approvalRequests;
+    return state.approvalRequests.filter((r) => r.status === approvalStatusFilter);
+  }, [approvalStatusFilter, state.approvalRequests]);
+
   return (
     <div className="space-y-5">
       <div>
         <h2 className="text-lg sm:text-xl font-bold text-[#0B1B3A]">
-          {tr('Sistem, Audit Log & Pengaturan', 'System, Audit Log & Settings')}
+          {tr('Sistem, Approval Center & Audit Trail', 'System, Approval Center & Audit Trail')}
         </h2>
         <p className="text-xs sm:text-sm text-slate-600">
           {tr(
-            'Jejak audit aktivitas pengguna, notifikasi & draft follow-up, rekening resmi invoice, serta batas approval PO.',
-            'User activity audit trail, notifications & follow-up drafts, official invoice bank info, and PO approval limits.'
+            'Pusat persetujuan berjenjang (Manager/Direktur), jejak perubahan tingkat field yang immutable, notifikasi, dan parameter tata kelola.',
+            'Tiered Approval Center (Manager/Director), immutable field-level audit trail, notifications, and governance settings.'
           )}
         </p>
       </div>
 
-      <Tabs defaultValue="audit">
+      <Tabs defaultValue={canReviewApprovals ? 'approvals' : 'audit'}>
         <TabsList>
+          <TabsTrigger value="approvals">
+            {tr('Approval Center', 'Approval Center')} ({pendingApprovalsCount})
+          </TabsTrigger>
           <TabsTrigger value="audit">
             {tr('Audit Log', 'Audit Log')} ({state.auditLogs.length})
           </TabsTrigger>
@@ -208,6 +277,356 @@ export function SystemView({ erp }: { erp: ErpController }) {
             {tr('Pengaturan Perusahaan', 'Company Settings')}
           </TabsTrigger>
         </TabsList>
+
+        <TabsContent value="approvals" className="space-y-5">
+          {/* KPI Summary Strip */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <Card>
+              <CardContent className="p-4 flex items-center justify-between">
+                <div>
+                  <div className="text-xs text-slate-500">Menunggu Persetujuan</div>
+                  <div className="text-2xl font-bold text-[#8F670D] tabular-nums mt-0.5">
+                    {pendingApprovalsCount}
+                  </div>
+                </div>
+                <ShieldCheck className="h-5 w-5 text-[#D9AA32]" />
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="p-4 flex items-center justify-between">
+                <div>
+                  <div className="text-xs text-slate-500">Dokumen Disetujui</div>
+                  <div className="text-2xl font-bold text-emerald-700 tabular-nums mt-0.5">
+                    {approvedApprovalsCount}
+                  </div>
+                </div>
+                <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="p-4 flex items-center justify-between">
+                <div>
+                  <div className="text-xs text-slate-500">Aturan Approval Aktif</div>
+                  <div className="text-2xl font-bold text-[#1B5E99] tabular-nums mt-0.5">
+                    {activeRulesCount} / {state.approvalRules.length}
+                  </div>
+                </div>
+                <Sliders className="h-5 w-5 text-[#1B5E99]" />
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Approval Requests Queue */}
+          <Card>
+            <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <CardTitle className="text-base">
+                  Antrean Permintaan Persetujuan ({filteredApprovalRequests.length})
+                </CardTitle>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  SO dengan piutang jatuh tempo, melebihi Credit Limit, diskon di atas batas role, dan pengajuan PO di atas ambang otoritas.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(['Pending', 'Approved', 'Rejected', 'ALL'] as const).map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => setApprovalStatusFilter(st)}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                      approvalStatusFilter === st
+                        ? 'bg-[#0B1B3A] text-white border-[#0B1B3A]'
+                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    {st === 'ALL' ? 'Semua' : st}
+                  </button>
+                ))}
+              </div>
+            </CardHeader>
+            <CardContent className="p-0 divide-y divide-slate-100">
+              {filteredApprovalRequests.length === 0 ? (
+                <div className="p-8 text-center text-xs text-slate-500">
+                  Tidak ada permintaan approval dengan status {approvalStatusFilter === 'ALL' ? 'apa pun' : approvalStatusFilter}.
+                </div>
+              ) : (
+                filteredApprovalRequests.map((req) => {
+                  const userCanDecide =
+                    req.status === 'Pending' &&
+                    canDecideApproval(currentUser?.role, req.requiredApproverRole);
+                  return (
+                    <div
+                      key={req.id}
+                      className="p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-slate-50/60"
+                    >
+                      <div className="space-y-1.5 min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono text-xs font-bold text-[#1B5E99]">
+                            {req.requestNumber}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              openDetailDrawer({
+                                entityType:
+                                  req.documentType === 'PURCHASE_ORDER'
+                                    ? 'purchase_order'
+                                    : 'sales_order',
+                                id: req.documentId,
+                              })
+                            }
+                            className="inline-flex items-center gap-1 font-mono text-xs font-bold text-[#0B1B3A] hover:text-[#1B5E99] hover:underline cursor-pointer"
+                          >
+                            <span>{req.documentNumber}</span>
+                            <ExternalLink className="h-3 w-3" />
+                          </button>
+                          <StatusLabel
+                            status={req.status}
+                            tone={
+                              req.status === 'Approved'
+                                ? 'success'
+                                : req.status === 'Rejected'
+                                  ? 'danger'
+                                  : 'warning'
+                            }
+                          />
+                          <StatusLabel
+                            status={`Otoritas: ${req.requiredApproverRole}`}
+                            tone={req.requiredApproverRole === 'Direktur' ? 'danger' : 'info'}
+                          />
+                        </div>
+
+                        <div className="text-xs text-slate-700 flex flex-wrap items-center gap-x-3 gap-y-1">
+                          <span>
+                            Partner: <strong className="text-[#0B1B3A]">{req.counterpartyName}</strong>
+                          </span>
+                          <span className="text-slate-300">·</span>
+                          <span>
+                            Nominal:{' '}
+                            <strong className="font-mono tabular-nums text-[#0B1B3A]">
+                              {formatCurrency(req.documentAmountIdr, 'IDR')}
+                            </strong>
+                          </span>
+                          <span className="text-slate-300">·</span>
+                          <span className="text-slate-500">
+                            Diajukan oleh {req.requestedByName} ({req.requestedByRole}) pada{' '}
+                            <span className="font-mono tabular-nums">
+                              {(req.requestedAt || '').slice(0, 10)}
+                            </span>
+                          </span>
+                        </div>
+
+                        {(req.triggerReasons.length > 0 || req.triggerSummary) && (
+                          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                            {req.triggerReasons.map((reason, rIdx) => (
+                              <span
+                                key={`${req.id}_reason_${rIdx}`}
+                                className="inline-flex items-center gap-1 rounded border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-900"
+                              >
+                                <AlertTriangle className="h-3 w-3 text-amber-600 shrink-0" />
+                                <span>{formatApprovalTriggerReasonLabel(reason)}</span>
+                              </span>
+                            ))}
+                            {req.triggerSummary && (
+                              <span className="text-[11px] text-slate-600">{req.triggerSummary}</span>
+                            )}
+                          </div>
+                        )}
+
+                        {req.status !== 'Pending' && req.decidedByName && (
+                          <div className="text-[11px] text-slate-600 pt-0.5">
+                            Keputusan oleh <strong>{req.decidedByName}</strong> ({req.decidedByRole}) pada{' '}
+                            <span className="font-mono tabular-nums">
+                              {(req.decidedAt || '').slice(0, 16).replace('T', ' ')}
+                            </span>
+                            {req.decisionNotes ? ` — "${req.decisionNotes}"` : ''}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() =>
+                            openDetailDrawer({
+                              entityType:
+                                req.documentType === 'PURCHASE_ORDER'
+                                  ? 'purchase_order'
+                                  : 'sales_order',
+                              id: req.documentId,
+                            })
+                          }
+                        >
+                          <History className="h-3.5 w-3.5 text-[#1B5E99]" />
+                          Detail &amp; Log
+                        </Button>
+                        {req.status === 'Pending' && (
+                          userCanDecide ? (
+                            <>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="accent"
+                                onClick={() => {
+                                  setApprovalDecisionNotes('');
+                                  setApprovalDecisionTarget({ request: req, decision: 'Approved' });
+                                }}
+                              >
+                                <CheckCircle2 className="h-3.5 w-3.5" />
+                                Approve
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                  setApprovalDecisionNotes('');
+                                  setApprovalDecisionTarget({ request: req, decision: 'Rejected' });
+                                }}
+                                className="border-red-200 text-red-700 hover:bg-red-50"
+                              >
+                                <XCircle className="h-3.5 w-3.5" />
+                                Reject
+                              </Button>
+                            </>
+                          ) : (
+                            <span className="text-[11px] font-semibold text-slate-500 px-2">
+                              Menunggu Otoritas {req.requiredApproverRole}
+                            </span>
+                          )
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Approval Rules + Role Discount Cap Matrix */}
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+            <Card className="xl:col-span-8">
+              <CardHeader>
+                <CardTitle className="text-base">
+                  Aturan Approval Workflow Otomatis ({state.approvalRules.length})
+                </CardTitle>
+                <p className="text-xs text-slate-500">
+                  Parameter ambang batas transaksi yang memicu persetujuan bertingkat sebelum dokumen dapat diproses.
+                </p>
+              </CardHeader>
+              <CardContent className="p-0 overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                    <tr>
+                      <th className="py-2.5 px-3.5 font-semibold">Kode &amp; Aturan</th>
+                      <th className="py-2.5 px-3 font-semibold">Dokumen</th>
+                      <th className="py-2.5 px-3 font-semibold text-right">Ambang / Batas</th>
+                      <th className="py-2.5 px-3 font-semibold">Approver</th>
+                      <th className="py-2.5 px-3 font-semibold">Status</th>
+                      {canManageApprovalRules && (
+                        <th className="py-2.5 px-3.5 font-semibold text-right">Aksi</th>
+                      )}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {state.approvalRules.map((rule) => (
+                      <tr key={rule.id} className="hover:bg-slate-50/70">
+                        <td className="py-2.5 px-3.5">
+                          <div className="font-mono text-[11px] font-bold text-[#1B5E99]">
+                            {rule.ruleCode}
+                          </div>
+                          <div className="font-semibold text-[#0B1B3A]">{rule.ruleName}</div>
+                          <div className="text-[11px] text-slate-500">{rule.description}</div>
+                        </td>
+                        <td className="py-2.5 px-3 uppercase font-mono text-[11px] text-slate-600">
+                          {rule.documentType === 'PURCHASE_ORDER' ? 'PO' : 'SO'}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#0B1B3A]">
+                          {rule.triggerType === 'SO_DISCOUNT_EXCEEDED'
+                            ? `${rule.maxDiscountPercent}%`
+                            : rule.thresholdAmountIdr > 0
+                              ? formatCurrency(rule.thresholdAmountIdr, 'IDR')
+                              : 'Otomatis'}
+                        </td>
+                        <td className="py-2.5 px-3 font-semibold text-[#0B1B3A]">
+                          {rule.requiredApproverRole}
+                          {rule.triggerType === 'PO_AMOUNT_THRESHOLD' && rule.escalationAmountIdr > 0
+                            ? ' → Direktur'
+                            : ''}
+                        </td>
+                        <td className="py-2.5 px-3">
+                          <StatusLabel
+                            status={rule.active ? 'Aktif' : 'Non-Aktif'}
+                            tone={rule.active ? 'success' : 'neutral'}
+                          />
+                        </td>
+                        {canManageApprovalRules && (
+                          <td className="py-2.5 px-3.5 text-right whitespace-nowrap space-x-1">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => {
+                                setEditingRule(rule);
+                                setRuleThresholdInput(String(rule.thresholdAmountIdr || 0));
+                                setRuleDiscountInput(String(rule.maxDiscountPercent || 0));
+                                setRuleApproverRole(rule.requiredApproverRole);
+                                setRuleDescriptionInput(rule.description || '');
+                              }}
+                            >
+                              Edit
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => void erp.toggleApprovalRule(rule.id)}
+                            >
+                              {rule.active ? 'Matikan' : 'Aktifkan'}
+                            </Button>
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </CardContent>
+            </Card>
+
+            <Card className="xl:col-span-4">
+              <CardHeader>
+                <CardTitle className="text-base">Batas Diskon Maksimal per Role</CardTitle>
+                <p className="text-xs text-slate-500">
+                  Diskon item melebihi batas role otomatis membutuhkan approval atasan.
+                </p>
+              </CardHeader>
+              <CardContent className="p-0">
+                <table className="w-full text-xs">
+                  <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                    <tr>
+                      <th className="py-2 px-4 text-left font-semibold">Role Pengguna</th>
+                      <th className="py-2 px-4 text-right font-semibold">Maks Diskon Tanpa Approval</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {(Object.entries(ROLE_MAX_DISCOUNT_PERCENT) as Array<[UserRole, number]>).map(
+                      ([role, maxPct]) => (
+                        <tr key={role}>
+                          <td className="py-2 px-4 font-semibold text-[#0B1B3A]">{role}</td>
+                          <td className="py-2 px-4 text-right font-mono tabular-nums font-bold text-[#1B5E99]">
+                            {maxPct}%
+                          </td>
+                        </tr>
+                      )
+                    )}
+                  </tbody>
+                </table>
+              </CardContent>
+            </Card>
+          </div>
+        </TabsContent>
 
         <TabsContent value="audit" className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -277,6 +696,17 @@ export function SystemView({ erp }: { erp: ErpController }) {
             ) : (
               pagedAuditLogs.items.map((log) => {
                 const parsed = parseAuditDiffDetails(log.details);
+                const jsonFieldDiffs = log.changedFields
+                  ? Object.entries(log.changedFields).map(([field, vals]) => ({
+                      field,
+                      before: vals.old_value === null || vals.old_value === undefined ? '-' : String(vals.old_value),
+                      after: vals.new_value === null || vals.new_value === undefined ? '-' : String(vals.new_value),
+                    }))
+                  : [];
+                const displayDiffs = jsonFieldDiffs.length > 0 ? jsonFieldDiffs : parsed.diffs;
+                const isImmutableAudit = Boolean(
+                  log.tableName || (log.changedFields && Object.keys(log.changedFields).length > 0)
+                );
                 return (
                 <Card key={`m_aud_${log.id}`} className={auditSelection.isSelected(log.id) ? 'border-[#1B5E99] bg-[#F4F8FC]' : ''}>
                   <CardContent className="p-3.5 space-y-1.5 text-xs">
@@ -289,12 +719,12 @@ export function SystemView({ erp }: { erp: ErpController }) {
                         />
                         <span className="font-semibold text-[#0B1B3A] truncate">{log.action}</span>
                       </div>
-                      <StatusLabel status={log.module} tone="info" />
+                      <StatusLabel status={log.tableName || log.module} tone="info" />
                     </div>
                     <div className="text-[11px] text-slate-600">{parsed.summary || '-'}</div>
-                    {parsed.diffs.length > 0 && (
+                    {displayDiffs.length > 0 && (
                       <div className="flex flex-wrap gap-1.5 pt-0.5">
-                        {parsed.diffs.map((d, di) => (
+                        {displayDiffs.map((d, di) => (
                           <span
                             key={di}
                             className="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-mono"
@@ -315,26 +745,32 @@ export function SystemView({ erp }: { erp: ErpController }) {
                         <span className="font-mono tabular-nums">
                           {(log.createdAt || '').slice(0, 16).replace('T', ' ') || '-'}
                         </span>
-                        {isDirektur && (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            aria-label={`Hapus audit ${log.action}`}
-                            onClick={() =>
-                              setConfirmDelete({
-                                title: 'Hapus Entri Audit Log?',
-                                description: 'Catatan jejak audit yang dipilih akan dihapus permanen.',
-                                detail: `${log.module} — ${log.action}`,
-                                onConfirm: async () => {
-                                  await erp.deleteAuditLog(log.id);
-                                },
-                              })
-                            }
-                            className="text-red-600 hover:bg-red-50 h-7 px-2"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </Button>
+                        {isImmutableAudit ? (
+                          <span className="inline-flex items-center gap-0.5 text-[10px] text-slate-400">
+                            <Lock className="h-3 w-3" />
+                          </span>
+                        ) : (
+                          isDirektur && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              aria-label={`Hapus audit ${log.action}`}
+                              onClick={() =>
+                                setConfirmDelete({
+                                  title: 'Hapus Entri Audit Log?',
+                                  description: 'Catatan jejak audit yang dipilih akan dihapus permanen.',
+                                  detail: `${log.module} — ${log.action}`,
+                                  onConfirm: async () => {
+                                    await erp.deleteAuditLog(log.id);
+                                  },
+                                })
+                              }
+                              className="text-red-600 hover:bg-red-50 h-7 px-2"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          )
                         )}
                       </div>
                     </div>
@@ -390,6 +826,17 @@ export function SystemView({ erp }: { erp: ErpController }) {
                   ) : (
                     pagedAuditLogs.items.map((log) => {
                       const parsed = parseAuditDiffDetails(log.details);
+                      const jsonFieldDiffs = log.changedFields
+                        ? Object.entries(log.changedFields).map(([field, vals]) => ({
+                            field,
+                            before: vals.old_value === null || vals.old_value === undefined ? '-' : String(vals.old_value),
+                            after: vals.new_value === null || vals.new_value === undefined ? '-' : String(vals.new_value),
+                          }))
+                        : [];
+                      const displayDiffs = jsonFieldDiffs.length > 0 ? jsonFieldDiffs : parsed.diffs;
+                      const isImmutableAudit = Boolean(
+                        log.tableName || (log.changedFields && Object.keys(log.changedFields).length > 0)
+                      );
                       return (
                       <tr
                         key={log.id}
@@ -405,7 +852,12 @@ export function SystemView({ erp }: { erp: ErpController }) {
                         <td className="py-2.5 px-3 font-mono tabular-nums text-slate-500 whitespace-nowrap">
                           {(log.createdAt || '').slice(0, 19).replace('T', ' ') || '-'}
                         </td>
-                        <td className="py-2.5 px-3 font-medium text-slate-800">{log.module}</td>
+                        <td className="py-2.5 px-3 font-medium text-slate-800">
+                          <div>{log.module}</div>
+                          {log.tableName && (
+                            <div className="font-mono text-[10px] text-slate-500">{log.tableName}</div>
+                          )}
+                        </td>
                         <td className="py-2.5 px-3 font-semibold text-slate-900">{log.action}</td>
                         <td className="py-2.5 px-3">
                           <span className="text-slate-700">{log.actorEmail || log.actorId}</span>{' '}
@@ -413,9 +865,9 @@ export function SystemView({ erp }: { erp: ErpController }) {
                         </td>
                         <td className="py-2.5 px-4 text-slate-600 space-y-1">
                           <div>{parsed.summary || '-'}</div>
-                          {parsed.diffs.length > 0 && (
+                          {displayDiffs.length > 0 && (
                             <div className="flex flex-wrap gap-1.5">
-                              {parsed.diffs.map((d, di) => (
+                              {displayDiffs.map((d, di) => (
                                 <span
                                   key={di}
                                   className="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-mono"
@@ -431,25 +883,35 @@ export function SystemView({ erp }: { erp: ErpController }) {
                         </td>
                         {isDirektur && (
                           <td className="py-2.5 px-4 text-right whitespace-nowrap sticky-action-col">
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              aria-label={`Hapus audit ${log.action}`}
-                              onClick={() =>
-                                setConfirmDelete({
-                                  title: 'Hapus Entri Audit Log?',
-                                  description: 'Catatan jejak audit yang dipilih akan dihapus permanen.',
-                                  detail: `${log.module} — ${log.action}`,
-                                  onConfirm: async () => {
-                                    await erp.deleteAuditLog(log.id);
-                                  },
-                                })
-                              }
-                              className="text-red-600 hover:text-red-700 hover:bg-red-50"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </Button>
+                            {isImmutableAudit ? (
+                              <span
+                                className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400"
+                                title="Field-level audit log bersifat immutable"
+                              >
+                                <Lock className="h-3 w-3" />
+                                <span>Immutable</span>
+                              </span>
+                            ) : (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                aria-label={`Hapus audit ${log.action}`}
+                                onClick={() =>
+                                  setConfirmDelete({
+                                    title: 'Hapus Entri Audit Log?',
+                                    description: 'Catatan jejak audit yang dipilih akan dihapus permanen.',
+                                    detail: `${log.module} — ${log.action}`,
+                                    onConfirm: async () => {
+                                      await erp.deleteAuditLog(log.id);
+                                    },
+                                  })
+                                }
+                                className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </Button>
+                            )}
                           </td>
                         )}
                       </tr>
@@ -1099,6 +1561,189 @@ export function SystemView({ erp }: { erp: ErpController }) {
               </Button>
             </div>
           </div>
+        </DialogContent>
+      </Dialog>
+      {/* APPROVAL DECISION DIALOG */}
+      <Dialog
+        open={!!approvalDecisionTarget}
+        onOpenChange={(open) => !open && setApprovalDecisionTarget(null)}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              {approvalDecisionTarget?.decision === 'Approved'
+                ? `Setujui Permintaan ${approvalDecisionTarget.request.requestNumber}?`
+                : `Tolak Permintaan ${approvalDecisionTarget?.request.requestNumber}?`}
+            </DialogTitle>
+            <DialogDescription>
+              {approvalDecisionTarget
+                ? `${approvalDecisionTarget.request.documentNumber} — ${approvalDecisionTarget.request.counterpartyName} (${formatCurrency(approvalDecisionTarget.request.documentAmountIdr, 'IDR')})`
+                : ''}
+            </DialogDescription>
+          </DialogHeader>
+          {approvalDecisionTarget && (
+            <div className="space-y-3 text-xs">
+              {(approvalDecisionTarget.request.triggerReasons.length > 0 ||
+                approvalDecisionTarget.request.triggerSummary) && (
+                <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 space-y-1 text-amber-900">
+                  <div className="font-bold">Pemicu Approval:</div>
+                  {approvalDecisionTarget.request.triggerSummary && (
+                    <div className="font-medium">{approvalDecisionTarget.request.triggerSummary}</div>
+                  )}
+                  {approvalDecisionTarget.request.triggerReasons.map((r, i) => (
+                    <div key={i}>• {formatApprovalTriggerReasonLabel(r)}</div>
+                  ))}
+                </div>
+              )}
+              <div className="space-y-1.5">
+                <Label htmlFor="approval-decision-notes">
+                  Catatan Keputusan {approvalDecisionTarget.decision === 'Rejected' ? '(Wajib diisi saat Reject)' : '(Opsional)'}
+                </Label>
+                <Textarea
+                  id="approval-decision-notes"
+                  placeholder="Tuliskan alasan atau instruksi keputusan approval..."
+                  value={approvalDecisionNotes}
+                  onChange={(e) => setApprovalDecisionNotes(e.target.value)}
+                />
+              </div>
+              <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={submittingApprovalDecision}
+                  onClick={() => setApprovalDecisionTarget(null)}
+                >
+                  Batal
+                </Button>
+                <Button
+                  type="button"
+                  disabled={
+                    submittingApprovalDecision ||
+                    (approvalDecisionTarget.decision === 'Rejected' && !approvalDecisionNotes.trim())
+                  }
+                  onClick={async () => {
+                    if (!approvalDecisionTarget) return;
+                    setSubmittingApprovalDecision(true);
+                    try {
+                      const ok = await erp.decideApprovalRequest(
+                        approvalDecisionTarget.request.id,
+                        approvalDecisionTarget.decision,
+                        approvalDecisionNotes
+                      );
+                      if (ok) {
+                        setApprovalDecisionTarget(null);
+                        setApprovalDecisionNotes('');
+                      }
+                    } finally {
+                      setSubmittingApprovalDecision(false);
+                    }
+                  }}
+                  className={
+                    approvalDecisionTarget.decision === 'Approved'
+                      ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                      : 'bg-red-600 text-white hover:bg-red-700'
+                  }
+                >
+                  {submittingApprovalDecision
+                    ? 'Memproses...'
+                    : approvalDecisionTarget.decision === 'Approved'
+                      ? 'Ya, Approve Dokumen'
+                      : 'Ya, Reject Dokumen'}
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* EDIT APPROVAL RULE DIALOG (DIREKTUR) */}
+      <Dialog open={!!editingRule} onOpenChange={(open) => !open && setEditingRule(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit Parameter Rule {editingRule?.ruleCode}</DialogTitle>
+            <DialogDescription>{editingRule?.ruleName}</DialogDescription>
+          </DialogHeader>
+          {editingRule && (
+            <form
+              className="space-y-3 text-xs"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (savingRule) return;
+                setSavingRule(true);
+                try {
+                  const ok = await erp.saveApprovalRule({
+                    id: editingRule.id,
+                    thresholdAmountIdr: Number(ruleThresholdInput) || 0,
+                    maxDiscountPercent: Number(ruleDiscountInput) || 0,
+                    requiredApproverRole: ruleApproverRole,
+                    active: editingRule.active,
+                    description: ruleDescriptionInput,
+                  });
+                  if (ok) setEditingRule(null);
+                } finally {
+                  setSavingRule(false);
+                }
+              }}
+            >
+              {editingRule.triggerType === 'SO_DISCOUNT_EXCEEDED' ? (
+                <div className="space-y-1">
+                  <Label htmlFor="rule-max-disc">Batas Diskon Maksimal (%) Sebelum Wajib Approval</Label>
+                  <Input
+                    id="rule-max-disc"
+                    type="number"
+                    min={0}
+                    max={100}
+                    step="0.5"
+                    value={ruleDiscountInput}
+                    onChange={(e) => setRuleDiscountInput(e.target.value)}
+                    className="font-mono tabular-nums"
+                  />
+                </div>
+              ) : (
+                <div className="space-y-1">
+                  <Label htmlFor="rule-threshold">Ambang Nominal (IDR)</Label>
+                  <Input
+                    id="rule-threshold"
+                    type="text"
+                    inputMode="numeric"
+                    value={ruleThresholdInput}
+                    onChange={(e) => setRuleThresholdInput(sanitizeDigits(e.target.value) || '0')}
+                    className="font-mono tabular-nums"
+                  />
+                  <div className="text-[11px] text-slate-500 font-mono">
+                    {formatCurrency(Number(ruleThresholdInput) || 0, 'IDR')}
+                  </div>
+                </div>
+              )}
+              <div className="space-y-1">
+                <Label htmlFor="rule-approver">Role Approver Default</Label>
+                <NativeSelect
+                  id="rule-approver"
+                  value={ruleApproverRole}
+                  onChange={(e) => setRuleApproverRole(e.target.value as 'Manager' | 'Direktur')}
+                >
+                  <option value="Manager">Manager</option>
+                  <option value="Direktur">Direktur</option>
+                </NativeSelect>
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="rule-desc">Deskripsi Aturan</Label>
+                <Textarea
+                  id="rule-desc"
+                  value={ruleDescriptionInput}
+                  onChange={(e) => setRuleDescriptionInput(e.target.value)}
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="outline" onClick={() => setEditingRule(null)}>
+                  Batal
+                </Button>
+                <Button type="submit" variant="accent" disabled={savingRule}>
+                  {savingRule ? 'Menyimpan...' : 'Simpan Parameter'}
+                </Button>
+              </div>
+            </form>
+          )}
         </DialogContent>
       </Dialog>
     </div>

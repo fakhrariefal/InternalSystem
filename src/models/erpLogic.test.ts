@@ -18,6 +18,7 @@ import {
   buildSixMonthChartSeries,
   calculateOrderTotals,
   calculateTotalStockValueIdr,
+  canDeleteDocumentSafely,
   canTransitionPoStatus,
   canTransitionPostingPeriodStatus,
   canTransitionSapDocumentStatus,
@@ -27,6 +28,8 @@ import {
   computeBalancedIdrSplit,
   computeBatchAlerts,
   computeBudgetVsActual,
+  computeChangedFieldsDiff,
+  computeCustomerOverdueArIdr,
   computeDoInvoiceableLines,
   computeGrpoInvoiceableLines,
   computeIncomeStatement,
@@ -43,9 +46,12 @@ import {
   consumeInventoryCostLayers,
   convertToIdr,
   createCostLayerFromGrpoItem,
+  evaluatePurchaseOrderApprovalNeeds,
+  evaluateSalesOrderApprovalNeeds,
   findSeededDummyMasterTargets,
   findSeededDummyOrderTargets,
   formatCompactIdr,
+  formatFieldLevelAuditEntries,
   formatMonthKeyLabel,
   formatSupabaseAuthErrorMessage,
   getAgingBucket,
@@ -84,13 +90,22 @@ import {
   validateSupplierForPayment,
   validateSupplierForPurchaseOrder,
 } from './erpLogic';
-import { canAccessModule, hasPermission, normalizeUserRole } from './rbac';
+import {
+  canAccessModule,
+  canDecideApproval,
+  getRoleMaxDiscountPercent,
+  hasPermission,
+  normalizeUserRole,
+  ROLE_MAX_DISCOUNT_PERCENT,
+} from './rbac';
 import { createEmptyErpState, createInitialSeedState } from './seedData';
 import { remapSeedStateForCompany } from './seedRemapper';
 import type {
   AccountingPeriod,
   ApInvoice,
+  ApprovalRule,
   ArInvoice,
+  AuditLog,
   Customer,
   DeliveryOrder,
   DocumentReturn,
@@ -2208,7 +2223,269 @@ test('Tahap 3 Migration SQL defines inventory_cost_layers, landed_costs, landed_
   assert.match(sql, /unit_weight_kg/);
 });
 
+// =========================================================================
+// TAHAP 4: INTERNAL CONTROL, FIELD-LEVEL AUDIT TRAIL & APPROVAL WORKFLOW
+// =========================================================================
 
+test('Tahap 4 RBAC discount caps and hierarchical approval permissions behave accurately', () => {
+  assert.equal(ROLE_MAX_DISCOUNT_PERCENT.Sales, 5);
+  assert.equal(getRoleMaxDiscountPercent('Sales'), 5);
+  assert.equal(getRoleMaxDiscountPercent('Purchasing'), 5);
+  assert.equal(getRoleMaxDiscountPercent('Manager'), 15);
+  assert.equal(getRoleMaxDiscountPercent('Direktur'), 100);
+  assert.equal(getRoleMaxDiscountPercent('Viewer'), 0);
 
+  // Custom override map via ApprovalRule
+  assert.equal(getRoleMaxDiscountPercent('Sales', { Sales: 8 }), 8);
 
+  // Hierarchical decision authority
+  assert.equal(canDecideApproval('Manager', 'Manager'), true);
+  assert.equal(canDecideApproval('Manager', 'Direktur'), false);
+  assert.equal(canDecideApproval('Direktur', 'Manager'), true);
+  assert.equal(canDecideApproval('Direktur', 'Direktur'), true);
+  assert.equal(canDecideApproval('Sales', 'Manager'), false);
+  assert.equal(hasPermission('Manager', 'approval:review'), true);
+  assert.equal(hasPermission('Direktur', 'approval:rules'), true);
+  assert.equal(hasPermission('Manager', 'approval:rules'), false);
+});
 
+test('Tahap 4 computeCustomerOverdueArIdr & evaluateSalesOrderApprovalNeeds trigger Manager/Direktur approvals and block Blacklisted buyers', () => {
+  const seed = createInitialSeedState();
+  const baseCustomer: Customer = {
+    ...seed.customers[0],
+    id: 'cust_test_apr',
+    name: 'PT Uji Approval',
+    verificationStatus: 'Verified',
+    paymentScheme: 'TOP 30 Hari',
+    paymentTermDays: 30,
+    creditLimit: 50_000_000,
+  };
+
+  const overdueInv = {
+    ...seed.invoices[0],
+    id: 'inv_od_test',
+    ledgerType: 'AR' as const,
+    counterpartyId: 'cust_test_apr',
+    balanceDue: 12_000_000,
+    currency: 'IDR' as const,
+    exchangeRate: 16250,
+    status: 'UNPAID' as const,
+    dueDate: '2026-10-01',
+  };
+  const overdueAmount = computeCustomerOverdueArIdr({
+    invoices: [overdueInv],
+    customerId: 'cust_test_apr',
+    referenceDateIso: '2026-12-04',
+  });
+  assert.equal(overdueAmount, 12_000_000);
+
+  // 1. Discount > 5% (Sales cap) -> requires Manager approval
+  const discEval = evaluateSalesOrderApprovalNeeds({
+    customer: baseCustomer,
+    newOrderAmountIdr: 10_000_000,
+    openArIdr: 0,
+    overdueArIdr: 0,
+    maxDiscountPercent: 8,
+    actorRole: 'Sales',
+    rules: seed.approvalRules,
+  });
+  assert.equal(discEval.blocked, false);
+  assert.equal(discEval.needsApproval, true);
+  assert.equal(discEval.requiredApproverRole, 'Manager');
+  assert.ok(discEval.triggerReasons.includes('DISCOUNT_LIMIT_EXCEEDED'));
+
+  // 2. Massive Discount > 15% -> escalates to Direktur
+  const hugeDiscEval = evaluateSalesOrderApprovalNeeds({
+    customer: baseCustomer,
+    newOrderAmountIdr: 10_000_000,
+    openArIdr: 0,
+    overdueArIdr: 0,
+    maxDiscountPercent: 20,
+    actorRole: 'Sales',
+    rules: seed.approvalRules,
+  });
+  assert.equal(hugeDiscEval.needsApproval, true);
+  assert.equal(hugeDiscEval.requiredApproverRole, 'Direktur');
+
+  // 3. Overdue AR triggers Manager
+  const overdueEval = evaluateSalesOrderApprovalNeeds({
+    customer: baseCustomer,
+    newOrderAmountIdr: 10_000_000,
+    openArIdr: 12_000_000,
+    overdueArIdr: overdueAmount,
+    maxDiscountPercent: 0,
+    actorRole: 'Sales',
+    rules: seed.approvalRules,
+  });
+  assert.equal(overdueEval.needsApproval, true);
+  assert.ok(overdueEval.triggerReasons.includes('OVERDUE_RECEIVABLE'));
+
+  // 4. Credit Limit exceeded -> Direktur
+  const clEval = evaluateSalesOrderApprovalNeeds({
+    customer: baseCustomer,
+    newOrderAmountIdr: 45_000_000,
+    openArIdr: 15_000_000,
+    overdueArIdr: 0,
+    maxDiscountPercent: 0,
+    actorRole: 'Sales',
+    rules: seed.approvalRules,
+  });
+  assert.equal(clEval.needsApproval, true);
+  assert.equal(clEval.requiredApproverRole, 'Direktur');
+  assert.ok(clEval.triggerReasons.includes('CREDIT_LIMIT_EXCEEDED'));
+
+  // 5. Blacklisted customer -> blocked hard
+  const blockedEval = evaluateSalesOrderApprovalNeeds({
+    customer: { ...baseCustomer, verificationStatus: 'Blacklisted' },
+    newOrderAmountIdr: 1_000_000,
+    openArIdr: 0,
+    overdueArIdr: 0,
+    actorRole: 'Sales',
+  });
+  assert.equal(blockedEval.blocked, true);
+  assert.equal(blockedEval.needsApproval, false);
+});
+
+test('Tahap 4 evaluatePurchaseOrderApprovalNeeds escalates PO > threshold to Direktur', () => {
+  const customRules: ApprovalRule[] = [
+    {
+      id: 'rule_po',
+      ruleCode: 'RULE-PO-TEST',
+      ruleName: 'PO High Value',
+      documentType: 'PURCHASE_ORDER',
+      triggerType: 'PO_AMOUNT_THRESHOLD',
+      thresholdAmountIdr: 10_000_000,
+      maxDiscountPercent: 0,
+      escalationAmountIdr: 50_000_000,
+      requiredApproverRole: 'Manager',
+      active: true,
+      createdAt: '2026-12-01T00:00:00Z',
+    },
+  ];
+  const underLimit = evaluatePurchaseOrderApprovalNeeds({
+    poTotalIdr: 30_000_000,
+    managerLimitIdr: 25_000_000,
+    rules: customRules,
+  });
+  assert.equal(underLimit.requiredApproverRole, 'Manager');
+
+  const overLimit = evaluatePurchaseOrderApprovalNeeds({
+    poTotalIdr: 75_000_000,
+    managerLimitIdr: 25_000_000,
+    rules: customRules,
+  });
+  assert.equal(overLimit.requiredApproverRole, 'Direktur');
+});
+
+test('Tahap 4 computeChangedFieldsDiff, formatFieldLevelAuditEntries & canDeleteDocumentSafely enforce internal control', () => {
+  const diff = computeChangedFieldsDiff(
+    { sellPrice: 2800000, creditLimit: 50000000, updatedAt: '2026-12-01T00:00:00Z' },
+    { sellPrice: 3150000, creditLimit: 50000000, updatedAt: '2026-12-04T00:00:00Z' }
+  );
+  assert.deepEqual(Object.keys(diff), ['sellPrice']);
+  assert.equal(diff.sellPrice.old_value, 2800000);
+  assert.equal(diff.sellPrice.new_value, 3150000);
+
+  const logs: AuditLog[] = [
+    {
+      id: 'aud_1',
+      actorId: 'usr_dir',
+      actorEmail: 'direktur@domestiq.id',
+      actorRole: 'Direktur',
+      action: 'UPDATE',
+      module: 'Master Produk',
+      tableName: 'products',
+      recordId: 'prd_15',
+      targetId: 'prd_15',
+      targetLabel: 'TLS-DRL-015',
+      details: 'Perubahan harga jual',
+      changedFields: diff,
+      createdAt: '2026-12-04T02:00:00Z',
+    },
+    {
+      id: 'aud_legacy',
+      actorId: 'usr_mgr',
+      actorEmail: 'manager@domestiq.id',
+      actorRole: 'Manager',
+      action: 'UPDATE',
+      module: 'Master Produk',
+      targetId: 'prd_15',
+      details: 'Update legacy ||DIFF:[{"field":"minStock","before":5,"after":12}]',
+      createdAt: '2026-12-03T01:00:00Z',
+    },
+  ];
+  const timeline = formatFieldLevelAuditEntries(logs, ['prd_15', 'TLS-DRL-015']);
+  assert.equal(timeline.length, 2);
+  assert.equal(timeline[0].id, 'aud_1');
+  assert.equal(timeline[0].diffs[0].field, 'sellPrice');
+  assert.equal(timeline[1].diffs[0].field, 'minStock');
+  assert.equal(timeline[1].diffs[0].newValue, '12');
+
+  // Delete protection checks
+  assert.equal(canDeleteDocumentSafely({ docLabel: 'PO-01', status: 'Draft' }).allowed, true);
+  assert.equal(canDeleteDocumentSafely({ docLabel: 'PO-02', status: 'Cancelled' }).allowed, true);
+  assert.equal(canDeleteDocumentSafely({ docLabel: 'PO-03', status: 'Closed' }).allowed, false);
+  assert.equal(canDeleteDocumentSafely({ docLabel: 'GRPO-01', status: 'Posted', isPosted: true }).allowed, false);
+  assert.equal(canDeleteDocumentSafely({ docLabel: 'INV-01', status: 'PARTIAL', paidAmount: 500000 }).allowed, false);
+  assert.equal(canDeleteDocumentSafely({ docLabel: 'SO-01', status: 'Confirmed', fulfilledQtyTotal: 3 }).allowed, false);
+});
+
+test('Tahap 4 Seed & Remapper integrity preserves approvalRules, approvalRequests & structured auditLogs', () => {
+  const seed = createInitialSeedState();
+  assert.ok(seed.approvalRules.length >= 4);
+  assert.ok(seed.approvalRequests.length >= 2);
+  assert.ok(seed.auditLogs.some((a) => Boolean(a.changedFields && Object.keys(a.changedFields).length > 0)));
+
+  const remapped = remapSeedStateForCompany(
+    seed,
+    '22222222-2222-4222-8222-222222222222',
+    'usr_admin_01'
+  );
+  assert.equal(remapped.approvalRules.length, seed.approvalRules.length);
+  assert.equal(remapped.approvalRequests.length, seed.approvalRequests.length);
+  for (const req of remapped.approvalRequests) {
+    assert.ok(validateBlueprintId(req.id));
+    if (req.documentType === 'PURCHASE_ORDER') {
+      assert.ok(remapped.purchaseOrders.some((p) => p.id === req.documentId));
+    } else if (req.documentType === 'SALES_ORDER') {
+      assert.ok(remapped.salesOrders.some((s) => s.id === req.documentId));
+    }
+  }
+  assert.equal(createEmptyErpState().approvalRules.length, 0);
+  assert.equal(createEmptyErpState().approvalRequests.length, 0);
+});
+
+test('Tahap 4 Migration SQL defines audit_logs, triggers, DELETE protection, approval_rules, approval_requests, and RPCs', () => {
+  const migrationPath = path.resolve(
+    process.cwd(),
+    'supabase/migrations/20261204000004_audit_trail_and_approvals.sql'
+  );
+  const sql = fs.readFileSync(migrationPath, 'utf8');
+
+  assert.match(sql, /ALTER TABLE public\.audit_logs\b/);
+  for (const tbl of ['approval_rules', 'approval_requests']) {
+    assert.match(sql, new RegExp(`CREATE TABLE IF NOT EXISTS public\\.${tbl}\\b`));
+    assert.match(sql, new RegExp(`ALTER TABLE public\\.${tbl} ENABLE ROW LEVEL SECURITY`));
+  }
+
+  for (const fn of [
+    'fn_capture_field_level_audit',
+    'fn_prevent_delete_field_audit_logs',
+    'fn_prevent_delete_posted_or_closed_document',
+    'rpc_evaluate_sales_order_approval',
+    'rpc_process_approval_decision',
+  ]) {
+    assert.match(sql, new RegExp(`CREATE OR REPLACE FUNCTION public\\.${fn}\\(`));
+  }
+
+  assert.match(sql, /changed_fields\s+JSONB/);
+  assert.match(sql, /old_value/);
+  assert.match(sql, /new_value/);
+  assert.match(sql, /trg_prevent_mutate_field_audit_logs/);
+  assert.match(sql, /trg_field_audit_%I/);
+  assert.match(sql, /'products'/);
+  assert.match(sql, /'customers'/);
+  assert.match(sql, /'purchase_orders'/);
+  assert.match(sql, /'sales_orders'/);
+  assert.match(sql, /'journal_entries'/);
+});

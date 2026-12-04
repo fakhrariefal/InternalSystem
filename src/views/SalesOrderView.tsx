@@ -48,21 +48,24 @@ import {
 } from '../components/ui/primitives';
 import type { ErpController } from '../controllers/useErpController';
 import { useBulkSelection } from '../hooks/useBulkSelection';
+import { useServerPaginatedCollection } from '../hooks/useServerPaginatedCollection';
 import { useI18n } from '../lib/i18n';
 import { useUiPreferences } from '../lib/uiPreferences';
 import {
   filterByPeriodPreset,
   getProductStockBreakdown,
-  paginateItems,
   type TablePeriodPreset,
 } from '../models/erpUpgrades';
 import {
   calculateOrderTotals,
   checkSoStockAvailability,
+  computeCustomerOverdueArIdr,
   computeOpenArForCustomerIdr,
   computeWarehouseReservedByProduct,
   convertToIdr,
+  evaluateSalesOrderApprovalNeeds,
   findSeededDummyOrderTargets,
+  formatApprovalTriggerReasonLabel,
   formatCurrency,
   getEffectiveTaxRatePercent,
   getPartnerVerificationStatus,
@@ -91,9 +94,10 @@ import {
   buildSalesQuotationPrintDoc,
   buildSuratJalanPrintDoc,
 } from '../models/printDocumentModel';
-import { hasPermission } from '../models/rbac';
+import { getRoleMaxDiscountPercent, hasPermission } from '../models/rbac';
 import { createInitialSeedState } from '../models/seedData';
 import type {
+  ApprovalTriggerReason,
   CurrencyCode,
   CustomerPriceTier,
   GoodsReturn,
@@ -135,7 +139,8 @@ function sanitizeDigits(raw: string): string {
 }
 
 export function SalesOrderView({ erp }: { erp: ErpController }) {
-  const { state, currentUser } = erp;
+  const { state, currentUser, authMode } = erp;
+  const companyId = currentUser?.companyId || state.settings.id || '';
   const { tr } = useI18n();
   const { openPrintPreview } = usePrintDocument();
   const canCreate = hasPermission(currentUser?.role, 'so:create');
@@ -182,6 +187,8 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
     productId: string;
     qty: number;
     unitPrice: number;
+    listPrice?: number;
+    discountPercent?: number;
     isService?: boolean;
     isManualService?: boolean;
     productName?: string;
@@ -274,19 +281,31 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
     () => state.salesOrders.filter((s) => filterByPeriodPreset(s.createdAt, soPeriod)),
     [soPeriod, state.salesOrders]
   );
-  const pagedSos = useMemo(
-    () => paginateItems(filteredSos, soPage, soPageSize),
-    [filteredSos, soPage, soPageSize]
-  );
+  const pagedSos = useServerPaginatedCollection({
+    authMode,
+    companyId,
+    collection: 'salesOrders',
+    localItems: filteredSos,
+    page: soPage,
+    pageSize: soPageSize,
+    periodPreset: soPeriod,
+    syncTrigger: state.salesOrders.length,
+  });
 
   const filteredQts = useMemo(
     () => state.salesQuotations.filter((q) => filterByPeriodPreset(q.createdAt, qtPeriod)),
     [qtPeriod, state.salesQuotations]
   );
-  const pagedQts = useMemo(
-    () => paginateItems(filteredQts, qtPage, qtPageSize),
-    [filteredQts, qtPage, qtPageSize]
-  );
+  const pagedQts = useServerPaginatedCollection({
+    authMode,
+    companyId,
+    collection: 'salesQuotations',
+    localItems: filteredQts,
+    page: qtPage,
+    pageSize: qtPageSize,
+    periodPreset: qtPeriod,
+    syncTrigger: state.salesQuotations.length,
+  });
 
   useEffect(() => {
     setSoPage(1);
@@ -580,6 +599,54 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
         state.settings.defaultExchangeRateUsdIdr
       )
     : 0;
+  const overdueArIdr = selectedCustomer
+    ? computeCustomerOverdueArIdr({
+        invoices: state.invoices,
+        customerId: selectedCustomer.id,
+        defaultExchangeRateUsdIdr: state.settings.defaultExchangeRateUsdIdr,
+      })
+    : 0;
+  const maxDraftDiscountPercent = useMemo(
+    () =>
+      draftItems.reduce((max, row) => {
+        const prod = state.products.find((p) => p.id === row.productId);
+        const listPrice =
+          row.listPrice ??
+          (prod
+            ? currency === 'USD'
+              ? Math.round((prod.sellPrice / (rate || 16200)) * 100) / 100
+              : prod.sellPrice
+            : row.unitPrice);
+        const pct =
+          row.discountPercent !== undefined
+            ? row.discountPercent
+            : listPrice > 0 && row.unitPrice < listPrice
+              ? Math.round(((listPrice - row.unitPrice) / listPrice) * 10000) / 100
+              : 0;
+        return Math.max(max, pct);
+      }, 0),
+    [currency, draftItems, rate, state.products]
+  );
+  const roleMaxDiscountPercent = getRoleMaxDiscountPercent(currentUser?.role);
+  const soApprovalEval = selectedCustomer
+    ? evaluateSalesOrderApprovalNeeds({
+        customer: selectedCustomer,
+        newOrderAmountIdr,
+        openArIdr,
+        overdueArIdr,
+        maxDiscountPercent: maxDraftDiscountPercent,
+        actorRole: currentUser?.role,
+        rules: state.approvalRules,
+      })
+    : {
+        blocked: false,
+        blockReason: undefined as string | undefined,
+        needsApproval: false,
+        requiredApproverRole: 'Manager' as const,
+        triggerReasons: [] as ApprovalTriggerReason[],
+        triggerSummary: '',
+        roleMaxDiscountPercent,
+      };
   const buyerEligibility = selectedCustomer
     ? validateBuyerForSalesOrder({
         customer: selectedCustomer,
@@ -628,7 +695,12 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
       const prod = state.products.find((p) => p.id === it.productId);
       if (!prod || prod.isService) return it;
       const resolved = resolveEffectiveUnitPrice(cus, prod, it.qty || 1, targetCurr, rate);
-      return { ...it, unitPrice: resolved.unitPrice };
+      return {
+        ...it,
+        listPrice: resolved.unitPrice,
+        discountPercent: 0,
+        unitPrice: resolved.unitPrice,
+      };
     });
   };
 
@@ -2364,7 +2436,14 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
                     </div>
                     {isBuyerTopScheme(selectedCustomer) && (
                       <div className="font-mono text-[11px] text-slate-600">
-                        AR: {formatCurrency(openArIdr, 'IDR')} / Limit:{' '}
+                        AR: {formatCurrency(openArIdr, 'IDR')}
+                        {overdueArIdr > 0 && (
+                          <span className="text-red-600 font-semibold">
+                            {' '}
+                            (Overdue: {formatCurrency(overdueArIdr, 'IDR')})
+                          </span>
+                        )}{' '}
+                        / Limit:{' '}
                         <strong className="text-[#0B1B3A]">
                           {formatCurrency(selectedCustomer.creditLimit, 'IDR')}
                         </strong>
@@ -2373,15 +2452,40 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
                   </div>
                 )}
 
-                {!buyerEligibility.allowed && (
+                {soApprovalEval.blocked ? (
                   <div className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-800 flex items-start gap-2">
                     <AlertTriangle className="h-4 w-4 text-red-600 shrink-0 mt-0.5" />
+                    <div>
+                      <div className="font-semibold">Transaksi Diblokir</div>
+                      <div>{soApprovalEval.blockReason}</div>
+                    </div>
+                  </div>
+                ) : soApprovalEval.needsApproval ? (
+                  <div className="rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900 flex items-start gap-2">
+                    <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+                    <div className="space-y-0.5">
+                      <div className="font-semibold">
+                        Memerlukan Approval {soApprovalEval.requiredApproverRole} (Disimpan sebagai Draft &amp; Dikirim ke Approval Center)
+                      </div>
+                      {soApprovalEval.triggerSummary && (
+                        <div className="text-[11px] font-medium">{soApprovalEval.triggerSummary}</div>
+                      )}
+                      <ul className="list-disc pl-4 space-y-0.5 text-[11px]">
+                        {soApprovalEval.triggerReasons.map((r, i) => (
+                          <li key={i}>{formatApprovalTriggerReasonLabel(r)}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+                ) : !buyerEligibility.allowed ? (
+                  <div className="rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900 flex items-start gap-2">
+                    <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
                     <div>
                       <div className="font-semibold">Persetujuan Admin / Credit Limit Diperlukan</div>
                       <div>{buyerEligibility.reason}</div>
                     </div>
                   </div>
-                )}
+                ) : null}
               </div>
 
               {/* Section 2: Items & Services */}
@@ -2417,6 +2521,8 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
                             productId: p.id,
                             qty: 1,
                             unitPrice: resolved.unitPrice,
+                            listPrice: resolved.unitPrice,
+                            discountPercent: 0,
                             isService: Boolean(p.isService),
                             isManualService: false,
                             productName: p.name,
@@ -2434,9 +2540,10 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
 
                 <div className="rounded-xl border border-slate-200 overflow-hidden bg-white">
                   {/* Desktop Table Header */}
-                  <div className="hidden md:grid md:grid-cols-[minmax(0,1fr)_88px_148px_132px_36px] gap-2.5 px-3.5 py-2.5 bg-slate-50/90 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  <div className="hidden md:grid md:grid-cols-[minmax(0,1fr)_76px_76px_138px_124px_34px] gap-2.5 px-3.5 py-2.5 bg-slate-50/90 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                     <div>Produk / Jasa Manual</div>
                     <div className="text-right">Qty</div>
+                    <div className="text-right">Diskon %</div>
                     <div className="text-right">Harga ({currency})</div>
                     <div className="text-right">Subtotal</div>
                     <div />
@@ -2455,10 +2562,17 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
                         prod && !isSvc
                           ? resolveEffectiveUnitPrice(selectedCustomer, prod, row.qty || 1, currency, rate)
                           : { isContractPrice: false, unitPrice: row.unitPrice };
+                      const baseListPrice = row.listPrice ?? contractCheck.unitPrice ?? row.unitPrice;
+                      const rowDiscountPct =
+                        row.discountPercent !== undefined
+                          ? row.discountPercent
+                          : baseListPrice > 0 && row.unitPrice < baseListPrice
+                            ? Math.round(((baseListPrice - row.unitPrice) / baseListPrice) * 10000) / 100
+                            : 0;
                       return (
                         <div
                           key={row.productId && isManualSvc ? row.productId : `so_row_${idx}`}
-                          className="p-3.5 md:py-3 md:px-3.5 grid grid-cols-12 md:grid-cols-[minmax(0,1fr)_88px_148px_132px_36px] gap-2.5 items-start"
+                          className="p-3.5 md:py-3 md:px-3.5 grid grid-cols-12 md:grid-cols-[minmax(0,1fr)_76px_76px_138px_124px_34px] gap-2.5 items-start"
                         >
                           <div className="col-span-12 md:col-span-1 space-y-1">
                             <div className="flex items-center justify-between md:hidden">
@@ -2514,6 +2628,8 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
                                             productName: p?.name,
                                             sku: p?.sku,
                                             uomCode: p?.uomCode,
+                                            listPrice: resolved?.unitPrice ?? p?.sellPrice ?? it.unitPrice,
+                                            discountPercent: 0,
                                             unitPrice: resolved?.unitPrice ?? p?.sellPrice ?? it.unitPrice,
                                           }
                                         : it
@@ -2596,7 +2712,50 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
                             />
                           </div>
 
-                          <div className="col-span-8 md:col-span-1 space-y-1">
+                          <div className="col-span-4 md:col-span-1 space-y-1">
+                            <Label className="text-[11px] text-slate-500 md:hidden">Diskon %</Label>
+                            <Input
+                              type="number"
+                              min={0}
+                              max={100}
+                              step="0.5"
+                              aria-label={`Diskon SO ${idx + 1}`}
+                              value={rowDiscountPct === 0 ? '' : String(rowDiscountPct)}
+                              placeholder="0"
+                              onChange={(e) => {
+                                const rawPct = Number(e.target.value);
+                                const pct = Number.isFinite(rawPct)
+                                  ? Math.max(0, Math.min(100, rawPct))
+                                  : 0;
+                                const listP = baseListPrice > 0 ? baseListPrice : row.unitPrice;
+                                const discounted = Math.round(listP * (1 - pct / 100));
+                                setDraftItems((prev) =>
+                                  prev.map((it, i) =>
+                                    i === idx
+                                      ? {
+                                          ...it,
+                                          listPrice: listP,
+                                          discountPercent: pct,
+                                          unitPrice: discounted,
+                                        }
+                                      : it
+                                  )
+                                );
+                              }}
+                              className={`text-right font-mono tabular-nums ${
+                                rowDiscountPct > roleMaxDiscountPercent
+                                  ? 'border-amber-400 bg-amber-50/70 text-amber-900'
+                                  : ''
+                              }`}
+                            />
+                            {rowDiscountPct > roleMaxDiscountPercent && (
+                              <div className="text-[10px] font-semibold text-amber-700 text-right">
+                                &gt; {roleMaxDiscountPercent}%
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="col-span-4 md:col-span-1 space-y-1">
                             <Label className="text-[11px] text-slate-500 md:hidden">
                               {isSvc ? `Biaya (${currency})` : `Harga (${currency})`}
                             </Label>
@@ -2608,9 +2767,22 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
                               value={row.unitPrice === 0 ? '' : String(row.unitPrice)}
                               onChange={(e) => {
                                 const clean = sanitizeDigits(e.target.value);
+                                const nextPrice = clean ? Number(clean) : 0;
+                                const listP = baseListPrice > 0 ? baseListPrice : nextPrice;
+                                const nextDisc =
+                                  listP > 0 && nextPrice < listP
+                                    ? Math.round(((listP - nextPrice) / listP) * 10000) / 100
+                                    : 0;
                                 setDraftItems((prev) =>
                                   prev.map((it, i) =>
-                                    i === idx ? { ...it, unitPrice: clean ? Number(clean) : 0 } : it
+                                    i === idx
+                                      ? {
+                                          ...it,
+                                          listPrice: listP,
+                                          unitPrice: nextPrice,
+                                          discountPercent: nextDisc,
+                                        }
+                                      : it
                                   )
                                 );
                               }}
@@ -2746,12 +2918,14 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
                 <Button type="button" variant="outline" disabled={isSubmittingSo} onClick={() => setCreateOpen(false)}>
                   Batal
                 </Button>
-                <Button type="submit" variant="accent" disabled={!buyerEligibility.allowed || isSubmittingSo}>
+                <Button type="submit" variant="accent" disabled={soApprovalEval.blocked || isSubmittingSo}>
                   {isSubmittingSo
                     ? 'Menyimpan...'
-                    : stockCheck.sufficient
-                    ? 'Simpan & Konfirmasi SO'
-                    : 'Simpan sebagai Draft'}
+                    : soApprovalEval.needsApproval
+                      ? 'Ajukan Draft ke Approval Center'
+                      : stockCheck.sufficient
+                        ? 'Simpan & Konfirmasi SO'
+                        : 'Simpan sebagai Draft'}
                 </Button>
               </div>
             </DialogFooter>

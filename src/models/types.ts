@@ -288,6 +288,12 @@ export interface Product {
   updatedAt: string;
 }
 
+export type DocumentApprovalStatus =
+  | 'Not Required'
+  | 'Pending Approval'
+  | 'Approved'
+  | 'Rejected';
+
 export interface OrderItem {
   productId: string;
   sku: string;
@@ -296,6 +302,8 @@ export interface OrderItem {
   qty: number;
   fulfilledQty: number;
   unitPrice: number;
+  listPrice?: number;
+  discountPercent?: number;
   lineTotal: number;
   isService?: boolean;
 }
@@ -332,6 +340,8 @@ export interface PurchaseOrder {
   termsAndConditions?: string;
   attachmentUrls?: string[];
   approvalTierRequired?: 'Manager' | 'Direktur';
+  approvalStatus?: DocumentApprovalStatus;
+  approvalRequestId?: string;
   directorApprovedBy?: string;
   createdBy: string;
   createdByName?: string;
@@ -369,6 +379,9 @@ export interface SalesOrder {
   incoterm?: string;
   deliveryLocation?: string;
   termsAndConditions?: string;
+  approvalStatus?: DocumentApprovalStatus;
+  approvalRequestId?: string;
+  maxDiscountPercent?: number;
   createdBy: string;
   createdByName?: string;
   createdAt: string;
@@ -697,12 +710,21 @@ export interface GlAccountDetermination {
   updatedAt?: string;
 }
 
+export interface AuditChangedFieldValue {
+  old_value: unknown;
+  new_value: unknown;
+}
+
 export interface AuditLog {
   id: string;
   module: string;
   action: string;
   targetId?: string;
   targetLabel?: string;
+  tableName?: string;
+  recordId?: string;
+  changedFields?: Record<string, AuditChangedFieldValue>;
+  userId?: string;
   actorId: string;
   actorEmail?: string;
   actorRole: string;
@@ -1167,6 +1189,71 @@ export interface LandedCost {
   updatedAt: string;
 }
 
+export type ApprovalDocumentType = 'SALES_ORDER' | 'PURCHASE_ORDER';
+export type ApprovalRuleTriggerType =
+  | 'SO_CREDIT_LIMIT_EXCEEDED'
+  | 'SO_OVERDUE_AR'
+  | 'SO_DISCOUNT_EXCEEDED'
+  | 'PO_AMOUNT_THRESHOLD';
+export type ApprovalRequestStatus = 'Pending' | 'Approved' | 'Rejected' | 'Cancelled';
+export type ApprovalTriggerReason =
+  | 'CREDIT_LIMIT_EXCEEDED'
+  | 'OVERDUE_RECEIVABLE'
+  | 'DISCOUNT_LIMIT_EXCEEDED'
+  | 'PO_AMOUNT_THRESHOLD';
+
+export interface ApprovalRule {
+  id: string;
+  companyId?: string;
+  ruleCode: string;
+  ruleName: string;
+  documentType: ApprovalDocumentType;
+  triggerType: ApprovalRuleTriggerType;
+  thresholdAmountIdr: number;
+  maxDiscountPercent: number;
+  roleMaxDiscounts?: Record<string, number>;
+  requiredApproverRole: 'Manager' | 'Direktur';
+  escalationAmountIdr: number;
+  active: boolean;
+  description?: string;
+  updatedBy?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface ApprovalRequest {
+  id: string;
+  companyId?: string;
+  requestNumber: string;
+  documentType: ApprovalDocumentType;
+  documentId: string;
+  documentNumber: string;
+  counterpartyId?: string | null;
+  counterpartyName: string;
+  currency: CurrencyCode;
+  documentAmount: number;
+  documentAmountIdr: number;
+  triggerReasons: ApprovalTriggerReason[];
+  triggerSummary: string;
+  maxDiscountPercent: number;
+  customerCreditLimitIdr: number;
+  customerOpenArIdr: number;
+  customerOverdueArIdr: number;
+  requiredApproverRole: 'Manager' | 'Direktur';
+  status: ApprovalRequestStatus;
+  requestedBy: string;
+  requestedByName: string;
+  requestedByRole: string;
+  requestedAt: string;
+  decidedBy?: string | null;
+  decidedByName?: string;
+  decidedByRole?: string;
+  decidedAt?: string;
+  decisionNotes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface ErpState {
   users: UserProfile[];
   suppliers: Supplier[];
@@ -1199,6 +1286,8 @@ export interface ErpState {
   chartOfAccounts: ChartAccount[];
   journalEntries: JournalEntry[];
   auditLogs: AuditLog[];
+  approvalRules?: ApprovalRule[];
+  approvalRequests?: ApprovalRequest[];
   notifications: AppNotification[];
   settings: CompanySettings;
 }
