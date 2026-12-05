@@ -32,6 +32,9 @@ import {
   type LandedCostAllocation,
   type LandedCostAllocationMethod,
   type MonthlyBudget,
+  type MrpRecommendationItem,
+  type MrpSupplierPoGroup,
+  type MrpUrgencyStatus,
   type OrderItem,
   type PartnerVerificationStatus,
   type PoStatus,
@@ -4363,4 +4366,317 @@ export function canDeleteDocumentSafely(params: {
   }
   return { allowed: true };
 }
+
+// ============================================================================
+// SAP BUSINESS ONE MRP (MATERIAL REQUIREMENTS PLANNING) ENGINE (TAHAP 6)
+// ============================================================================
+
+export function shiftIsoDateDays(isoDate: string, deltaDays: number): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec((isoDate || '').slice(0, 10));
+  if (!m) {
+    const base = new Date();
+    const utc = new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth(), base.getUTCDate() + deltaDays));
+    return utc.toISOString().slice(0, 10);
+  }
+  const year = Number(m[1]);
+  const month = Number(m[2]) - 1;
+  const day = Number(m[3]) + Math.trunc(deltaDays);
+  return new Date(Date.UTC(year, month, day)).toISOString().slice(0, 10);
+}
+
+export function calculateMrpRecommendations(params: {
+  products: Product[];
+  suppliers: Supplier[];
+  warehouses: Warehouse[];
+  purchaseOrders: PurchaseOrder[];
+  salesOrders: SalesOrder[];
+  settings: CompanySettings;
+  horizonEndDate: string;
+  warehouseId?: string;
+  includeDraftOrders?: boolean;
+  onlyShortage?: boolean;
+  todayIso?: string;
+}): MrpRecommendationItem[] {
+  const {
+    products,
+    suppliers,
+    warehouses,
+    purchaseOrders,
+    salesOrders,
+    settings,
+    horizonEndDate,
+    warehouseId = 'ALL',
+    includeDraftOrders = false,
+    onlyShortage = false,
+  } = params;
+  const todayIso = (params.todayIso || new Date().toISOString()).slice(0, 10);
+  const horizon = horizonEndDate || shiftIsoDateDays(todayIso, 30);
+  const isAllWarehouses = !warehouseId || warehouseId === 'ALL';
+  const targetWarehouse = !isAllWarehouses ? warehouses.find((w) => w.id === warehouseId) : undefined;
+  const fallbackWarehouse = targetWarehouse || warehouses.find((w) => w.active) || warehouses[0];
+  const resolvedWhId = targetWarehouse?.id || fallbackWarehouse?.id || 'wh_jkt_01';
+  const resolvedWhName = isAllWarehouses
+    ? 'Semua Gudang (Konsolidasi)'
+    : targetWarehouse?.name || 'Gudang Terpilih';
+
+  const fxRate = Math.max(1, Number(settings.defaultExchangeRateUsdIdr) || 16250);
+  const activeSuppliers = suppliers.filter((s) => s.active !== false);
+  const supplierById = new Map(suppliers.map((s) => [s.id, s]));
+  const defaultSupplier = activeSuppliers[0] || suppliers[0];
+
+  const openPoStatuses = new Set<PoStatus>([
+    'Open',
+    'Submitted',
+    'Approved by Manager',
+    'Ordered',
+    'Partially Received',
+    ...(includeDraftOrders ? (['Draft'] as PoStatus[]) : []),
+  ]);
+  const openSoStatuses = new Set<SoStatus>([
+    'Open',
+    'Confirmed',
+    'Partially Delivered',
+    ...(includeDraftOrders ? (['Draft'] as SoStatus[]) : []),
+  ]);
+
+  const openPoByProd = new Map<string, { qty: number; supplierId?: string }>();
+  for (const po of purchaseOrders) {
+    if (!openPoStatuses.has(po.status)) continue;
+    if (!isAllWarehouses && po.warehouseId !== warehouseId) continue;
+    if (po.expectedDate && po.expectedDate > horizon) continue;
+    for (const item of po.items || []) {
+      if (item.isService || !item.productId) continue;
+      const openQty = Math.max(0, (Number(item.qty) || 0) - (Number(item.fulfilledQty) || 0));
+      if (openQty <= 0) continue;
+      const cur = openPoByProd.get(item.productId) || { qty: 0 };
+      openPoByProd.set(item.productId, {
+        qty: Math.round((cur.qty + openQty) * 100) / 100,
+        supplierId: cur.supplierId || po.supplierId,
+      });
+    }
+  }
+
+  const openSoByProd = new Map<string, { qty: number; earliestDue?: string }>();
+  for (const so of salesOrders) {
+    if (!openSoStatuses.has(so.status)) continue;
+    if (!isAllWarehouses && so.warehouseId !== warehouseId) continue;
+    if (so.dueDate && so.dueDate > horizon) continue;
+    for (const item of so.items || []) {
+      if (item.isService || !item.productId) continue;
+      const openQty = Math.max(0, (Number(item.qty) || 0) - (Number(item.fulfilledQty) || 0));
+      if (openQty <= 0) continue;
+      const cur = openSoByProd.get(item.productId) || { qty: 0 };
+      const earliestDue =
+        so.dueDate && (!cur.earliestDue || so.dueDate < cur.earliestDue)
+          ? so.dueDate
+          : cur.earliestDue;
+      openSoByProd.set(item.productId, {
+        qty: Math.round((cur.qty + openQty) * 100) / 100,
+        earliestDue,
+      });
+    }
+  }
+
+  const results: MrpRecommendationItem[] = [];
+
+  for (const prod of products) {
+    if (prod.active === false || prod.isService) continue;
+
+    const currentOnHand = isAllWarehouses
+      ? Object.values(prod.warehouseStocks || {}).reduce((s, q) => s + Math.max(0, Number(q) || 0), 0)
+      : Math.max(0, Number(prod.warehouseStocks?.[warehouseId] || 0));
+
+    const poInfo = openPoByProd.get(prod.id);
+    const soInfo = openSoByProd.get(prod.id);
+
+    const openPoQty = poInfo?.qty || 0;
+    const openSoQty = soInfo?.qty || 0;
+    const minSafetyStock = Math.max(0, Number(prod.minStock) || 0);
+    const maxStock = Math.max(0, Number(prod.maxStock) || 0);
+
+    // SAP Business One Formula:
+    // Projected Available Stock = (Current On-Hand Stock + Open Purchase Orders) - (Open Sales Orders + Minimum Safety Stock)
+    const projectedAvailableStock =
+      Math.round(((currentOnHand + openPoQty) - (openSoQty + minSafetyStock)) * 100) / 100;
+
+    const primarySup =
+      (prod.primarySupplierId ? supplierById.get(prod.primarySupplierId) : undefined) ||
+      (poInfo?.supplierId ? supplierById.get(poInfo.supplierId) : undefined) ||
+      defaultSupplier;
+
+    const leadTimeDays = Math.max(
+      1,
+      Math.round(Number(prod.leadTimeDays ?? primarySup?.leadTimeDays ?? 7) || 7)
+    );
+    const moq = Math.max(1, Number(prod.moq) || 1);
+
+    const netRequirementQty =
+      projectedAvailableStock < 0
+        ? Math.round(Math.abs(projectedAvailableStock) * 100) / 100
+        : 0;
+
+    const recommendedOrderQty =
+      netRequirementQty > 0
+        ? Math.round(Math.max(netRequirementQty, moq) * 100) / 100
+        : 0;
+
+    const requiredDate = soInfo?.earliestDue || shiftIsoDateDays(todayIso, leadTimeDays);
+    const recommendedOrderDate = shiftIsoDateDays(requiredDate, -leadTimeDays);
+
+    const unitBuyPrice = Math.max(0, Number(prod.buyPrice) || 0);
+    const exchangeRate = prod.currency === 'USD' ? fxRate : 1;
+    const estimatedCostOrigin = Math.round(recommendedOrderQty * unitBuyPrice * 100) / 100;
+    const estimatedCostIdr = Math.round(estimatedCostOrigin * exchangeRate * 100) / 100;
+
+    let urgencyStatus: MrpUrgencyStatus = 'OK';
+    if (projectedAvailableStock < 0 && recommendedOrderDate <= todayIso) {
+      urgencyStatus = 'URGENT_OVERDUE';
+    } else if (projectedAvailableStock < 0) {
+      urgencyStatus = 'SHORTAGE';
+    } else if (projectedAvailableStock <= Math.max(2, Math.round(minSafetyStock * 0.2 * 100) / 100)) {
+      urgencyStatus = 'WARNING';
+    }
+
+    if (onlyShortage && recommendedOrderQty <= 0) continue;
+
+    results.push({
+      productId: prod.id,
+      sku: prod.sku,
+      productName: prod.name,
+      uomCode: prod.uomCode,
+      categoryName: prod.categoryName || '',
+      warehouseId: resolvedWhId,
+      warehouseName: resolvedWhName,
+      primarySupplierId: primarySup?.id || '',
+      primarySupplierName: primarySup?.name || 'Belum Ditentukan',
+      currency: prod.currency,
+      unitBuyPrice,
+      exchangeRate,
+      moq,
+      leadTimeDays,
+      currentOnHand: Math.round(currentOnHand * 100) / 100,
+      openPoQty,
+      openSoQty,
+      minSafetyStock,
+      maxStock,
+      projectedAvailableStock,
+      netRequirementQty,
+      recommendedOrderQty,
+      requiredDate,
+      recommendedOrderDate,
+      estimatedCostOrigin,
+      estimatedCostIdr,
+      urgencyStatus,
+    });
+  }
+
+  const rank: Record<MrpUrgencyStatus, number> = {
+    URGENT_OVERDUE: 1,
+    SHORTAGE: 2,
+    WARNING: 3,
+    OK: 4,
+  };
+
+  return results.sort((a, b) => {
+    const r = rank[a.urgencyStatus] - rank[b.urgencyStatus];
+    if (r !== 0) return r;
+    const d = a.recommendedOrderDate.localeCompare(b.recommendedOrderDate);
+    if (d !== 0) return d;
+    return a.sku.localeCompare(b.sku);
+  });
+}
+
+export function groupMrpRecommendationsBySupplier(params: {
+  selectedItems: Array<{
+    recommendation: MrpRecommendationItem;
+    orderQty: number;
+    supplierIdOverride?: string;
+  }>;
+  suppliers: Supplier[];
+  warehouses: Warehouse[];
+  settings: CompanySettings;
+  targetWarehouseId?: string;
+}): MrpSupplierPoGroup[] {
+  const { selectedItems, suppliers, warehouses, settings, targetWarehouseId } = params;
+  const supplierById = new Map(suppliers.map((s) => [s.id, s]));
+  const defaultWarehouse =
+    (targetWarehouseId && targetWarehouseId !== 'ALL'
+      ? warehouses.find((w) => w.id === targetWarehouseId)
+      : undefined) ||
+    warehouses.find((w) => w.active) ||
+    warehouses[0];
+
+  const taxRate = getEffectiveTaxRatePercent(settings);
+  const fxRate = Math.max(1, Number(settings.defaultExchangeRateUsdIdr) || 16250);
+  const groups = new Map<string, MrpSupplierPoGroup>();
+
+  for (const entry of selectedItems) {
+    const qty = Math.round(Math.max(0, Number(entry.orderQty) || 0) * 100) / 100;
+    if (qty <= 0) continue;
+
+    const rec = entry.recommendation;
+    const supId = entry.supplierIdOverride || rec.primarySupplierId;
+    const supplier = supplierById.get(supId);
+    const resolvedSupId = supplier?.id || supId || 'unassigned';
+    const resolvedSupName = supplier?.name || rec.primarySupplierName || 'Supplier Umum';
+    const whId = defaultWarehouse?.id || rec.warehouseId || 'wh_jkt_01';
+    const whName = defaultWarehouse?.name || rec.warehouseName || 'Gudang Pusat';
+    const groupKey = `${resolvedSupId}::${rec.currency}::${whId}`;
+
+    const lineTotal = Math.round(qty * rec.unitBuyPrice * 100) / 100;
+    const itemEntry = {
+      productId: rec.productId,
+      sku: rec.sku,
+      productName: rec.productName,
+      uomCode: rec.uomCode,
+      qty,
+      unitPrice: rec.unitBuyPrice,
+      lineTotal,
+      requiredDate: rec.requiredDate,
+      orderDate: rec.recommendedOrderDate,
+      moq: rec.moq,
+      leadTimeDays: rec.leadTimeDays,
+    };
+
+    const existing = groups.get(groupKey);
+    if (!existing) {
+      groups.set(groupKey, {
+        supplierId: resolvedSupId,
+        supplierName: resolvedSupName,
+        supplierVerified: supplier ? getPartnerVerificationStatus(supplier) === 'Verified' : false,
+        warehouseId: whId,
+        warehouseName: whName,
+        currency: rec.currency,
+        exchangeRate: rec.currency === 'USD' ? fxRate : rec.exchangeRate || fxRate,
+        expectedDate: rec.requiredDate,
+        subtotal: lineTotal,
+        taxAmount: 0,
+        totalAmount: 0,
+        totalAmountIdr: 0,
+        items: [itemEntry],
+      });
+    } else {
+      existing.items.push(itemEntry);
+      existing.subtotal = Math.round((existing.subtotal + lineTotal) * 100) / 100;
+      if (rec.requiredDate < existing.expectedDate) {
+        existing.expectedDate = rec.requiredDate;
+      }
+    }
+  }
+
+  return Array.from(groups.values())
+    .map((group) => {
+      const taxAmount = Math.round(group.subtotal * (taxRate / 100) * 100) / 100;
+      const totalAmount = Math.round((group.subtotal + taxAmount) * 100) / 100;
+      const totalAmountIdr = convertToIdr(totalAmount, group.currency, group.exchangeRate);
+      return {
+        ...group,
+        taxAmount,
+        totalAmount,
+        totalAmountIdr,
+      };
+    })
+    .sort((a, b) => b.totalAmountIdr - a.totalAmountIdr);
+}
+
 

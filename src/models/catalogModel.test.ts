@@ -366,12 +366,22 @@ test('hierarchy L1/L2/L3 helpers, brand merging, gallery deduplication, and vari
   );
 });
 
-test('richTextSanitizer strips scripts/handlers and converts structured lines cleanly, plus file size formatting', () => {
-  const dirty = '<script>alert(1)</script><p onclick="evil()"><strong>Helm</strong> Proyek</p><ul><li>Tahan Benturan</li></ul>';
+test('richTextSanitizer strips scripts/handlers/styles and handles large nested HTML quickly', () => {
+  const dirty = '<style>.x{color:red}</style><!-- msword --><script>alert(1)</script><p onclick="evil()"><strong>Helm</strong> Proyek</p><ul><li>Tahan Benturan</li></ul>';
   const clean = sanitizeRichHtml(dirty);
   assert.equal(clean.includes('<script>'), false);
+  assert.equal(clean.includes('<style>'), false);
+  assert.equal(clean.includes('.x{color:red}'), false);
+  assert.equal(clean.includes('msword'), false);
   assert.equal(clean.includes('onclick'), false);
   assert.ok(clean.includes('Helm'));
+
+  // Large multi-paragraph HTML with nested div + allowed child elements (previously triggered DOM infinite loop)
+  const longHtml = Array.from({ length: 200 }, (_, i) => `<div><span>Baris ${i}</span><br></div>`).join('');
+  const t0 = Date.now();
+  const cleanLong = sanitizeRichHtml(longHtml);
+  assert.ok(cleanLong.includes('Baris 199'));
+  assert.ok(Date.now() - t0 < 500);
 
   assert.equal(richHtmlToPlainText('<h3>Judul</h3><p>Spesifikasi utama</p><ul><li>Poin</li></ul>'), 'Judul Spesifikasi utama Poin');
   assert.deepEqual(richHtmlToStructuredLines('<p>Ringkas</p><ul><li>Poin A</li></ul>'), [

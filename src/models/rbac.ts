@@ -177,6 +177,7 @@ export const MODULE_ACCESS: Record<AppModule, UserRole[]> = {
   master: OPERATIONAL_ROLES,
   catalog: OPERATIONAL_ROLES,
   purchasing: OPERATIONAL_ROLES,
+  mrp: OPERATIONAL_ROLES,
   inventory: OPERATIONAL_ROLES,
   sales: OPERATIONAL_ROLES,
   accounting: OPERATIONAL_ROLES,

@@ -31,6 +31,9 @@ const PublicCatalogView = React.lazy(() =>
 const PurchaseOrderView = React.lazy(() =>
   import('./views/PurchaseOrderView').then((m) => ({ default: m.PurchaseOrderView }))
 );
+const MrpWizardView = React.lazy(() =>
+  import('./views/MrpWizardView').then((m) => ({ default: m.MrpWizardView }))
+);
 const InventoryView = React.lazy(() =>
   import('./views/InventoryView').then((m) => ({ default: m.InventoryView }))
 );
@@ -145,6 +148,7 @@ function AuthenticatedErpApp({
             />
           )}
           {effectiveModule === 'purchasing' && <PurchaseOrderView erp={erp} />}
+          {effectiveModule === 'mrp' && <MrpWizardView erp={erp} />}
           {effectiveModule === 'inventory' && <InventoryView erp={erp} />}
           {effectiveModule === 'sales' && <SalesOrderView erp={erp} />}
           {effectiveModule === 'accounting' && <AccountingView erp={erp} />}

@@ -8,7 +8,7 @@ import {
   RemoveFormatting,
   Underline,
 } from 'lucide-react';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { sanitizeRichHtml } from '../models/richTextSanitizer';
 
 interface RichTextDescriptionEditorProps {
@@ -37,33 +37,96 @@ export function RichTextDescriptionEditor({
 }: RichTextDescriptionEditorProps) {
   const editorRef = useRef<HTMLDivElement>(null);
   const lastEmittedRef = useRef<string | null>(null);
+  const onChangeRef = useRef(onChange);
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isDirtyRef = useRef(false);
   const [showColorPicker, setShowColorPicker] = useState(false);
+
+  onChangeRef.current = onChange;
+
+  const flushChange = useCallback(() => {
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    if (!editorRef.current) return;
+    isDirtyRef.current = false;
+    const rawHtml = editorRef.current.innerHTML;
+    const sanitized = sanitizeRichHtml(rawHtml);
+    if (lastEmittedRef.current === sanitized) {
+      return;
+    }
+    lastEmittedRef.current = sanitized;
+    onChangeRef.current(sanitized);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+      if (isDirtyRef.current) {
+        flushChange();
+      }
+    };
+  }, [flushChange]);
 
   useEffect(() => {
     if (!editorRef.current) return;
-    const cleanValue = sanitizeRichHtml(value || '');
-    if (lastEmittedRef.current === cleanValue) {
+    const incoming = value || '';
+    if (lastEmittedRef.current === incoming) {
       return;
     }
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    isDirtyRef.current = false;
+    const cleanValue = sanitizeRichHtml(incoming);
     if (editorRef.current.innerHTML !== cleanValue) {
       editorRef.current.innerHTML = cleanValue;
     }
     lastEmittedRef.current = cleanValue;
   }, [value]);
 
+  const scheduleEmit = useCallback(() => {
+    isDirtyRef.current = true;
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+    }
+    debounceTimerRef.current = setTimeout(() => {
+      debounceTimerRef.current = null;
+      flushChange();
+    }, 180);
+  }, [flushChange]);
+
   const handleInput = () => {
-    if (!editorRef.current) return;
-    const rawHtml = editorRef.current.innerHTML;
-    const sanitized = sanitizeRichHtml(rawHtml);
-    lastEmittedRef.current = sanitized;
-    onChange(sanitized);
+    scheduleEmit();
+  };
+
+  const handlePaste = (e: React.ClipboardEvent<HTMLDivElement>) => {
+    const htmlData = e.clipboardData?.getData('text/html');
+    if (htmlData && typeof document !== 'undefined') {
+      e.preventDefault();
+      const cleanedPaste = sanitizeRichHtml(htmlData);
+      if (cleanedPaste) {
+        document.execCommand('insertHTML', false, cleanedPaste);
+      } else {
+        const plain = e.clipboardData.getData('text/plain');
+        if (plain) {
+          document.execCommand('insertText', false, plain);
+        }
+      }
+      scheduleEmit();
+    }
   };
 
   const executeCommand = (command: string, arg: string | undefined = undefined) => {
     if (typeof document === 'undefined') return;
     editorRef.current?.focus();
     document.execCommand(command, false, arg);
-    handleInput();
+    flushChange();
   };
 
   return (
@@ -205,6 +268,8 @@ export function RichTextDescriptionEditor({
         aria-label={ariaLabel}
         contentEditable
         onInput={handleInput}
+        onPaste={handlePaste}
+        onBlur={flushChange}
         className="p-3.5 min-h-[140px] max-h-[320px] overflow-y-auto text-xs leading-relaxed text-slate-800 focus:outline-none focus:ring-0 empty:before:content-[attr(data-placeholder)] empty:before:text-slate-400 [&_h3]:text-sm [&_h3]:font-bold [&_h3]:text-[#0B1B3A] [&_h3]:my-1 [&_h4]:text-xs [&_h4]:font-bold [&_h4]:text-[#1B5E99] [&_h4]:my-1 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:my-0.5"
         data-placeholder={placeholder}
       />

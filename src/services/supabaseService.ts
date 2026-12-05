@@ -60,6 +60,9 @@ import type {
   LandedCostCreditAccountType,
   LandedCostStatus,
   MonthlyBudget,
+  MrpRecommendationItem,
+  MrpSupplierPoGroup,
+  MrpUrgencyStatus,
   OrderLog,
   PostingPeriodStatus,
   Product,
@@ -478,6 +481,9 @@ function mapSupplierRow(row: Record<string, unknown>): Supplier {
     bankAccount: str(row.bank_account),
     paymentScheme: (row.payment_scheme as Supplier['paymentScheme']) || 'TOP',
     paymentTermDays: num(row.payment_term_days, 30),
+    ...(row.lead_time_days !== undefined && row.lead_time_days !== null
+      ? { leadTimeDays: num(row.lead_time_days, 7) }
+      : {}),
     defaultCurrency: (row.default_currency as Supplier['defaultCurrency']) || 'IDR',
     ...(row.nib_doc_url ? { nibDocUrl: str(row.nib_doc_url), nibFileName: str(row.nib_file_name) } : {}),
     ...(row.npwp_doc_url ? { npwpDocUrl: str(row.npwp_doc_url), npwpFileName: str(row.npwp_file_name) } : {}),
@@ -557,6 +563,11 @@ function mapProductRow(row: Record<string, unknown>): Product {
     currency: (row.currency as Product['currency']) || 'IDR',
     minStock: num(row.min_stock, 0),
     maxStock: num(row.max_stock, 0),
+    ...(row.primary_supplier_id ? { primarySupplierId: str(row.primary_supplier_id) } : {}),
+    ...(row.moq !== undefined && row.moq !== null ? { moq: num(row.moq, 1) } : {}),
+    ...(row.lead_time_days !== undefined && row.lead_time_days !== null
+      ? { leadTimeDays: num(row.lead_time_days, 7) }
+      : {}),
     ...(row.valuation_method
       ? { valuationMethod: str(row.valuation_method) as InventoryValuationMethod }
       : {}),
@@ -4169,5 +4180,158 @@ export async function fetchPaginatedErpCollection<T = Record<string, unknown>>(
     to: Math.min(totalCount, rangeMeta.from + mappedItems.length),
   };
 }
+
+// ============================================================================
+// MRP (Material Requirements Planning) Wizard RPC Wrappers (Tahap 6)
+// ============================================================================
+
+export async function fetchMrpRecommendationsRpc(params: {
+  companyId: string;
+  horizonEndDate: string;
+  warehouseId?: string;
+  includeDraftOrders?: boolean;
+  onlyShortage?: boolean;
+}): Promise<MrpRecommendationItem[] | null> {
+  const rpcRes = await supabase.rpc('calculate_mrp_recommendations', {
+    p_company_id: params.companyId,
+    p_horizon_end_date: params.horizonEndDate,
+    p_warehouse_id:
+      params.warehouseId && params.warehouseId !== 'ALL' ? params.warehouseId : null,
+    p_include_draft_orders: Boolean(params.includeDraftOrders),
+    p_only_shortage: Boolean(params.onlyShortage),
+  });
+
+  if (rpcRes.error) {
+    if (isRpcMissingError(rpcRes.error) || isTableMissingError(rpcRes.error)) {
+      return null;
+    }
+    throwIfError(rpcRes.error, 'calculate_mrp_recommendations');
+  }
+
+  const rows = (rpcRes.data || []) as Array<Record<string, unknown>>;
+  return rows.map((r) => ({
+    productId: str(r.product_id),
+    sku: str(r.sku),
+    productName: str(r.product_name),
+    uomCode: str(r.uom_code, 'PCS'),
+    categoryName: str(r.category_name),
+    warehouseId: str(r.warehouse_id),
+    warehouseName: str(r.warehouse_name, 'Semua Gudang (Konsolidasi)'),
+    primarySupplierId: str(r.primary_supplier_id),
+    primarySupplierName: str(r.primary_supplier_name, 'Belum Ditentukan'),
+    currency: (str(r.currency, 'IDR') === 'USD' ? 'USD' : 'IDR') as CurrencyCode,
+    unitBuyPrice: num(r.unit_buy_price, 0),
+    exchangeRate: num(r.exchange_rate, 1),
+    moq: Math.max(1, num(r.moq, 1)),
+    leadTimeDays: Math.max(1, Math.round(num(r.lead_time_days, 7))),
+    currentOnHand: num(r.current_on_hand, 0),
+    openPoQty: num(r.open_po_qty, 0),
+    openSoQty: num(r.open_so_qty, 0),
+    minSafetyStock: num(r.min_safety_stock, 0),
+    maxStock: num(r.max_stock, 0),
+    projectedAvailableStock: num(r.projected_available_stock, 0),
+    netRequirementQty: num(r.net_requirement_qty, 0),
+    recommendedOrderQty: num(r.recommended_order_qty, 0),
+    requiredDate: str(r.required_date).slice(0, 10),
+    recommendedOrderDate: str(r.recommended_order_date).slice(0, 10),
+    estimatedCostOrigin: num(r.estimated_cost_origin, 0),
+    estimatedCostIdr: num(r.estimated_cost_idr, 0),
+    urgencyStatus: (str(r.urgency_status, 'OK') as MrpUrgencyStatus) || 'OK',
+  }));
+}
+
+export async function createMrpDraftPurchaseOrdersRpc(params: {
+  companyId: string;
+  horizonEndDate: string;
+  warehouseId?: string;
+  warehouseName: string;
+  includeDraftOrders: boolean;
+  analyzedSkuCount: number;
+  recommendedSkuCount: number;
+  poGroups: Array<
+    MrpSupplierPoGroup & {
+      paymentTerm: string;
+      incoterm: string;
+      deliveryLocation: string;
+      termsAndConditions: string;
+      approvalTierRequired: 'Manager' | 'Direktur';
+      notes: string;
+    }
+  >;
+  actorId: string;
+  actorName: string;
+}): Promise<{
+  usedRpc: boolean;
+  createdPoIds: string[];
+  createdPoNumbers: string[];
+  mrpRunNumber?: string;
+}> {
+  const rpcRes = await supabase.rpc('rpc_create_mrp_draft_purchase_orders', {
+    p_company_id: params.companyId,
+    p_horizon_end_date: params.horizonEndDate,
+    p_warehouse_id:
+      params.warehouseId && params.warehouseId !== 'ALL' ? params.warehouseId : null,
+    p_warehouse_name: params.warehouseName,
+    p_include_draft_orders: params.includeDraftOrders,
+    p_analyzed_sku_count: params.analyzedSkuCount,
+    p_recommended_sku_count: params.recommendedSkuCount,
+    p_po_groups: params.poGroups.map((g) => ({
+      supplierId: g.supplierId,
+      supplierName: g.supplierName,
+      warehouseId: g.warehouseId,
+      warehouseName: g.warehouseName,
+      currency: g.currency,
+      exchangeRate: g.exchangeRate,
+      expectedDate: g.expectedDate,
+      subtotal: g.subtotal,
+      taxAmount: g.taxAmount,
+      totalAmount: g.totalAmount,
+      totalAmountIdr: g.totalAmountIdr,
+      paymentTerm: g.paymentTerm,
+      incoterm: g.incoterm,
+      deliveryLocation: g.deliveryLocation,
+      termsAndConditions: g.termsAndConditions,
+      approvalTierRequired: g.approvalTierRequired,
+      notes: g.notes,
+      items: g.items.map((it) => ({
+        productId: it.productId,
+        sku: it.sku,
+        productName: it.productName,
+        uomCode: it.uomCode,
+        qty: it.qty,
+        fulfilledQty: 0,
+        unitPrice: it.unitPrice,
+        lineTotal: it.lineTotal,
+      })),
+    })),
+    p_actor_id: toNullableUuid(params.actorId),
+    p_actor_name: params.actorName,
+  });
+
+  if (!rpcRes.error && rpcRes.data && typeof rpcRes.data === 'object') {
+    const resObj = rpcRes.data as Record<string, unknown>;
+    return {
+      usedRpc: true,
+      createdPoIds: Array.isArray(resObj.createdPoIds)
+        ? (resObj.createdPoIds as string[])
+        : [],
+      createdPoNumbers: Array.isArray(resObj.createdPoNumbers)
+        ? (resObj.createdPoNumbers as string[])
+        : [],
+      mrpRunNumber: str(resObj.mrpRunNumber),
+    };
+  }
+
+  if (rpcRes.error && !isRpcMissingError(rpcRes.error) && !isTableMissingError(rpcRes.error)) {
+    throwIfError(rpcRes.error, 'rpc_create_mrp_draft_purchase_orders');
+  }
+
+  return {
+    usedRpc: false,
+    createdPoIds: [],
+    createdPoNumbers: [],
+  };
+}
+
 
 

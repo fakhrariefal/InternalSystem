@@ -98,6 +98,7 @@ export type AppModule =
   | 'master'
   | 'catalog'
   | 'purchasing'
+  | 'mrp'
   | 'inventory'
   | 'sales'
   | 'accounting'
@@ -165,6 +166,7 @@ export interface Supplier {
   bankAccount?: string;
   paymentScheme?: SupplierPaymentScheme;
   paymentTermDays: number;
+  leadTimeDays?: number;
   defaultCurrency: CurrencyCode;
   nibDocUrl?: string;
   nibFileName?: string;
@@ -279,6 +281,9 @@ export interface Product {
   movingAvgCostIdr?: number;
   minStock: number;
   maxStock: number;
+  primarySupplierId?: string | null;
+  moq?: number;
+  leadTimeDays?: number;
   trackSerialOrExpiry?: boolean;
   isService?: boolean;
   warehouseStocks: Record<string, number>;
@@ -1291,3 +1296,66 @@ export interface ErpState {
   notifications: AppNotification[];
   settings: CompanySettings;
 }
+
+export type MrpUrgencyStatus = 'URGENT_OVERDUE' | 'SHORTAGE' | 'WARNING' | 'OK';
+
+export interface MrpRecommendationItem {
+  productId: string;
+  sku: string;
+  productName: string;
+  uomCode: string;
+  categoryName: string;
+  warehouseId: string;
+  warehouseName: string;
+  primarySupplierId: string;
+  primarySupplierName: string;
+  currency: CurrencyCode;
+  unitBuyPrice: number;
+  exchangeRate: number;
+  moq: number;
+  leadTimeDays: number;
+  currentOnHand: number;
+  openPoQty: number;
+  openSoQty: number;
+  minSafetyStock: number;
+  maxStock: number;
+  projectedAvailableStock: number;
+  netRequirementQty: number;
+  recommendedOrderQty: number;
+  requiredDate: string;
+  recommendedOrderDate: string;
+  estimatedCostOrigin: number;
+  estimatedCostIdr: number;
+  urgencyStatus: MrpUrgencyStatus;
+}
+
+export interface MrpSupplierPoGroupItem {
+  productId: string;
+  sku: string;
+  productName: string;
+  uomCode: string;
+  qty: number;
+  unitPrice: number;
+  lineTotal: number;
+  requiredDate: string;
+  orderDate: string;
+  moq: number;
+  leadTimeDays: number;
+}
+
+export interface MrpSupplierPoGroup {
+  supplierId: string;
+  supplierName: string;
+  supplierVerified: boolean;
+  warehouseId: string;
+  warehouseName: string;
+  currency: CurrencyCode;
+  exchangeRate: number;
+  expectedDate: string;
+  subtotal: number;
+  taxAmount: number;
+  totalAmount: number;
+  totalAmountIdr: number;
+  items: MrpSupplierPoGroupItem[];
+}
+

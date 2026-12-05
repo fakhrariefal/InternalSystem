@@ -40,9 +40,44 @@ const ALLOWED_INLINE_COLORS = new Set([
   'rgb(71, 85, 105)',
 ]);
 
+const DROP_CONTENT_TAGS = new Set([
+  'script',
+  'style',
+  'noscript',
+  'iframe',
+  'object',
+  'embed',
+  'svg',
+  'math',
+  'template',
+  'head',
+  'meta',
+  'link',
+  'title',
+]);
+
+const BLOCK_CONTAINER_TAGS = new Set([
+  'p',
+  'div',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+  'ul',
+  'ol',
+  'table',
+  'blockquote',
+  'section',
+  'article',
+]);
+
+const MAX_SANITIZE_DEPTH = 48;
+
 /**
  * Sanitizes rich HTML string using an allowlist of tags and styles.
- * Strips script, iframe, object, on* handlers, and unsafe URLs.
+ * Strips script, style, iframe, object, comments, on* handlers, and unsafe URLs.
  */
 export function sanitizeRichHtml(rawHtml: string = ''): string {
   if (!rawHtml || typeof rawHtml !== 'string') return '';
@@ -52,8 +87,10 @@ export function sanitizeRichHtml(rawHtml: string = ''): string {
   if (typeof DOMParser === 'undefined') {
     // Basic regex fallback for non-browser environments
     return trimmed
-      .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
-      .replace(/<iframe\b[^<]*(?:(?!<\/iframe>)<[^<]*)*<\/iframe>/gi, '')
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/<script\b[\s\S]*?<\/script>/gi, '')
+      .replace(/<style\b[\s\S]*?<\/style>/gi, '')
+      .replace(/<iframe\b[\s\S]*?<\/iframe>/gi, '')
       .replace(/\son\w+="[^"]*"/gi, '')
       .replace(/\son\w+='[^']*'/gi, '');
   }
@@ -61,58 +98,77 @@ export function sanitizeRichHtml(rawHtml: string = ''): string {
   const parser = new DOMParser();
   const doc = parser.parseFromString(trimmed, 'text/html');
 
-  function cleanNode(node: Node): Node | null {
+  function cleanNode(node: Node, depth: number = 0): Node | null {
     if (node.nodeType === Node.TEXT_NODE) {
-      return node;
+      return document.createTextNode(node.nodeValue || '');
     }
-    if (node.nodeType === Node.ELEMENT_NODE) {
-      const el = node as HTMLElement;
-      const tagName = el.tagName.toLowerCase();
+    if (node.nodeType !== Node.ELEMENT_NODE) {
+      return null;
+    }
 
-      if (!ALLOWED_TAGS.has(tagName)) {
-        // Tag is not allowed. Convert its children into fragment or text
-        const fragment = document.createDocumentFragment();
-        while (el.firstChild) {
-          const cleanedChild = cleanNode(el.firstChild);
-          if (cleanedChild) {
-            fragment.appendChild(cleanedChild);
-          } else {
-            el.removeChild(el.firstChild);
-          }
-        }
-        return fragment;
+    const el = node as HTMLElement;
+    const rawTagName = el.tagName.toLowerCase();
+
+    if (DROP_CONTENT_TAGS.has(rawTagName)) {
+      return null;
+    }
+
+    if (depth >= MAX_SANITIZE_DEPTH) {
+      const text = el.textContent || '';
+      return text ? document.createTextNode(text) : null;
+    }
+
+    // Chrome contentEditable creates <div> wrappers on Enter; preserve inline lines as <p>
+    let targetTagName = rawTagName;
+    if (rawTagName === 'div') {
+      const hasBlockChild = Array.from(el.children).some((child) =>
+        BLOCK_CONTAINER_TAGS.has(child.tagName.toLowerCase())
+      );
+      if (!hasBlockChild) {
+        targetTagName = 'p';
       }
+    }
 
-      // Allowed tag. Create pristine element and copy only safe attributes
-      const safeEl = document.createElement(tagName);
-
-      if (tagName === 'span' || tagName === 'p' || tagName.startsWith('h')) {
-        const color = el.style.color?.trim()?.toLowerCase();
-        if (color && (ALLOWED_INLINE_COLORS.has(color) || /^#[0-9a-f]{3,6}$/i.test(color))) {
-          safeEl.style.color = color;
-        }
-      }
-
-      // Process children
+    if (!ALLOWED_TAGS.has(targetTagName)) {
+      // Tag is not allowed. Unwrap its cleaned children using a static snapshot to avoid infinite loops.
+      const fragment = document.createDocumentFragment();
       const childNodes = Array.from(el.childNodes);
       for (const child of childNodes) {
-        const cleanedChild = cleanNode(child);
+        const cleanedChild = cleanNode(child, depth + 1);
         if (cleanedChild) {
-          safeEl.appendChild(cleanedChild);
+          fragment.appendChild(cleanedChild);
         }
       }
-      return safeEl;
+      return fragment;
     }
-    return null;
+
+    // Allowed tag. Create pristine element and copy only safe attributes
+    const safeEl = document.createElement(targetTagName);
+
+    if (targetTagName === 'span' || targetTagName === 'p' || targetTagName.startsWith('h')) {
+      const color = el.style.color?.trim()?.toLowerCase();
+      if (color && (ALLOWED_INLINE_COLORS.has(color) || /^#[0-9a-f]{3,6}$/i.test(color))) {
+        safeEl.style.color = color;
+      }
+    }
+
+    const childNodes = Array.from(el.childNodes);
+    for (const child of childNodes) {
+      const cleanedChild = cleanNode(child, depth + 1);
+      if (cleanedChild) {
+        safeEl.appendChild(cleanedChild);
+      }
+    }
+    return safeEl;
   }
 
   const resultFragment = document.createDocumentFragment();
-  Array.from(doc.body.childNodes).forEach((child) => {
-    const cleaned = cleanNode(child);
+  for (const child of Array.from(doc.body.childNodes)) {
+    const cleaned = cleanNode(child, 0);
     if (cleaned) {
       resultFragment.appendChild(cleaned);
     }
-  });
+  }
 
   const container = document.createElement('div');
   container.appendChild(resultFragment);

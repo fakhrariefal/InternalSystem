@@ -4,6 +4,7 @@ import {
   allocateLandedCostProportionally,
   applyLandedCostToLayers,
   buildAutoJournalPreviewForLandedCost,
+  calculateMrpRecommendations,
   calculateOrderTotals,
   canDeleteDocumentSafely,
   canTransitionPoStatus,
@@ -50,6 +51,8 @@ import {
   type LandedCostAllocationMethod,
   type LandedCostChargeLine,
   type LandedCostCreditAccountType,
+  type MrpRecommendationItem,
+  type MrpSupplierPoGroup,
   type OrderItem,
   type PoStatus,
   type PurchaseOrder,
@@ -60,8 +63,10 @@ import {
 import {
   appendPoLog,
   createImmutableRecord,
+  createMrpDraftPurchaseOrdersRpc,
   deletePurchaseOrdersWithLogs,
   deleteSupabaseRecord,
+  fetchMrpRecommendationsRpc,
   saveAndPostLandedCostRpc,
   saveSupabaseRecord,
   uploadPartnerDocument,
@@ -2199,6 +2204,274 @@ export function useProcurementController(deps: DomainControllerDeps) {
     [bulkDeleteFlatCollection]
   );
 
+  const runMrpSimulation = useCallback(
+    async (input: {
+      horizonEndDate: string;
+      warehouseId: string;
+      includeDraftOrders: boolean;
+      onlyShortage: boolean;
+    }): Promise<{
+      items: MrpRecommendationItem[];
+      source: 'supabase_rpc' | 'client_engine';
+    }> => {
+      if (authMode === 'supabase' && activeCompanyId) {
+        try {
+          const rpcItems = await fetchMrpRecommendationsRpc({
+            companyId: activeCompanyId,
+            horizonEndDate: input.horizonEndDate,
+            warehouseId: input.warehouseId,
+            includeDraftOrders: input.includeDraftOrders,
+            onlyShortage: input.onlyShortage,
+          });
+          if (rpcItems !== null) {
+            return { items: rpcItems, source: 'supabase_rpc' };
+          }
+        } catch (err) {
+          console.warn('[MRP RPC fallback to client engine]', err);
+        }
+      }
+
+      const items = calculateMrpRecommendations({
+        products: state.products,
+        suppliers: state.suppliers,
+        warehouses: state.warehouses,
+        purchaseOrders: state.purchaseOrders,
+        salesOrders: state.salesOrders,
+        settings: state.settings,
+        horizonEndDate: input.horizonEndDate,
+        warehouseId: input.warehouseId,
+        includeDraftOrders: input.includeDraftOrders,
+        onlyShortage: input.onlyShortage,
+      });
+
+      return { items, source: 'client_engine' };
+    },
+    [
+      activeCompanyId,
+      authMode,
+      state.products,
+      state.purchaseOrders,
+      state.salesOrders,
+      state.settings,
+      state.suppliers,
+      state.warehouses,
+    ]
+  );
+
+  const createDraftPurchaseOrdersFromMrp = useCallback(
+    async (input: {
+      groups: MrpSupplierPoGroup[];
+      horizonEndDate: string;
+      warehouseId: string;
+      includeDraftOrders: boolean;
+      analyzedSkuCount: number;
+      recommendedSkuCount: number;
+    }): Promise<PurchaseOrder[]> => {
+      if (!currentUser || !hasPermission(currentUser.role, 'po:create')) {
+        toast.error('Role Anda tidak memiliki izin membuat Draft Purchase Order dari MRP.');
+        return [];
+      }
+      if (!input.groups || input.groups.length === 0) {
+        toast.error('Pilih minimal 1 item rekomendasi MRP untuk dibuat menjadi Draft PO.');
+        return [];
+      }
+
+      const now = new Date().toISOString();
+      const targetWh =
+        input.warehouseId && input.warehouseId !== 'ALL'
+          ? state.warehouses.find((w) => w.id === input.warehouseId)
+          : undefined;
+      const whName =
+        input.warehouseId === 'ALL'
+          ? 'Semua Gudang (Konsolidasi)'
+          : targetWh?.name || input.groups[0]?.warehouseName || 'Gudang Pusat';
+
+      const enrichedGroups = input.groups.map((g) => {
+        const supplier = state.suppliers.find((s) => s.id === g.supplierId);
+        const warehouse = state.warehouses.find((w) => w.id === g.warehouseId) || targetWh || state.warehouses[0];
+        const vendorTerm = supplier
+          ? mapSupplierToPaymentTerm(supplier)
+          : { paymentTerm: 'TOP 30 Hari Kalender' as const, paymentTermCustom: '' };
+        const incoterm = supplier ? getDefaultPoIncoterm(supplier) : 'DDP - Franco Lokasi Pembeli';
+        const deliveryLocation = getDefaultPoDeliveryLocation(
+          incoterm,
+          supplier,
+          warehouse,
+          state.settings
+        );
+        const approvalTierRequired: 'Manager' | 'Direktur' = requiresDirectorApproval(
+          g.totalAmountIdr,
+          state.settings.managerApprovalLimitIdr ?? DEFAULT_MANAGER_APPROVAL_LIMIT_IDR
+        )
+          ? 'Direktur'
+          : 'Manager';
+        return {
+          ...g,
+          paymentTerm: vendorTerm.paymentTerm,
+          paymentTermCustom: vendorTerm.paymentTermCustom,
+          incoterm,
+          deliveryLocation: sanitizeString(deliveryLocation, 300),
+          termsAndConditions: sanitizeString(ensureMandatoryPoTermsNote(), 2000),
+          approvalTierRequired,
+          notes: sanitizeString(
+            `Draft PO otomatis dari MRP Wizard (Horizon s/d ${input.horizonEndDate}, ${g.items.length} SKU)`,
+            BLUEPRINT_CONSTRAINTS.NOTES_MAX_LENGTH
+          ),
+        };
+      });
+
+      const existingNumbers = state.purchaseOrders.map((p) => p.poNumber);
+      const createdPos: PurchaseOrder[] = [];
+
+      let rpcResult: {
+        usedRpc: boolean;
+        createdPoIds: string[];
+        createdPoNumbers: string[];
+        mrpRunNumber?: string;
+      } = {
+        usedRpc: false,
+        createdPoIds: [],
+        createdPoNumbers: [],
+      };
+
+      if (authMode === 'supabase' && activeCompanyId) {
+        try {
+          rpcResult = await createMrpDraftPurchaseOrdersRpc({
+            companyId: activeCompanyId,
+            horizonEndDate: input.horizonEndDate,
+            warehouseId: input.warehouseId,
+            warehouseName: whName,
+            includeDraftOrders: input.includeDraftOrders,
+            analyzedSkuCount: input.analyzedSkuCount,
+            recommendedSkuCount: input.recommendedSkuCount,
+            poGroups: enrichedGroups,
+            actorId: currentUser.uid,
+            actorName: currentUser.displayName,
+          });
+        } catch (err) {
+          toast.error(
+            `Gagal mengeksekusi RPC MRP PO: ${err instanceof Error ? err.message : 'Kesalahan database'}`
+          );
+          return [];
+        }
+      }
+
+      enrichedGroups.forEach((g, idx) => {
+        const poId = rpcResult.createdPoIds[idx] || makeId('po');
+        const poNumber =
+          rpcResult.createdPoNumbers[idx] ||
+          buildNextSequentialDocNumber(
+            'PO-2026-',
+            [...existingNumbers, ...createdPos.map((c) => c.poNumber)],
+            92
+          );
+        const orderItems: OrderItem[] = g.items.map((it) => ({
+          productId: it.productId,
+          sku: it.sku,
+          productName: it.productName,
+          uomCode: it.uomCode,
+          qty: it.qty,
+          fulfilledQty: 0,
+          unitPrice: it.unitPrice,
+          lineTotal: it.lineTotal,
+        }));
+        const initialLog = {
+          id: makeId('log'),
+          action: 'Draft PO Dibuat Otomatis via MRP Wizard',
+          actorId: currentUser.uid,
+          actorName: currentUser.displayName,
+          note: `Horizon s/d ${input.horizonEndDate} · ${g.supplierName}`,
+          timestamp: now,
+        };
+
+        createdPos.push({
+          id: poId,
+          poNumber,
+          supplierId: g.supplierId,
+          supplierName: g.supplierName,
+          warehouseId: g.warehouseId,
+          warehouseName: g.warehouseName,
+          currency: g.currency,
+          exchangeRate: g.exchangeRate,
+          status: 'Draft',
+          items: orderItems,
+          subtotal: g.subtotal,
+          taxAmount: g.taxAmount,
+          totalAmount: g.totalAmount,
+          expectedDate: g.expectedDate,
+          notes: g.notes,
+          paymentTerm: g.paymentTerm,
+          ...(g.paymentTermCustom ? { paymentTermCustom: g.paymentTermCustom } : {}),
+          incoterm: g.incoterm,
+          deliveryLocation: g.deliveryLocation,
+          termsAndConditions: g.termsAndConditions,
+          attachmentUrls: [],
+          approvalTierRequired: g.approvalTierRequired,
+          createdBy: currentUser.uid,
+          createdByName: currentUser.displayName,
+          createdAt: now,
+          updatedAt: now,
+          logs: [initialLog],
+        });
+      });
+
+      const prevPos = state.purchaseOrders;
+      setState((prev) => ({
+        ...prev,
+        purchaseOrders: [...createdPos, ...prev.purchaseOrders],
+      }));
+
+      if (authMode === 'supabase' && activeCompanyId && !rpcResult.usedRpc) {
+        try {
+          for (const po of createdPos) {
+            const poDoc = { ...po };
+            delete poDoc.logs;
+            await saveSupabaseRecord('purchaseOrders', po.id, poDoc, true, activeCompanyId);
+            if (po.logs?.[0]) {
+              try {
+                await appendPoLog(po.id, po.logs[0], activeCompanyId);
+              } catch (logErr) {
+                console.warn('[createDraftPurchaseOrdersFromMrp] appendPoLog non-fatal:', logErr);
+              }
+            }
+          }
+        } catch (err) {
+          setState((prev) => ({ ...prev, purchaseOrders: prevPos }));
+          toast.error(
+            `Gagal menyimpan Draft PO MRP ke database: ${err instanceof Error ? err.message : 'Kesalahan jaringan'}`
+          );
+          return [];
+        }
+      }
+
+      await ensureSeedLocked();
+      await recordAudit(
+        'Procurement',
+        'Konversi MRP ke Draft PO',
+        createdPos.map((p) => p.id).join(','),
+        createdPos.map((p) => p.poNumber).join(', '),
+        `${createdPos.length} Draft PO (${input.recommendedSkuCount} SKU, Horizon ${input.horizonEndDate})`
+      );
+      toast.success(
+        `${createdPos.length} Draft Purchase Order berhasil dibuat dari MRP Wizard (${createdPos.map((p) => p.poNumber).join(', ')}).`
+      );
+      return createdPos;
+    },
+    [
+      activeCompanyId,
+      authMode,
+      currentUser,
+      ensureSeedLocked,
+      makeId,
+      recordAudit,
+      setState,
+      state.purchaseOrders,
+      state.settings,
+      state.suppliers,
+      state.warehouses,
+    ]
+  );
+
   return {
     createPurchaseOrder,
     transitionPurchaseOrder,
@@ -2213,5 +2486,8 @@ export function useProcurementController(deps: DomainControllerDeps) {
     bulkDeletePurchaseOrders,
     bulkApprovePurchaseOrders,
     bulkDeleteVendorRfqs,
+    runMrpSimulation,
+    createDraftPurchaseOrdersFromMrp,
   };
 }
+

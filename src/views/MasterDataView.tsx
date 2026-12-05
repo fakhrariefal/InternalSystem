@@ -219,7 +219,6 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
   const [pSell, setPSell] = useState('0');
   const [pMin, setPMin] = useState('10');
   const [pMax, setPMax] = useState('200');
-  const [pDesc, setPDesc] = useState('');
   const [pDescHtml, setPDescHtml] = useState('');
   const [pHighlights, setPHighlights] = useState('');
   const [pGalleryEntries, setPGalleryEntries] = useState<
@@ -338,7 +337,6 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
     setPSell(String(prod?.sellPrice ?? 0));
     setPMin(String(prod?.isService ? 0 : (prod?.minStock ?? 10)));
     setPMax(String(prod?.isService ? 0 : (prod?.maxStock ?? 200)));
-    setPDesc(prod?.description || '');
     setPDescHtml(
       prod?.descriptionHtml ||
         (prod?.description ? `<p>${prod.description}</p>` : '')
@@ -3472,7 +3470,7 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                   minStock: pIsService ? 0 : Number(pMin),
                   maxStock: pIsService ? 0 : Number(pMax),
                   isService: pIsService,
-                  description: plainFromHtml || pDesc,
+                  description: plainFromHtml,
                   descriptionHtml: pDescHtml,
                   highlights: pHighlights,
                   imageUrl: coverEntry?.file ? '' : (coverEntry?.url || ''),
@@ -3932,11 +3930,7 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
                   <Label>Deskripsi Lengkap Produk (Format Kaya ala Word)</Label>
                   <RichTextDescriptionEditor
                     value={pDescHtml}
-                    onChange={(html) => {
-                      setPDescHtml(html);
-                      const plain = richHtmlToPlainText(html);
-                      if (plain) setPDesc(plain);
-                    }}
+                    onChange={(html) => setPDescHtml(html)}
                     ariaLabel="Deskripsi lengkap produk Master Data"
                   />
                 </div>
