@@ -6,8 +6,10 @@ import {
   recalculateProductMovingAvgCostIdr,
   sanitizeString,
 } from '../../models/erpLogic';
+import { evaluateStockAlertNotifications } from '../../models/notificationModel';
 import { hasPermission } from '../../models/rbac';
 import type {
+  AppNotification,
   InventoryBatch,
   InventoryBatchStatus,
   InventoryValuationMethod,
@@ -170,16 +172,34 @@ export function useInventoryController(deps: DomainControllerDeps) {
         createdByName: currentUser.displayName,
         createdAt: now,
       };
+      const updatedProd = {
+        ...prod,
+        warehouseStocks: updatedStocks,
+        movingAvgCostIdr: nextAvg,
+        updatedAt: now,
+      };
+      const stockAlerts: AppNotification[] = evaluateStockAlertNotifications({
+        subjects: [
+          {
+            beforeProduct: prod,
+            afterProduct: updatedProd,
+            warehouseId: wh.id,
+            warehouseName: wh.name,
+          },
+        ],
+        existingNotifications: state.notifications,
+        makeId,
+        nowIso: now,
+      });
+
       const prevSnapshot = state;
       setState((prev) => ({
         ...prev,
-        products: prev.products.map((p) =>
-          p.id === prod.id
-            ? { ...p, warehouseStocks: updatedStocks, movingAvgCostIdr: nextAvg, updatedAt: now }
-            : p
-        ),
+        products: prev.products.map((p) => (p.id === prod.id ? updatedProd : p)),
         inventoryCostLayers: consumed.updatedLayers,
         stockMovements: [mov, ...prev.stockMovements],
+        notifications:
+          stockAlerts.length > 0 ? [...stockAlerts, ...prev.notifications] : prev.notifications,
       }));
       if (authMode === 'supabase' && activeCompanyId) {
         try {
@@ -192,6 +212,13 @@ export function useInventoryController(deps: DomainControllerDeps) {
           for (const layer of consumed.updatedLayers) {
             if (layer.productId === prod.id && layer.warehouseId === wh.id && layer.updatedAt === now) {
               await upsertInventoryCostLayerInSupabase(layer, activeCompanyId);
+            }
+          }
+          for (const alert of stockAlerts) {
+            try {
+              await createImmutableRecord('notifications', alert.id, { ...alert }, activeCompanyId);
+            } catch (notifErr) {
+              console.warn('[issueGoods] stock alert sync warning:', notifErr);
             }
           }
         } catch (err) {
@@ -221,6 +248,7 @@ export function useInventoryController(deps: DomainControllerDeps) {
       setState,
       state,
       state.inventoryCostLayers,
+      state.notifications,
       state.products,
       state.settings.defaultExchangeRateUsdIdr,
       state.warehouses,
@@ -287,13 +315,28 @@ export function useInventoryController(deps: DomainControllerDeps) {
         createdAt: now,
       };
 
+      const updatedProd = { ...prod, warehouseStocks: updatedStocks, updatedAt: now };
+      const stockAlerts: AppNotification[] = evaluateStockAlertNotifications({
+        subjects: [
+          {
+            beforeProduct: prod,
+            afterProduct: updatedProd,
+            warehouseId: fromWh.id,
+            warehouseName: fromWh.name,
+          },
+        ],
+        existingNotifications: state.notifications,
+        makeId,
+        nowIso: now,
+      });
+
       const prevTransferSnap = state;
       setState((prev) => ({
         ...prev,
-        products: prev.products.map((p) =>
-          p.id === prod.id ? { ...p, warehouseStocks: updatedStocks, updatedAt: now } : p
-        ),
+        products: prev.products.map((p) => (p.id === prod.id ? updatedProd : p)),
         stockMovements: [mov, ...prev.stockMovements],
+        notifications:
+          stockAlerts.length > 0 ? [...stockAlerts, ...prev.notifications] : prev.notifications,
       }));
 
       if (authMode === 'supabase' && activeCompanyId) {
@@ -304,6 +347,13 @@ export function useInventoryController(deps: DomainControllerDeps) {
             movement: mov,
             companyId: activeCompanyId,
           });
+          for (const alert of stockAlerts) {
+            try {
+              await createImmutableRecord('notifications', alert.id, { ...alert }, activeCompanyId);
+            } catch (notifErr) {
+              console.warn('[transferStock] stock alert sync warning:', notifErr);
+            }
+          }
         } catch (err) {
           setState(prevTransferSnap);
           toast.error(`Gagal transfer stok: ${err instanceof Error ? err.message : 'Kesalahan database'}`);
@@ -320,7 +370,7 @@ export function useInventoryController(deps: DomainControllerDeps) {
       toast.success(`Transfer ${qty} ${prod.uomCode} dari ${fromWh.code} ke ${toWh.code} berhasil.`);
       return true;
     },
-    [activeCompanyId, authMode, currentUser, makeId, recordAudit, setState, state, state.products, state.warehouses]
+    [activeCompanyId, authMode, currentUser, makeId, recordAudit, setState, state, state.notifications, state.products, state.warehouses]
   );
 
   const recordStockOpname = useCallback(
@@ -369,13 +419,28 @@ export function useInventoryController(deps: DomainControllerDeps) {
         createdAt: now,
       };
 
+      const updatedProd = { ...prod, warehouseStocks: updatedStocks, updatedAt: now };
+      const stockAlerts: AppNotification[] = evaluateStockAlertNotifications({
+        subjects: [
+          {
+            beforeProduct: prod,
+            afterProduct: updatedProd,
+            warehouseId: wh.id,
+            warehouseName: wh.name,
+          },
+        ],
+        existingNotifications: state.notifications,
+        makeId,
+        nowIso: now,
+      });
+
       const prevOpnameSnap = state;
       setState((prev) => ({
         ...prev,
-        products: prev.products.map((p) =>
-          p.id === prod.id ? { ...p, warehouseStocks: updatedStocks, updatedAt: now } : p
-        ),
+        products: prev.products.map((p) => (p.id === prod.id ? updatedProd : p)),
         stockMovements: [mov, ...prev.stockMovements],
+        notifications:
+          stockAlerts.length > 0 ? [...stockAlerts, ...prev.notifications] : prev.notifications,
       }));
       if (authMode === 'supabase' && activeCompanyId) {
         try {
@@ -385,6 +450,13 @@ export function useInventoryController(deps: DomainControllerDeps) {
             movement: mov,
             companyId: activeCompanyId,
           });
+          for (const alert of stockAlerts) {
+            try {
+              await createImmutableRecord('notifications', alert.id, { ...alert }, activeCompanyId);
+            } catch (notifErr) {
+              console.warn('[recordStockOpname] stock alert sync warning:', notifErr);
+            }
+          }
         } catch (err) {
           setState(prevOpnameSnap);
           toast.error(
@@ -403,7 +475,7 @@ export function useInventoryController(deps: DomainControllerDeps) {
       toast.success(`Stock Opname ${prod.sku} di ${wh.code} diperbarui.`);
       return true;
     },
-    [activeCompanyId, authMode, currentUser, makeId, recordAudit, setState, state, state.products, state.warehouses]
+    [activeCompanyId, authMode, currentUser, makeId, recordAudit, setState, state, state.notifications, state.products, state.warehouses]
   );
 
   const saveInventoryBatch = useCallback(

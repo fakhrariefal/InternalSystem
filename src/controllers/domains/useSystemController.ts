@@ -17,6 +17,7 @@ import type {
 } from '../../models/types';
 import {
   appendPoLog,
+  createImmutableRecord,
   deleteSupabaseRecord,
   markNotificationReadInSupabase,
   processApprovalDecisionRpc,
@@ -362,11 +363,32 @@ export function useSystemController(deps: DomainControllerDeps) {
         title: `${req.requestNumber} ${decision === 'Approved' ? 'Disetujui' : 'Ditolak'}`,
         message: `${req.documentNumber} (${req.counterpartyName}) ${decision === 'Approved' ? 'disetujui' : 'ditolak'} oleh ${currentUser.displayName} (${currentUser.role}).${cleanNotes ? ` Catatan: ${cleanNotes}` : ''}`,
         severity: decision === 'Approved' ? 'info' : 'warning',
-        targetRoles: [normalizeUserRole(req.requestedByRole), 'Manager', 'Direktur'],
+        targetRoles: Array.from(
+          new Set([
+            normalizeUserRole(req.requestedByRole),
+            req.documentType === 'PURCHASE_ORDER' ? 'Purchasing' : 'Sales',
+            ...(req.documentType === 'PURCHASE_ORDER' ? (['Warehouse'] as const) : []),
+            'Manager',
+            'Direktur',
+          ])
+        ),
         readBy: [],
         linkModule: req.documentType === 'PURCHASE_ORDER' ? 'purchasing' : 'sales',
         createdAt: now,
       };
+
+      if (authMode === 'supabase' && activeCompanyId) {
+        try {
+          await createImmutableRecord(
+            'notifications',
+            requesterNotif.id,
+            { ...requesterNotif },
+            activeCompanyId
+          );
+        } catch (notifErr) {
+          console.warn('[decideApprovalRequest] notification insert warning:', notifErr);
+        }
+      }
 
       setState((prev) => ({
         ...prev,

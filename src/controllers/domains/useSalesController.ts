@@ -25,6 +25,11 @@ import {
   validateBuyerForSalesOrder,
 } from '../../models/erpLogic';
 import {
+  buildSoTransitionNotification,
+  evaluateStockAlertNotifications,
+  type StockAlertSubject,
+} from '../../models/notificationModel';
+import {
   buildNextSequentialDocNumber,
   computeDueDateFromPaymentTerm,
   computeValidityPeriodLabel,
@@ -648,6 +653,17 @@ export function useSalesController(deps: DomainControllerDeps) {
         }
       }
 
+      const soTransitionNotif = buildSoTransitionNotification({
+        id: makeId('ntf'),
+        soNumber: so.soNumber,
+        customerName: so.customerName,
+        warehouseName: so.warehouseName,
+        nextStatus,
+        actorName: currentUser.displayName,
+        invoiceNumber,
+        createdAt: now,
+      });
+
       const prevSnapshot = state;
       setState((prev) => ({
         ...prev,
@@ -657,6 +673,9 @@ export function useSalesController(deps: DomainControllerDeps) {
         invoices: createdInvoice ? [createdInvoice, ...prev.invoices] : prev.invoices,
         journalEntries:
           autoJournals.length > 0 ? [...autoJournals, ...prev.journalEntries] : prev.journalEntries,
+        notifications: soTransitionNotif
+          ? [soTransitionNotif, ...prev.notifications]
+          : prev.notifications,
       }));
 
       if (authMode === 'supabase' && activeCompanyId) {
@@ -675,6 +694,18 @@ export function useSalesController(deps: DomainControllerDeps) {
           }
           for (const jrn of autoJournals) {
             await saveSupabaseRecord('journalEntries', jrn.id, { ...jrn }, true, activeCompanyId);
+          }
+          if (soTransitionNotif) {
+            try {
+              await createImmutableRecord(
+                'notifications',
+                soTransitionNotif.id,
+                { ...soTransitionNotif },
+                activeCompanyId
+              );
+            } catch (notifErr) {
+              console.warn('[SO transition] notification insert warning:', notifErr);
+            }
           }
         } catch (dbErr) {
           console.error('[SO transition error]', dbErr);
@@ -849,6 +880,26 @@ export function useSalesController(deps: DomainControllerDeps) {
         ...(podTimestamp ? { podTimestamp } : {}),
       };
 
+      const stockAlertSubjects: StockAlertSubject[] = Object.entries(updatedStocksMap)
+        .map(([pid, nextStocks]) => {
+          const beforeProd = state.products.find((p) => p.id === pid);
+          if (!beforeProd) return null;
+          return {
+            beforeProduct: beforeProd,
+            afterProduct: { ...beforeProd, warehouseStocks: nextStocks, updatedAt: now },
+            warehouseId: so.warehouseId,
+            warehouseName: so.warehouseName,
+          };
+        })
+        .filter((s): s is NonNullable<typeof s> => Boolean(s));
+
+      const stockAlerts = evaluateStockAlertNotifications({
+        subjects: stockAlertSubjects,
+        existingNotifications: state.notifications,
+        makeId,
+        nowIso: now,
+      });
+
       const prevSnapshot = state;
       setState((prev) => ({
         ...prev,
@@ -871,6 +922,8 @@ export function useSalesController(deps: DomainControllerDeps) {
           s.id === so.id ? { ...s, items: updatedItems, status: nextStatus, ...podPatch, updatedAt: now } : s
         ),
         stockMovements: [...newMovements, ...prev.stockMovements],
+        notifications:
+          stockAlerts.length > 0 ? [...stockAlerts, ...prev.notifications] : prev.notifications,
       }));
 
       if (authMode === 'supabase' && activeCompanyId) {
@@ -893,6 +946,13 @@ export function useSalesController(deps: DomainControllerDeps) {
             false,
             activeCompanyId
           );
+          for (const alert of stockAlerts) {
+            try {
+              await createImmutableRecord('notifications', alert.id, { ...alert }, activeCompanyId);
+            } catch (notifErr) {
+              console.warn('[SO deliver] stock alert sync warning:', notifErr);
+            }
+          }
         } catch (dbErr) {
           console.error('[SO deliver error]', dbErr);
           setState(prevSnapshot);
@@ -920,6 +980,7 @@ export function useSalesController(deps: DomainControllerDeps) {
       setState,
       state,
       state.inventoryCostLayers,
+      state.notifications,
       state.products,
       state.salesOrders,
       state.settings.defaultExchangeRateUsdIdr,
@@ -1795,6 +1856,31 @@ export function useSalesController(deps: DomainControllerDeps) {
         }
       }
 
+      const returnAlertSubjects: StockAlertSubject[] =
+        ret.returnType === 'PURCHASE_RETURN'
+          ? Object.entries(updatedStocksMap)
+              .map(([pid, nextStocks]) => {
+                const beforeProd = state.products.find((p) => p.id === pid);
+                if (!beforeProd) return null;
+                return {
+                  beforeProduct: beforeProd,
+                  afterProduct: { ...beforeProd, warehouseStocks: nextStocks, updatedAt: now },
+                  warehouseId: ret.warehouseId,
+                  warehouseName: ret.warehouseName,
+                };
+              })
+              .filter((s): s is NonNullable<typeof s> => Boolean(s))
+          : [];
+      const returnStockAlerts =
+        returnAlertSubjects.length > 0
+          ? evaluateStockAlertNotifications({
+              subjects: returnAlertSubjects,
+              existingNotifications: state.notifications,
+              makeId,
+              nowIso: now,
+            })
+          : [];
+
       const prevSnapshot = state;
       setState((prev) => ({
         ...prev,
@@ -1814,6 +1900,10 @@ export function useSalesController(deps: DomainControllerDeps) {
             ? { ...r, status: 'Completed', completedBy: currentUser.uid, updatedAt: now }
             : r
         ),
+        notifications:
+          returnStockAlerts.length > 0
+            ? [...returnStockAlerts, ...prev.notifications]
+            : prev.notifications,
       }));
 
       if (authMode === 'supabase' && activeCompanyId) {
@@ -1847,6 +1937,13 @@ export function useSalesController(deps: DomainControllerDeps) {
             false,
             activeCompanyId
           );
+          for (const alert of returnStockAlerts) {
+            try {
+              await createImmutableRecord('notifications', alert.id, { ...alert }, activeCompanyId);
+            } catch (notifErr) {
+              console.warn('[completeGoodsReturn] stock alert sync warning:', notifErr);
+            }
+          }
         } catch (dbErr) {
           console.error('[Goods return error]', dbErr);
           setState(prevSnapshot);
@@ -1879,6 +1976,7 @@ export function useSalesController(deps: DomainControllerDeps) {
       state.accountingPeriods,
       state.goodsReturns,
       state.invoices,
+      state.notifications,
       state.periodClosings,
       state.products,
       state.settings.defaultExchangeRateUsdIdr,

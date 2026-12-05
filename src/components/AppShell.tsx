@@ -92,14 +92,19 @@ export function AppShell({
   );
   const showMobileBottomNav = accessibleNavItems.length > 1 && accessibleMobileTabs.length > 0;
 
-  const visibleNotifications = notifications.filter(
-    (n) =>
-      (!n.targetRoles || n.targetRoles.length === 0 || n.targetRoles.includes(user.role)) &&
-      (!n.linkModule || canAccessModule(user.role, n.linkModule))
-  );
-  const unreadCount = visibleNotifications.filter(
+  const visibleNotifications = notifications
+    .filter((n) => {
+      if (n.targetRoles && n.targetRoles.length > 0) {
+        return n.targetRoles.includes(user.role);
+      }
+      return !n.linkModule || canAccessModule(user.role, n.linkModule);
+    })
+    .slice()
+    .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+  const unreadVisibleNotifications = visibleNotifications.filter(
     (n) => !(n.readBy || []).includes(user.uid)
-  ).length;
+  );
+  const unreadCount = unreadVisibleNotifications.length;
 
   const activeLabels = MODULE_LABELS[activeModule];
   const activeTitle = lang === 'en' ? activeLabels.en : activeLabels.id;
@@ -402,17 +407,30 @@ export function AppShell({
 
               {notifOpen && (
                 <div className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-14 sm:top-auto sm:mt-2 sm:w-96 rounded-xl border border-slate-200 bg-white shadow-xl z-50">
-                  <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+                  <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2">
                     <span className="text-sm font-semibold text-[#0B1B3A]">
                       {tr('Notifikasi Operasional', 'Operational Notifications')}
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => setNotifOpen(false)}
-                      className="text-xs font-medium text-slate-500 hover:text-[#0B1B3A] px-2 py-1 cursor-pointer"
-                    >
-                      {tr('Tutup', 'Close')}
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      {unreadCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            unreadVisibleNotifications.forEach((n) => onMarkNotifRead(n.id));
+                          }}
+                          className="text-[11px] font-medium text-[#1B5E99] hover:underline px-1.5 py-1 cursor-pointer"
+                        >
+                          {tr('Baca Semua', 'Read All')}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setNotifOpen(false)}
+                        className="text-xs font-medium text-slate-500 hover:text-[#0B1B3A] px-2 py-1 cursor-pointer"
+                      >
+                        {tr('Tutup', 'Close')}
+                      </button>
+                    </div>
                   </div>
                   <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
                     {visibleNotifications.length === 0 ? (

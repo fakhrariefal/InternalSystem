@@ -26,6 +26,11 @@ import {
   validateSupplierForPurchaseOrder,
 } from '../../models/erpLogic';
 import {
+  buildPoCreatedNotification,
+  buildPoTransitionNotification,
+  PO_INFO_ROLES,
+} from '../../models/notificationModel';
+import {
   buildNextSequentialDocNumber,
   ensureMandatoryPoTermsNote,
   getDefaultPoDeliveryLocation,
@@ -293,19 +298,16 @@ export function useProcurementController(deps: DomainControllerDeps) {
           }
         : null;
 
-      const approvalNotif: AppNotification | null = newApprovalReq
-        ? {
-            id: makeId('ntf'),
-            title: `Persetujuan PO ${poNumber}`,
-            message: `${currentUser.displayName} mengajukan ${poNumber} (${supplier.name}) senilai Rp ${Math.round(totalAmountIdr).toLocaleString('id-ID')} untuk persetujuan ${approvalTierRequired}.`,
-            severity: approvalTierRequired === 'Direktur' ? 'warning' : 'info',
-            targetRoles:
-              approvalTierRequired === 'Direktur' ? ['Direktur'] : ['Manager', 'Direktur'],
-            readBy: [],
-            linkModule: 'system',
-            createdAt: now,
-          }
-        : null;
+      const poNotif: AppNotification = buildPoCreatedNotification({
+        id: makeId('ntf'),
+        poNumber,
+        supplierName: supplier.name,
+        totalAmountIdr,
+        status,
+        requiredApproverRole: approvalTierRequired,
+        actorName: currentUser.displayName,
+        createdAt: now,
+      });
 
       const initialLog = {
         id: makeId('log'),
@@ -361,14 +363,12 @@ export function useProcurementController(deps: DomainControllerDeps) {
           if (newApprovalReq) {
             await upsertApprovalRequestInSupabase(newApprovalReq, activeCompanyId);
           }
-          if (approvalNotif) {
-            await createImmutableRecord(
-              'notifications',
-              approvalNotif.id,
-              { ...approvalNotif },
-              activeCompanyId
-            );
-          }
+          await createImmutableRecord(
+            'notifications',
+            poNotif.id,
+            { ...poNotif },
+            activeCompanyId
+          );
         } catch (dbErr) {
           console.error('[PO save error]', dbErr);
           toast.error(
@@ -385,9 +385,7 @@ export function useProcurementController(deps: DomainControllerDeps) {
         approvalRequests: newApprovalReq
           ? [newApprovalReq, ...prev.approvalRequests]
           : prev.approvalRequests,
-        notifications: approvalNotif
-          ? [approvalNotif, ...prev.notifications]
-          : prev.notifications,
+        notifications: [poNotif, ...prev.notifications],
       }));
       try {
         await recordAudit('Procurement', `Buat ${poNumber}`, poId, poNumber, `Status: ${status}`, {
@@ -689,12 +687,83 @@ export function useProcurementController(deps: DomainControllerDeps) {
               r.documentId === po.id &&
               r.status === 'Pending'
           );
+
+      const poApprovalEval =
+        nextStatus === 'Submitted' && !linkedReq
+          ? evaluatePurchaseOrderApprovalNeeds({
+              poTotalIdr,
+              managerLimitIdr:
+                state.settings.managerApprovalLimitIdr ?? DEFAULT_MANAGER_APPROVAL_LIMIT_IDR,
+              rules: state.approvalRules,
+            })
+          : null;
+      const resolvedTierRequired: 'Manager' | 'Direktur' =
+        po.approvalTierRequired || (needsDirector ? 'Direktur' : 'Manager');
+
+      const submittedApprovalReq: ApprovalRequest | null =
+        nextStatus === 'Submitted' && !linkedReq
+          ? {
+              id: makeId('apr'),
+              requestNumber: buildNextSequentialDocNumber(
+                'APR-2026-',
+                state.approvalRequests.map((r) => r.requestNumber),
+                4
+              ),
+              documentType: 'PURCHASE_ORDER',
+              documentId: po.id,
+              documentNumber: po.poNumber,
+              counterpartyId: po.supplierId,
+              counterpartyName: po.supplierName,
+              currency: po.currency,
+              documentAmount: po.totalAmount,
+              documentAmountIdr: poTotalIdr,
+              triggerReasons:
+                poApprovalEval && poApprovalEval.triggerReasons.length > 0
+                  ? poApprovalEval.triggerReasons
+                  : ['PO_AMOUNT_THRESHOLD'],
+              triggerSummary:
+                poApprovalEval?.triggerSummary ||
+                (resolvedTierRequired === 'Direktur'
+                  ? `Pengajuan PO ${po.poNumber} memerlukan approval Direktur`
+                  : `Pengajuan PO ${po.poNumber} memerlukan approval Manager`),
+              maxDiscountPercent: 0,
+              customerCreditLimitIdr: 0,
+              customerOpenArIdr: 0,
+              customerOverdueArIdr: 0,
+              status: 'Pending',
+              requiredApproverRole: resolvedTierRequired,
+              requestedBy: currentUser.uid,
+              requestedByName: currentUser.displayName,
+              requestedByRole: currentUser.role,
+              requestedAt: now,
+              createdAt: now,
+              updatedAt: now,
+            }
+          : null;
+
       const nextApprovalStatus: DocumentApprovalStatus | undefined =
-        nextStatus === 'Approved by Manager'
-          ? 'Approved'
-          : nextStatus === 'Cancelled' && linkedReq
-            ? 'Rejected'
-            : po.approvalStatus;
+        nextStatus === 'Submitted'
+          ? 'Pending Approval'
+          : nextStatus === 'Approved by Manager'
+            ? 'Approved'
+            : nextStatus === 'Cancelled' && linkedReq
+              ? 'Rejected'
+              : po.approvalStatus;
+
+      const transitionNotif = buildPoTransitionNotification({
+        id: makeId('ntf'),
+        poNumber: po.poNumber,
+        supplierName: po.supplierName,
+        warehouseName: po.warehouseName,
+        totalAmountIdr: poTotalIdr,
+        nextStatus,
+        requiredApproverRole: resolvedTierRequired,
+        actorName: currentUser.displayName,
+        actorRole: currentUser.role,
+        note,
+        apInvoiceNumber: newApInvoice?.invoiceNumber,
+        createdAt: now,
+      });
 
       const prevSnapshot = state;
       setState((prev) => ({
@@ -709,6 +778,7 @@ export function useProcurementController(deps: DomainControllerDeps) {
                 items: updatedItems,
                 status: nextStatus,
                 approvedBy,
+                ...(submittedApprovalReq ? { approvalRequestId: submittedApprovalReq.id } : {}),
                 ...(nextApprovalStatus ? { approvalStatus: nextApprovalStatus } : {}),
                 ...(directorApprovedBy ? { directorApprovedBy } : {}),
                 updatedAt: now,
@@ -716,8 +786,9 @@ export function useProcurementController(deps: DomainControllerDeps) {
               }
             : p
         ),
-        approvalRequests:
-          linkedReq && (nextStatus === 'Approved by Manager' || nextStatus === 'Cancelled')
+        approvalRequests: submittedApprovalReq
+          ? [submittedApprovalReq, ...prev.approvalRequests]
+          : linkedReq && (nextStatus === 'Approved by Manager' || nextStatus === 'Cancelled')
             ? prev.approvalRequests.map((r) =>
                 r.id === linkedReq.id
                   ? {
@@ -737,6 +808,9 @@ export function useProcurementController(deps: DomainControllerDeps) {
           newMovements.length > 0 ? [...newMovements, ...prev.stockMovements] : prev.stockMovements,
         invoices: newApInvoice ? [newApInvoice, ...prev.invoices] : prev.invoices,
         journalEntries: autoJournal ? [autoJournal, ...prev.journalEntries] : prev.journalEntries,
+        notifications: transitionNotif
+          ? [transitionNotif, ...prev.notifications]
+          : prev.notifications,
       }));
 
       if (authMode === 'supabase' && activeCompanyId) {
@@ -760,7 +834,9 @@ export function useProcurementController(deps: DomainControllerDeps) {
             activeCompanyId
           );
           await appendPoLog(poId, logEntry, activeCompanyId);
-          if (linkedReq && (nextStatus === 'Approved by Manager' || nextStatus === 'Cancelled')) {
+          if (submittedApprovalReq) {
+            await upsertApprovalRequestInSupabase(submittedApprovalReq, activeCompanyId);
+          } else if (linkedReq && (nextStatus === 'Approved by Manager' || nextStatus === 'Cancelled')) {
             await upsertApprovalRequestInSupabase(
               {
                 ...linkedReq,
@@ -782,6 +858,14 @@ export function useProcurementController(deps: DomainControllerDeps) {
           }
           if (autoJournal) {
             await saveSupabaseRecord('journalEntries', autoJournal.id, { ...autoJournal }, true, activeCompanyId);
+          }
+          if (transitionNotif) {
+            await createImmutableRecord(
+              'notifications',
+              transitionNotif.id,
+              { ...transitionNotif },
+              activeCompanyId
+            );
           }
         } catch (dbErr) {
           console.error('[PO transition error]', dbErr);
@@ -825,6 +909,7 @@ export function useProcurementController(deps: DomainControllerDeps) {
       state,
       state.accountingPeriods,
       state.approvalRequests,
+      state.approvalRules,
       state.invoices,
       state.periodClosings,
       state.products,
@@ -1199,6 +1284,20 @@ export function useProcurementController(deps: DomainControllerDeps) {
       });
 
       const mergedLayers = [...(state.inventoryCostLayers || []), ...newLayers];
+      const poTotalIdr = convertToIdr(po.totalAmount, po.currency, fxRate);
+      const grNotif = buildPoTransitionNotification({
+        id: makeId('ntf'),
+        poNumber: po.poNumber,
+        supplierName: po.supplierName,
+        warehouseName: po.warehouseName,
+        totalAmountIdr: poTotalIdr,
+        nextStatus,
+        requiredApproverRole: po.approvalTierRequired || 'Manager',
+        actorName: currentUser.displayName,
+        actorRole: currentUser.role,
+        apInvoiceNumber: newApInvoice.invoiceNumber,
+        createdAt: now,
+      });
       const prevSnapshot = state;
       setState((prev) => ({
         ...prev,
@@ -1232,6 +1331,7 @@ export function useProcurementController(deps: DomainControllerDeps) {
         stockMovements: [...newMovements, ...prev.stockMovements],
         invoices: [newApInvoice, ...prev.invoices],
         journalEntries: autoJournal ? [autoJournal, ...prev.journalEntries] : prev.journalEntries,
+        notifications: grNotif ? [grNotif, ...prev.notifications] : prev.notifications,
       }));
 
       if (authMode === 'supabase' && activeCompanyId) {
@@ -1258,6 +1358,9 @@ export function useProcurementController(deps: DomainControllerDeps) {
           await saveSupabaseRecord('invoices', newApInvoice.id, invPayload, true, activeCompanyId);
           if (autoJournal) {
             await saveSupabaseRecord('journalEntries', autoJournal.id, { ...autoJournal }, true, activeCompanyId);
+          }
+          if (grNotif) {
+            await createImmutableRecord('notifications', grNotif.id, { ...grNotif }, activeCompanyId);
           }
         } catch (dbErr) {
           console.error('[Goods Receipt error]', dbErr);
@@ -1583,8 +1686,21 @@ export function useProcurementController(deps: DomainControllerDeps) {
         logs: [initialLog],
       };
 
+      const awardNotif = buildPoCreatedNotification({
+        id: makeId('ntf'),
+        poNumber,
+        supplierName: supplier.name,
+        totalAmountIdr,
+        status: 'Draft',
+        requiredApproverRole: approvalTierRequired,
+        actorName: currentUser.displayName,
+        sourceLabel: rfq.rfqNumber,
+        createdAt: now,
+      });
+
       const prevPos = state.purchaseOrders;
       const prevRfqs = state.vendorRfqs;
+      const prevNotifs = state.notifications;
       setState((prev) => ({
         ...prev,
         purchaseOrders: [newPo, ...prev.purchaseOrders],
@@ -1600,6 +1716,7 @@ export function useProcurementController(deps: DomainControllerDeps) {
               }
             : r
         ),
+        notifications: [awardNotif, ...prev.notifications],
       }));
 
       if (authMode === 'supabase' && activeCompanyId) {
@@ -1624,8 +1741,14 @@ export function useProcurementController(deps: DomainControllerDeps) {
             false,
             activeCompanyId
           );
+          await createImmutableRecord('notifications', awardNotif.id, { ...awardNotif }, activeCompanyId);
         } catch (err) {
-          setState((prev) => ({ ...prev, purchaseOrders: prevPos, vendorRfqs: prevRfqs }));
+          setState((prev) => ({
+            ...prev,
+            purchaseOrders: prevPos,
+            vendorRfqs: prevRfqs,
+            notifications: prevNotifs,
+          }));
           toast.error(
             `Gagal award RFQ ke PO di database: ${err instanceof Error ? err.message : 'Kesalahan jaringan'}`
           );
@@ -2166,9 +2289,66 @@ export function useProcurementController(deps: DomainControllerDeps) {
       }
 
       if (updatedMap.size > 0) {
+        const approvedPoIds = new Set(updatedMap.keys());
+        const approvedNumbers = Array.from(updatedMap.values()).map((p) => p.poNumber);
+        const bulkNotif: AppNotification = {
+          id: makeId('ntf'),
+          title: `${updatedMap.size} PO Disetujui Massal`,
+          message: `${currentUser.displayName} (${currentUser.role}) menyetujui ${approvedNumbers.join(', ')}. Siap dipesan ke supplier.`,
+          severity: 'info',
+          targetRoles: [...PO_INFO_ROLES],
+          readBy: [],
+          linkModule: 'purchasing',
+          createdAt: now,
+        };
+        if (authMode === 'supabase' && activeCompanyId) {
+          try {
+            for (const req of state.approvalRequests) {
+              if (
+                req.documentType === 'PURCHASE_ORDER' &&
+                approvedPoIds.has(req.documentId) &&
+                req.status === 'Pending'
+              ) {
+                await upsertApprovalRequestInSupabase(
+                  {
+                    ...req,
+                    status: 'Approved',
+                    decidedBy: currentUser.uid,
+                    decidedByName: currentUser.displayName,
+                    decidedByRole: currentUser.role,
+                    decidedAt: now,
+                    decisionNotes: 'Disetujui massal via daftar PO',
+                    updatedAt: now,
+                  },
+                  activeCompanyId
+                );
+              }
+            }
+            await createImmutableRecord('notifications', bulkNotif.id, { ...bulkNotif }, activeCompanyId);
+          } catch (notifErr) {
+            console.warn('[bulkApprovePurchaseOrders] notification/approval sync warning:', notifErr);
+          }
+        }
         setState((prev) => ({
           ...prev,
           purchaseOrders: prev.purchaseOrders.map((p) => updatedMap.get(p.id) || p),
+          approvalRequests: prev.approvalRequests.map((r) =>
+            r.documentType === 'PURCHASE_ORDER' &&
+            approvedPoIds.has(r.documentId) &&
+            r.status === 'Pending'
+              ? {
+                  ...r,
+                  status: 'Approved',
+                  decidedBy: currentUser.uid,
+                  decidedByName: currentUser.displayName,
+                  decidedByRole: currentUser.role,
+                  decidedAt: now,
+                  decisionNotes: 'Disetujui massal via daftar PO',
+                  updatedAt: now,
+                }
+              : r
+          ),
+          notifications: [bulkNotif, ...prev.notifications],
         }));
         await recordAudit('Procurement', 'Approve Massal PO', 'bulk_approve_po', `${approvedCount} PO`);
       }
@@ -2191,6 +2371,7 @@ export function useProcurementController(deps: DomainControllerDeps) {
       makeId,
       recordAudit,
       setState,
+      state.approvalRequests,
       state.purchaseOrders,
       state.settings.defaultExchangeRateUsdIdr,
       state.settings.managerApprovalLimitIdr,
@@ -2415,32 +2596,51 @@ export function useProcurementController(deps: DomainControllerDeps) {
         });
       });
 
+      const mrpNotif: AppNotification = {
+        id: makeId('ntf'),
+        title: `${createdPos.length} Draft PO Baru dari MRP Wizard`,
+        message: `${currentUser.displayName} membuat ${createdPos.map((p) => p.poNumber).join(', ')} (${input.recommendedSkuCount} SKU, horizon ${input.horizonEndDate}). Ajukan approval bila siap diproses.`,
+        severity: 'info',
+        targetRoles: ['Purchasing', 'Manager', 'Direktur'],
+        readBy: [],
+        linkModule: 'purchasing',
+        createdAt: now,
+      };
+
       const prevPos = state.purchaseOrders;
       setState((prev) => ({
         ...prev,
         purchaseOrders: [...createdPos, ...prev.purchaseOrders],
+        notifications: [mrpNotif, ...prev.notifications],
       }));
 
-      if (authMode === 'supabase' && activeCompanyId && !rpcResult.usedRpc) {
-        try {
-          for (const po of createdPos) {
-            const poDoc = { ...po };
-            delete poDoc.logs;
-            await saveSupabaseRecord('purchaseOrders', po.id, poDoc, true, activeCompanyId);
-            if (po.logs?.[0]) {
-              try {
-                await appendPoLog(po.id, po.logs[0], activeCompanyId);
-              } catch (logErr) {
-                console.warn('[createDraftPurchaseOrdersFromMrp] appendPoLog non-fatal:', logErr);
+      if (authMode === 'supabase' && activeCompanyId) {
+        if (!rpcResult.usedRpc) {
+          try {
+            for (const po of createdPos) {
+              const poDoc = { ...po };
+              delete poDoc.logs;
+              await saveSupabaseRecord('purchaseOrders', po.id, poDoc, true, activeCompanyId);
+              if (po.logs?.[0]) {
+                try {
+                  await appendPoLog(po.id, po.logs[0], activeCompanyId);
+                } catch (logErr) {
+                  console.warn('[createDraftPurchaseOrdersFromMrp] appendPoLog non-fatal:', logErr);
+                }
               }
             }
+          } catch (err) {
+            setState((prev) => ({ ...prev, purchaseOrders: prevPos }));
+            toast.error(
+              `Gagal menyimpan Draft PO MRP ke database: ${err instanceof Error ? err.message : 'Kesalahan jaringan'}`
+            );
+            return [];
           }
-        } catch (err) {
-          setState((prev) => ({ ...prev, purchaseOrders: prevPos }));
-          toast.error(
-            `Gagal menyimpan Draft PO MRP ke database: ${err instanceof Error ? err.message : 'Kesalahan jaringan'}`
-          );
-          return [];
+        }
+        try {
+          await createImmutableRecord('notifications', mrpNotif.id, { ...mrpNotif }, activeCompanyId);
+        } catch (notifErr) {
+          console.warn('[createDraftPurchaseOrdersFromMrp] notification sync non-fatal:', notifErr);
         }
       }
 

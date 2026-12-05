@@ -27,6 +27,7 @@ import {
   type ProductImportRow,
   type SupplierImportRow,
 } from '../../models/erpUpgrades';
+import { evaluateStockAlertNotifications } from '../../models/notificationModel';
 import { hasPermission } from '../../models/rbac';
 import { richHtmlToPlainText, sanitizeRichHtml } from '../../models/richTextSanitizer';
 import { createInitialSeedState } from '../../models/seedData';
@@ -977,8 +978,21 @@ export function useMasterDataController(deps: DomainControllerDeps) {
         };
       }
 
+      const stockAlerts = evaluateStockAlertNotifications({
+        subjects: [
+          {
+            beforeProduct: existing,
+            afterProduct: product,
+          },
+        ],
+        existingNotifications: state.notifications,
+        makeId,
+        nowIso: now,
+      });
+
       const prevSnapshot = state.products;
       const prevCatalogSnapshot = state.catalogItems;
+      const prevNotifSnapshot = state.notifications;
       setState((prev) => ({
         ...prev,
         products: input.isNew
@@ -990,6 +1004,9 @@ export function useMasterDataController(deps: DomainControllerDeps) {
                 ci.id === syncedCatalogItem!.id ? syncedCatalogItem! : ci
               ),
             }
+          : {}),
+        ...(stockAlerts.length > 0
+          ? { notifications: [...stockAlerts, ...prev.notifications] }
           : {}),
       }));
       if (syncedCatalogItem) {
@@ -1003,9 +1020,17 @@ export function useMasterDataController(deps: DomainControllerDeps) {
             ...prev,
             products: prevSnapshot,
             catalogItems: prevCatalogSnapshot,
+            notifications: prevNotifSnapshot,
           }));
           toast.error(`Gagal menyimpan produk: ${err instanceof Error ? err.message : 'Kesalahan database'}`);
           return false;
+        }
+        for (const alert of stockAlerts) {
+          try {
+            await createImmutableRecord('notifications', alert.id, { ...alert }, activeCompanyId);
+          } catch (notifErr) {
+            console.warn('[saveProduct] stock alert sync warning:', notifErr);
+          }
         }
         if (syncedCatalogItem) {
           try {
@@ -1082,6 +1107,7 @@ export function useMasterDataController(deps: DomainControllerDeps) {
       state.catalogCategories,
       state.catalogItems,
       state.categories,
+      state.notifications,
       state.products,
     ]
   );

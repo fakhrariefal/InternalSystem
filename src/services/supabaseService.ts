@@ -2535,9 +2535,58 @@ export function subscribeErpCollections(
     )
     .subscribe();
 
+  const refreshInboxTables = async () => {
+    if (cancelled || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) {
+      return;
+    }
+    try {
+      const [notifsRes, approvalRequestsRes] = await Promise.all([
+        supabase
+          .from('notifications')
+          .select('*')
+          .eq('company_id', companyId)
+          .order('created_at', { ascending: false })
+          .limit(200),
+        supabase
+          .from('approval_requests')
+          .select('*')
+          .eq('company_id', companyId)
+          .order('requested_at', { ascending: false })
+          .limit(200),
+      ]);
+      if (cancelled) return;
+      const partial: Partial<ErpState> = {};
+      if (!notifsRes.error) {
+        partial.notifications = (notifsRes.data || []).map((r) =>
+          mapNotificationRow(r as Record<string, unknown>)
+        );
+      }
+      if (!approvalRequestsRes.error) {
+        partial.approvalRequests = (approvalRequestsRes.data || []).map((r) =>
+          mapApprovalRequestRow(r as Record<string, unknown>)
+        );
+      }
+      if (Object.keys(partial).length > 0) {
+        onUpdate(partial);
+      }
+    } catch {
+      // Periodic inbox sync is best-effort; avoid noisy interrupts during transient offline states
+    }
+  };
+
+  const inboxIntervalId = window.setInterval(() => {
+    void refreshInboxTables();
+  }, 20000);
+  const handleWindowFocus = () => {
+    void refreshInboxTables();
+  };
+  window.addEventListener('focus', handleWindowFocus);
+
   return () => {
     cancelled = true;
     if (refreshTimer !== null) window.clearTimeout(refreshTimer);
+    window.clearInterval(inboxIntervalId);
+    window.removeEventListener('focus', handleWindowFocus);
     void supabase.removeChannel(channel);
   };
 }
