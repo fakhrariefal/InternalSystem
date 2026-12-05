@@ -295,4 +295,7 @@ test('SQL migration 20261204000005_mrp_wizard_planning.sql defines MRP RPCs and 
   assert.ok(sql.includes('ADD COLUMN IF NOT EXISTS lead_time_days'));
   assert.ok(sql.includes('ADD COLUMN IF NOT EXISTS moq'));
   assert.ok(sql.includes('CREATE TABLE IF NOT EXISTS public.mrp_runs'));
+  assert.ok(sql.includes('public.current_company_id()'));
+  assert.equal(sql.includes('current_user_company_id'), false);
+  assert.equal(sql.includes('MAX(po.supplier_id)'), false);
 });

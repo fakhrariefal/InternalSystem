@@ -51,7 +51,7 @@ CREATE TABLE IF NOT EXISTS public.mrp_runs (
   created_po_numbers JSONB NOT NULL DEFAULT '[]'::jsonb,
   total_estimated_idr NUMERIC(18,2) NOT NULL DEFAULT 0,
   notes TEXT DEFAULT '',
-  created_by UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+  created_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
   created_by_name TEXT NOT NULL DEFAULT '',
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -62,11 +62,47 @@ CREATE INDEX IF NOT EXISTS idx_mrp_runs_company_created
 ALTER TABLE public.mrp_runs ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS mrp_runs_tenant_isolation ON public.mrp_runs;
-CREATE POLICY mrp_runs_tenant_isolation
+DROP POLICY IF EXISTS mrp_runs_select_tenant ON public.mrp_runs;
+DROP POLICY IF EXISTS mrp_runs_insert_tenant ON public.mrp_runs;
+DROP POLICY IF EXISTS mrp_runs_update_tenant ON public.mrp_runs;
+DROP POLICY IF EXISTS mrp_runs_delete_director ON public.mrp_runs;
+
+CREATE POLICY mrp_runs_select_tenant
   ON public.mrp_runs
-  FOR ALL
-  USING (company_id = public.current_user_company_id())
-  WITH CHECK (company_id = public.current_user_company_id());
+  FOR SELECT
+  TO authenticated
+  USING (company_id = public.current_company_id());
+
+CREATE POLICY mrp_runs_insert_tenant
+  ON public.mrp_runs
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (
+    company_id = public.current_company_id()
+    AND public.current_user_role() NOT IN ('Viewer', 'Angel Investor')
+  );
+
+CREATE POLICY mrp_runs_update_tenant
+  ON public.mrp_runs
+  FOR UPDATE
+  TO authenticated
+  USING (
+    company_id = public.current_company_id()
+    AND public.current_user_role() NOT IN ('Viewer', 'Angel Investor')
+  )
+  WITH CHECK (
+    company_id = public.current_company_id()
+    AND public.current_user_role() NOT IN ('Viewer', 'Angel Investor')
+  );
+
+CREATE POLICY mrp_runs_delete_director
+  ON public.mrp_runs
+  FOR DELETE
+  TO authenticated
+  USING (
+    company_id = public.current_company_id()
+    AND public.current_user_role() = 'Direktur'
+  );
 
 -- ----------------------------------------------------------------------------
 -- 3. RPC `calculate_mrp_recommendations`
@@ -117,21 +153,21 @@ DECLARE
   v_horizon DATE := COALESCE(p_horizon_end_date, CURRENT_DATE + 30);
   v_wh_name TEXT := 'Semua Gudang (Konsolidasi)';
 BEGIN
-  v_caller_company := public.current_user_company_id();
+  v_caller_company := public.current_company_id();
   IF v_caller_company IS NOT NULL AND p_company_id IS DISTINCT FROM v_caller_company THEN
     RAISE EXCEPTION 'Akses ditolak: company_id tidak sesuai dengan sesi pengguna aktif.';
   END IF;
 
-  SELECT COALESCE(NULLIF(default_exchange_rate_usd_idr, 0), 16250)
-  INTO v_fx_rate
-  FROM public.companies
-  WHERE id = p_company_id;
+  v_fx_rate := COALESCE(
+    (SELECT NULLIF(default_exchange_rate_usd_idr, 0) FROM public.companies WHERE id = p_company_id LIMIT 1),
+    16250
+  );
 
   IF p_warehouse_id IS NOT NULL THEN
-    SELECT COALESCE(name, 'Gudang Terpilih')
-    INTO v_wh_name
-    FROM public.warehouses
-    WHERE id = p_warehouse_id AND company_id = p_company_id;
+    v_wh_name := COALESCE(
+      (SELECT name FROM public.warehouses WHERE id = p_warehouse_id AND company_id = p_company_id LIMIT 1),
+      'Gudang Terpilih'
+    );
   END IF;
 
   RETURN QUERY
@@ -174,15 +210,18 @@ BEGIN
     SELECT
       (it ->> 'productId')::uuid AS pid,
       SUM(GREATEST(0, COALESCE((it ->> 'qty')::numeric, 0) - COALESCE((it ->> 'fulfilledQty')::numeric, 0))) AS open_po,
-      MIN(po.expected_date) AS earliest_po_date,
-      MAX(po.supplier_id) AS fallback_sup_id
+      MIN(CASE WHEN po.expected_date ~ '^\d{4}-\d{2}-\d{2}$' THEN po.expected_date::date ELSE NULL END) AS earliest_po_date,
+      (ARRAY_AGG(po.supplier_id ORDER BY po.created_at DESC) FILTER (WHERE po.supplier_id IS NOT NULL))[1] AS fallback_sup_id
     FROM public.purchase_orders po,
          LATERAL jsonb_array_elements(COALESCE(po.items, '[]'::jsonb)) AS it
     WHERE po.company_id = p_company_id
       AND (it ->> 'productId') ~* '^[0-9a-f-]{36}$'
       AND COALESCE((it ->> 'isService')::boolean, FALSE) = FALSE
       AND (p_warehouse_id IS NULL OR po.warehouse_id = p_warehouse_id)
-      AND (po.expected_date IS NULL OR po.expected_date <= v_horizon)
+      AND (
+        NULLIF(BTRIM(po.expected_date), '') IS NULL
+        OR (po.expected_date ~ '^\d{4}-\d{2}-\d{2}$' AND po.expected_date::date <= v_horizon)
+      )
       AND (
         po.status IN ('Open', 'Submitted', 'Approved by Manager', 'Ordered', 'Partially Received')
         OR (p_include_draft_orders AND po.status = 'Draft')
@@ -193,14 +232,17 @@ BEGIN
     SELECT
       (it ->> 'productId')::uuid AS pid,
       SUM(GREATEST(0, COALESCE((it ->> 'qty')::numeric, 0) - COALESCE((it ->> 'fulfilledQty')::numeric, 0))) AS open_so,
-      MIN(so.due_date) AS earliest_so_due
+      MIN(CASE WHEN so.due_date ~ '^\d{4}-\d{2}-\d{2}$' THEN so.due_date::date ELSE NULL END) AS earliest_so_due
     FROM public.sales_orders so,
          LATERAL jsonb_array_elements(COALESCE(so.items, '[]'::jsonb)) AS it
     WHERE so.company_id = p_company_id
       AND (it ->> 'productId') ~* '^[0-9a-f-]{36}$'
       AND COALESCE((it ->> 'isService')::boolean, FALSE) = FALSE
       AND (p_warehouse_id IS NULL OR so.warehouse_id = p_warehouse_id)
-      AND (so.due_date IS NULL OR so.due_date <= v_horizon)
+      AND (
+        NULLIF(BTRIM(so.due_date), '') IS NULL
+        OR (so.due_date ~ '^\d{4}-\d{2}-\d{2}$' AND so.due_date::date <= v_horizon)
+      )
       AND (
         so.status IN ('Open', 'Confirmed', 'Partially Delivered')
         OR (p_include_draft_orders AND so.status = 'Draft')
@@ -340,7 +382,7 @@ DECLARE
   v_run_number TEXT;
   v_now TIMESTAMPTZ := NOW();
 BEGIN
-  v_caller_company := public.current_user_company_id();
+  v_caller_company := public.current_company_id();
   IF v_caller_company IS NOT NULL AND p_company_id IS DISTINCT FROM v_caller_company THEN
     RAISE EXCEPTION 'Akses ditolak: company_id tidak sesuai dengan sesi pengguna aktif.';
   END IF;
@@ -412,7 +454,7 @@ BEGIN
       COALESCE((v_group ->> 'subtotal')::numeric, 0),
       COALESCE((v_group ->> 'taxAmount')::numeric, 0),
       COALESCE((v_group ->> 'totalAmount')::numeric, 0),
-      NULLIF(v_group ->> 'expectedDate', '')::date,
+      COALESCE(NULLIF(v_group ->> 'expectedDate', ''), ''),
       COALESCE(v_group ->> 'notes', 'Draft PO otomatis dari MRP Wizard'),
       COALESCE(v_group ->> 'paymentTerm', 'TOP 30 Hari Kalender'),
       COALESCE(v_group ->> 'incoterm', 'DDP - Franco Lokasi Pembeli'),
