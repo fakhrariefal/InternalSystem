@@ -54,14 +54,16 @@ export function getPostingPeriodTone(status: PostingPeriodStatus): 'success' | '
   return 'danger';
 }
 
-export function getInvTone(st: InvoiceStatus): 'neutral' | 'success' | 'warning' | 'danger' {
+export function getInvTone(
+  st: InvoiceStatus
+): 'neutral' | 'success' | 'warning' | 'danger' | 'info' {
   switch (st) {
     case 'PAID':
       return 'success';
     case 'PARTIAL':
-      return 'warning';
+      return 'info';
     case 'OVERDUE':
-      return 'danger';
+      return 'warning';
     default:
       return 'neutral';
   }

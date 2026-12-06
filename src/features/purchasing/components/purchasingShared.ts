@@ -23,17 +23,17 @@ export function getPoStatusTone(
   status: PoStatus
 ): 'neutral' | 'success' | 'warning' | 'danger' | 'info' {
   switch (status) {
+    case 'Submitted':
     case 'Approved by Manager':
     case 'Ordered':
-      return 'info';
     case 'Partially Received':
-    case 'Submitted':
-      return 'warning';
+      return 'info';
     case 'Fully Received':
     case 'Closed':
       return 'success';
     case 'Cancelled':
       return 'danger';
+    case 'Draft':
     default:
       return 'neutral';
   }

@@ -600,7 +600,7 @@ export function ApArInvoiceSection({
                 <th className="py-3 px-1.5 font-semibold whitespace-nowrap">Ref / Tempo</th>
                 <th className="py-3 px-1.5 font-semibold text-right whitespace-nowrap">Total / Dibayar</th>
                 <th className="py-3 px-1.5 font-semibold text-right whitespace-nowrap">Sisa (IDR Eqv)</th>
-                <th className="py-3 px-1.5 font-semibold whitespace-nowrap">Status</th>
+                <th className="py-3 px-2.5 font-semibold whitespace-nowrap">Status</th>
                 <th className="sticky-action-col py-3 px-2 font-semibold text-right whitespace-nowrap">Aksi</th>
               </tr>
             </thead>
@@ -694,7 +694,7 @@ export function ApArInvoiceSection({
                           </div>
                         )}
                       </td>
-                      <td className="py-3 px-1.5 whitespace-nowrap">
+                      <td className="py-3 px-2.5 whitespace-nowrap">
                         <StatusLabel status={inv.status} tone={getInvTone(inv.status)} />
                       </td>
                       <td className="sticky-action-col py-2.5 px-2 text-right whitespace-nowrap">
@@ -883,7 +883,7 @@ export function ApArInvoiceSection({
                           <span>3-Way Match ({linkedPo.poNumber})</span>
                           <StatusLabel
                             status={match.status}
-                            tone={isOk ? 'success' : isVar ? 'danger' : 'warning'}
+                            tone={isOk ? 'success' : isVar ? 'danger' : 'info'}
                           />
                         </div>
                         <p className="mt-1 text-[11px]">{match.reason}</p>

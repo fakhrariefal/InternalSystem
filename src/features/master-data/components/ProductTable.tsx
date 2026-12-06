@@ -1,9 +1,11 @@
-import { Download, Package, Pencil, Plus, Trash2, Upload } from 'lucide-react';
+import { Download, Package, Pencil, Plus, RotateCcw, Trash2, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import { BulkActionBar, SelectCheckbox } from '../../../components/ui/BulkActions';
 import { TablePaginationBar } from '../../../components/ui/DataTableEnhancements';
+import { EmptyState } from '../../../components/ui/EmptyState';
 import { Button, Card, CardContent, StatusLabel, TabsContent } from '../../../components/ui/primitives';
 import type { ErpController } from '../../../controllers/useErpController';
+import { useI18n } from '../../../lib/i18n';
 import { getCategoryPathLabels } from '../../../models/catalogModel';
 import { formatCurrency, getTotalProductStock, isLowStockProduct } from '../../../models/erpLogic';
 import type { CatalogCategory, Product } from '../../../models/types';
@@ -16,6 +18,7 @@ export interface ProductTableProps {
   catalogCategories: CatalogCategory[];
   canWrite: boolean;
   canDeleteMaster: boolean;
+  hasActiveFilter?: boolean;
   selection: MasterBulkSelection;
   pagination: PaginationSummary;
   onPageChange: (page: number) => void;
@@ -23,6 +26,7 @@ export interface ProductTableProps {
   onOpenCreate: () => void;
   onOpenEdit: (product: Product) => void;
   onOpenImportCsv: () => void;
+  onResetFilter?: () => void;
   onOpenDetailDrawer: (productId: string) => void;
   onRequestDelete: (product: Product) => void;
   onBulkDelete: ErpController['bulkDeleteProducts'];
@@ -34,6 +38,7 @@ export function ProductTable({
   catalogCategories,
   canWrite,
   canDeleteMaster,
+  hasActiveFilter = false,
   selection,
   pagination,
   onPageChange,
@@ -41,10 +46,70 @@ export function ProductTable({
   onOpenCreate,
   onOpenEdit,
   onOpenImportCsv,
+  onResetFilter,
   onOpenDetailDrawer,
   onRequestDelete,
   onBulkDelete,
 }: ProductTableProps) {
+  const { tr } = useI18n();
+
+  const productEmptyState = (
+    <EmptyState
+      icon={<Package className="h-6 w-6" />}
+      title={
+        hasActiveFilter
+          ? tr('Produk Tidak Ditemukan', 'No Matching Products Found')
+          : tr('Belum Ada Data Produk', 'No Products Added Yet')
+      }
+      description={
+        hasActiveFilter
+          ? tr(
+              'Tidak ada produk yang cocok dengan kata kunci pencarian saat ini. Ubah atau reset pencarian untuk melihat seluruh katalog.',
+              'No products match your current search query. Adjust or reset the search to view the full catalog.'
+            )
+          : tr(
+              'Tambahkan produk atau jasa secara manual maupun melalui import CSV untuk memulai transaksi pembelian, stok, dan penjualan.',
+              'Add products or services manually or via CSV import to start managing purchasing, inventory, and sales.'
+            )
+      }
+      primaryAction={
+        hasActiveFilter && onResetFilter
+          ? {
+              label: tr('Reset Pencarian', 'Reset Search'),
+              onClick: onResetFilter,
+              icon: <RotateCcw className="h-3.5 w-3.5" />,
+              variant: 'outline',
+            }
+          : canWrite
+            ? {
+                label: tr('Tambah Produk', 'Add Product'),
+                onClick: onOpenCreate,
+                icon: <Plus className="h-4 w-4" />,
+              }
+            : undefined
+      }
+      secondaryAction={
+        hasActiveFilter
+          ? canWrite
+            ? {
+                label: tr('Tambah Produk', 'Add Product'),
+                onClick: onOpenCreate,
+                icon: <Plus className="h-4 w-4" />,
+                variant: 'accent',
+              }
+            : undefined
+          : canWrite
+            ? {
+                label: tr('Import CSV', 'Import CSV'),
+                onClick: onOpenImportCsv,
+                icon: <Upload className="h-3.5 w-3.5" />,
+              }
+            : undefined
+      }
+      className="border-0 bg-transparent py-8"
+    />
+  );
+
   return (
     <TabsContent value="products" className="space-y-3">
       <div className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3">
@@ -143,9 +208,7 @@ export function ProductTable({
       <div className="space-y-3 md:hidden">
         {products.length === 0 ? (
           <Card>
-            <CardContent className="py-8 text-center text-xs text-slate-500">
-              Belum ada data produk.
-            </CardContent>
+            <CardContent className="p-2">{productEmptyState}</CardContent>
           </Card>
         ) : (
           products.map((p) => {
@@ -207,8 +270,14 @@ export function ProductTable({
                       </button>
                     </div>
                     <StatusLabel
-                      status={p.isService ? 'Service / Non-Stok' : low ? `Kritis (${total})` : `${total} ${p.uomCode}`}
-                      tone={p.isService ? 'info' : low ? 'danger' : 'success'}
+                      status={
+                        p.isService
+                          ? tr('Service / Non-Stok', 'Service / Non-Stock')
+                          : low
+                            ? tr(`Stok Menipis (${total})`, `Low Stock (${total})`)
+                            : `${total} ${p.uomCode}`
+                      }
+                      tone={p.isService ? 'info' : low ? 'warning' : 'success'}
                     />
                   </div>
 
@@ -305,8 +374,8 @@ export function ProductTable({
             <tbody className="divide-y divide-slate-100">
               {products.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-8 text-center text-slate-500">
-                    Belum ada data produk.
+                  <td colSpan={8} className="p-4">
+                    {productEmptyState}
                   </td>
                 </tr>
               ) : (
@@ -392,8 +461,14 @@ export function ProductTable({
                       </td>
                       <td className="py-2.5 px-3">
                         <StatusLabel
-                          status={p.isService ? 'Non-Stok' : low ? `Kritis (Min ${p.minStock})` : 'Aman'}
-                          tone={p.isService ? 'info' : low ? 'danger' : 'success'}
+                          status={
+                            p.isService
+                              ? tr('Non-Stok', 'Non-Stock')
+                              : low
+                                ? tr(`Stok Menipis (Min ${p.minStock})`, `Low Stock (Min ${p.minStock})`)
+                                : tr('Stok Aman', 'In Stock')
+                          }
+                          tone={p.isService ? 'info' : low ? 'warning' : 'success'}
                         />
                       </td>
                       <td className="sticky-action-col py-2.5 px-4 text-right space-x-1 whitespace-nowrap">

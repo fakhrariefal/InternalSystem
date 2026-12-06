@@ -20,16 +20,21 @@ export interface SalesConfirmItemDeletePayload {
   onConfirm: () => Promise<void>;
 }
 
-export function getSoTone(status: SoStatus): 'neutral' | 'success' | 'warning' | 'info' {
+export function getSoTone(
+  status: SoStatus
+): 'neutral' | 'success' | 'warning' | 'danger' | 'info' {
   switch (status) {
     case 'Confirmed':
-      return 'info';
     case 'Partially Delivered':
-      return 'warning';
+      return 'info';
     case 'Fully Delivered':
     case 'Invoiced':
     case 'Closed':
       return 'success';
+    case 'Cancelled':
+      return 'danger';
+    case 'Draft':
+    case 'Open':
     default:
       return 'neutral';
   }

@@ -1,13 +1,25 @@
-import { CheckCircle2, Copy, Download, Printer, Trash2, Truck } from 'lucide-react';
+import {
+  CheckCircle2,
+  Copy,
+  Download,
+  Plus,
+  Printer,
+  RotateCcw,
+  ShoppingBag,
+  Trash2,
+  Truck,
+} from 'lucide-react';
 import { BulkActionBar, SelectCheckbox } from '../../../components/ui/BulkActions';
 import {
   DensityToggleButton,
   PeriodFilterChips,
   TablePaginationBar,
 } from '../../../components/ui/DataTableEnhancements';
+import { EmptyState } from '../../../components/ui/EmptyState';
 import { Button, Card, CardContent, StatusLabel } from '../../../components/ui/primitives';
 import type { useBulkSelection } from '../../../hooks/useBulkSelection';
 import type { useServerPaginatedCollection } from '../../../hooks/useServerPaginatedCollection';
+import { useI18n } from '../../../lib/i18n';
 import type { GlobalSearchEntityType, TablePeriodPreset } from '../../../models/erpUpgrades';
 import { formatCurrency } from '../../../models/erpLogic';
 import {
@@ -29,6 +41,7 @@ export interface SalesOrderTableProps {
   canCreate: boolean;
   canDeliver: boolean;
   canDelete: boolean;
+  hasActiveFilter?: boolean;
   customers: Customer[];
   warehouses: Warehouse[];
   settings: CompanySettings;
@@ -42,6 +55,8 @@ export interface SalesOrderTableProps {
   onCloneDraft: (kind: 'so', id: string) => void;
   onOpenPrintPreview: (doc: PrintableDocumentData, onDownloadPdf?: () => void) => void;
   onRequestDeleteSo: (so: SalesOrder) => void;
+  onCreateSo?: () => void;
+  onResetFilter?: () => void;
 }
 
 export function SalesOrderTable({
@@ -54,6 +69,7 @@ export function SalesOrderTable({
   canCreate,
   canDeliver,
   canDelete,
+  hasActiveFilter,
   customers,
   warehouses,
   settings,
@@ -67,7 +83,69 @@ export function SalesOrderTable({
   onCloneDraft,
   onOpenPrintPreview,
   onRequestDeleteSo,
+  onCreateSo,
+  onResetFilter,
 }: SalesOrderTableProps) {
+  const { tr } = useI18n();
+  const isFiltered = hasActiveFilter ?? soPeriod !== 'all';
+
+  const handleReset = () => {
+    if (onResetFilter) {
+      onResetFilter();
+      return;
+    }
+    onSoPeriodChange('all');
+  };
+
+  const salesEmptyState = (
+    <EmptyState
+      icon={<ShoppingBag className="h-6 w-6" />}
+      title={
+        isFiltered
+          ? tr('Tidak Ada Sales Order pada Periode Ini', 'No Sales Orders Match This Period')
+          : tr('Belum Ada Data Sales Order', 'No Sales Orders Yet')
+      }
+      description={
+        isFiltered
+          ? tr(
+              'Belum ada transaksi Sales Order yang tercatat pada filter periode saat ini. Reset filter untuk menampilkan semua order.',
+              'No Sales Order transactions were found for the selected period filter. Reset the filter to view all orders.'
+            )
+          : tr(
+              'Buat Sales Order baru untuk mencatat pesanan buyer B2B, mengecek ketersediaan stok, pengiriman, dan penerbitan invoice AR.',
+              'Create a new Sales Order to record B2B buyer orders, check stock availability, fulfill delivery, and issue AR invoices.'
+            )
+      }
+      primaryAction={
+        isFiltered
+          ? {
+              label: tr('Tampilkan Semua Periode', 'Show All Periods'),
+              onClick: handleReset,
+              icon: <RotateCcw className="h-3.5 w-3.5" />,
+              variant: 'outline',
+            }
+          : canCreate && onCreateSo
+            ? {
+                label: tr('Buat Sales Order', 'Create Sales Order'),
+                onClick: onCreateSo,
+                icon: <Plus className="h-4 w-4" />,
+              }
+            : undefined
+      }
+      secondaryAction={
+        isFiltered && canCreate && onCreateSo
+          ? {
+              label: tr('Buat Sales Order', 'Create Sales Order'),
+              onClick: onCreateSo,
+              icon: <Plus className="h-4 w-4" />,
+              variant: 'accent',
+            }
+          : undefined
+      }
+      className="border-0 bg-transparent py-8"
+    />
+  );
+
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -138,9 +216,7 @@ export function SalesOrderTable({
       <div className="space-y-3 md:hidden max-h-[540px] overflow-y-auto pr-1">
         {pagedSos.items.length === 0 ? (
           <Card>
-            <CardContent className="py-8 text-center text-xs text-slate-500">
-              Belum ada data Sales Order.
-            </CardContent>
+            <CardContent className="p-2">{salesEmptyState}</CardContent>
           </Card>
         ) : (
           pagedSos.items.map((so) => {
@@ -330,8 +406,8 @@ export function SalesOrderTable({
             <tbody className="divide-y divide-slate-100">
               {pagedSos.items.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-8 text-center text-slate-500">
-                    Belum ada data Sales Order.
+                  <td colSpan={8} className="p-4">
+                    {salesEmptyState}
                   </td>
                 </tr>
               ) : (

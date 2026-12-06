@@ -326,28 +326,134 @@ export const TabsContent = React.forwardRef<
 ));
 TabsContent.displayName = TabsPrimitive.Content.displayName;
 
+export type StatusTone = 'neutral' | 'success' | 'warning' | 'danger' | 'info';
+
+export function resolveStatusTone(status: string): StatusTone {
+  const normalized = (status || '').trim().toLowerCase();
+  if (!normalized) return 'neutral';
+
+  if (
+    normalized === 'cancelled' ||
+    normalized === 'rejected' ||
+    normalized === 'dibatalkan' ||
+    normalized === 'ditolak' ||
+    normalized === 'void' ||
+    normalized === 'expired' ||
+    normalized === 'variance' ||
+    normalized.includes('variance')
+  ) {
+    return 'danger';
+  }
+
+  if (
+    normalized === 'overdue' ||
+    normalized === 'pending approval' ||
+    normalized === 'pending' ||
+    normalized === 'low stock' ||
+    normalized.startsWith('low stock') ||
+    normalized.startsWith('stok menipis') ||
+    normalized.startsWith('kritis') ||
+    normalized === 'locked' ||
+    normalized === 'menunggu approval' ||
+    normalized === 'menunggu persetujuan'
+  ) {
+    return 'warning';
+  }
+
+  if (
+    normalized === 'closed' ||
+    normalized === 'paid' ||
+    normalized === 'fully received' ||
+    normalized === 'fully delivered' ||
+    normalized === 'completed' ||
+    normalized === 'matched' ||
+    normalized === 'invoiced' ||
+    normalized === 'lunas' ||
+    normalized === 'selesai' ||
+    normalized === 'aman' ||
+    normalized === 'stok aman' ||
+    normalized === 'in stock' ||
+    normalized === 'accepted' ||
+    normalized === 'converted' ||
+    normalized === 'verified' ||
+    normalized === 'terverifikasi'
+  ) {
+    return 'success';
+  }
+
+  if (
+    normalized === 'submitted' ||
+    normalized === 'in progress' ||
+    normalized === 'partially received' ||
+    normalized === 'partially delivered' ||
+    normalized === 'partial' ||
+    normalized === 'partial_gr' ||
+    normalized === 'partial_do' ||
+    normalized === 'approved by manager' ||
+    normalized === 'ordered' ||
+    normalized === 'confirmed' ||
+    normalized === 'sent' ||
+    normalized === 'diproses' ||
+    normalized === 'non-stok' ||
+    normalized === 'service / non-stok' ||
+    normalized === 'service / non-stock'
+  ) {
+    return 'info';
+  }
+
+  if (
+    normalized === 'draft' ||
+    normalized === 'open' ||
+    normalized === 'unpaid' ||
+    normalized === 'belum dibayar'
+  ) {
+    return 'neutral';
+  }
+
+  return 'neutral';
+}
+
 export function StatusLabel({
   status,
-  tone = 'neutral',
+  tone,
+  className,
 }: {
   status: string;
-  tone?: 'neutral' | 'success' | 'warning' | 'danger' | 'info';
+  tone?: StatusTone;
+  className?: string;
 }) {
-  const toneClasses: Record<typeof tone, string> = {
-    neutral: 'text-slate-700 bg-slate-100 border-slate-200',
-    success: 'text-emerald-800 bg-emerald-50 border-emerald-200',
-    warning: 'text-[#8F670D] bg-[#FDF7E3] border-[#EED58B]',
-    danger: 'text-red-800 bg-red-50 border-red-200',
-    info: 'text-[#154C7E] bg-[#EBF3FA] border-[#BFD9EF]',
+  const resolvedTone = tone ?? resolveStatusTone(status);
+
+  const toneClasses: Record<StatusTone, string> = {
+    neutral: 'text-slate-700 bg-slate-100/95 border-slate-300/80',
+    info: 'text-[#114A7A] bg-[#EAF3FB] border-[#9EC5E8]',
+    success: 'text-emerald-800 bg-emerald-50 border-emerald-300/90',
+    warning: 'text-amber-900 bg-amber-50 border-amber-300',
+    danger: 'text-red-800 bg-red-50 border-red-300/90',
   };
+
+  const dotClasses: Record<StatusTone, string> = {
+    neutral: 'bg-slate-500',
+    info: 'bg-[#1B5E99]',
+    success: 'bg-emerald-600',
+    warning: 'bg-amber-600',
+    danger: 'bg-red-600',
+  };
+
   return (
     <span
       className={cn(
-        'inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-semibold border whitespace-nowrap',
-        toneClasses[tone]
+        'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-semibold leading-none tracking-[0.01em] border whitespace-nowrap shrink-0',
+        toneClasses[resolvedTone],
+        className
       )}
     >
-      {status}
+      <span
+        aria-hidden="true"
+        className={cn('h-1.5 w-1.5 rounded-full shrink-0', dotClasses[resolvedTone])}
+      />
+      <span>{status}</span>
     </span>
   );
 }
+

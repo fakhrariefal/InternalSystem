@@ -616,6 +616,13 @@ export function PurchaseOrderView({ erp }: { erp: ErpController }) {
             onCloneDraft={triggerCloneDraft}
             onOpenPrintPreview={openPrintPreview}
             onRequestDeletePo={setConfirmDeletePo}
+            hasActiveFilter={statusFilter !== 'ALL' || periodPreset !== 'all'}
+            onCreatePo={openCreateModal}
+            onResetFilter={() => {
+              setStatusFilter('ALL');
+              setPeriodPreset('all');
+              setPoPage(1);
+            }}
           />
         </TabsContent>
 

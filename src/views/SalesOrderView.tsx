@@ -824,6 +824,7 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
             canCreate={canCreate}
             canDeliver={canDeliver}
             canDelete={canDelete}
+            hasActiveFilter={soPeriod !== 'all'}
             customers={state.customers}
             warehouses={state.warehouses}
             settings={state.settings}
@@ -837,6 +838,11 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
             onCloneDraft={triggerCloneDraft}
             onOpenPrintPreview={openPrintPreview}
             onRequestDeleteSo={setConfirmDeleteSo}
+            onCreateSo={openCreateModal}
+            onResetFilter={() => {
+              setSoPeriod('all');
+              setSoPage(1);
+            }}
           />
         </TabsContent>
 

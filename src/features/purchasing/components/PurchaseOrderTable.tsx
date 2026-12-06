@@ -1,11 +1,14 @@
 import {
   AlertTriangle,
   CheckCircle2,
+  ClipboardList,
   Copy,
   Download,
   GitCompare,
   PackageCheck,
+  Plus,
   Printer,
+  RotateCcw,
   ShieldCheck,
   Trash2,
 } from 'lucide-react';
@@ -16,9 +19,11 @@ import {
   PeriodFilterChips,
   TablePaginationBar,
 } from '../../../components/ui/DataTableEnhancements';
+import { EmptyState } from '../../../components/ui/EmptyState';
 import { Button, Card, CardContent, StatusLabel } from '../../../components/ui/primitives';
 import type { useBulkSelection } from '../../../hooks/useBulkSelection';
 import type { useServerPaginatedCollection } from '../../../hooks/useServerPaginatedCollection';
+import { useI18n } from '../../../lib/i18n';
 import type { GlobalSearchEntityType, TablePeriodPreset } from '../../../models/erpUpgrades';
 import {
   computeThreeWayMatchStatus,
@@ -73,6 +78,9 @@ export interface PurchaseOrderTableProps {
   onCloneDraft: (kind: 'po', id: string) => void;
   onOpenPrintPreview: (doc: PrintableDocumentData, onDownloadPdf?: () => void) => void;
   onRequestDeletePo: (po: PurchaseOrder) => void;
+  hasActiveFilter?: boolean;
+  onCreatePo?: () => void;
+  onResetFilter?: () => void;
 }
 
 export function PurchaseOrderTable({
@@ -107,7 +115,71 @@ export function PurchaseOrderTable({
   onCloneDraft,
   onOpenPrintPreview,
   onRequestDeletePo,
+  hasActiveFilter,
+  onCreatePo,
+  onResetFilter,
 }: PurchaseOrderTableProps) {
+  const { tr } = useI18n();
+  const isFiltered = hasActiveFilter ?? (statusFilter !== 'ALL' || periodPreset !== 'all');
+
+  const handleResetFilters = () => {
+    if (onResetFilter) {
+      onResetFilter();
+      return;
+    }
+    onStatusFilterChange('ALL');
+    onPeriodPresetChange('all');
+  };
+
+  const poEmptyState = (
+    <EmptyState
+      icon={<ClipboardList className="h-6 w-6" />}
+      title={
+        isFiltered
+          ? tr('Tidak Ada Purchase Order pada Filter Ini', 'No Purchase Orders Match This Filter')
+          : tr('Belum Ada Data Purchase Order', 'No Purchase Orders Yet')
+      }
+      description={
+        isFiltered
+          ? tr(
+              'Tidak ada Purchase Order yang sesuai dengan status atau rentang periode yang dipilih. Reset filter untuk menampilkan semua PO.',
+              'No Purchase Orders match the selected status or period filter. Reset filters to view all purchase orders.'
+            )
+          : tr(
+              'Buat Purchase Order baru ke supplier untuk memulai pengadaan barang, approval bertingkat, penerimaan gudang, dan 3-Way Matching.',
+              'Create a new Purchase Order to a supplier to start procurement, tiered approval, goods receipt, and 3-Way Matching.'
+            )
+      }
+      primaryAction={
+        isFiltered
+          ? {
+              label: tr('Reset Filter', 'Reset Filters'),
+              onClick: handleResetFilters,
+              icon: <RotateCcw className="h-3.5 w-3.5" />,
+              variant: 'outline',
+            }
+          : canCreate && onCreatePo
+            ? {
+                label: tr('Buat Purchase Order', 'Create Purchase Order'),
+                onClick: onCreatePo,
+                icon: <Plus className="h-4 w-4" />,
+              }
+            : undefined
+      }
+      secondaryAction={
+        isFiltered && canCreate && onCreatePo
+          ? {
+              label: tr('Buat Purchase Order', 'Create Purchase Order'),
+              onClick: onCreatePo,
+              icon: <Plus className="h-4 w-4" />,
+              variant: 'accent',
+            }
+          : undefined
+      }
+      className="border-0 bg-transparent py-8"
+    />
+  );
+
   const poSyncStats = useMemo(() => {
     const relevantPos = purchaseOrders.filter((p) =>
       ['Partially Received', 'Fully Received', 'Closed'].includes(p.status)
@@ -356,9 +428,7 @@ export function PurchaseOrderTable({
       <div className="space-y-3 md:hidden max-h-[540px] overflow-y-auto pr-1">
         {pagedPos.items.length === 0 ? (
           <Card>
-            <CardContent className="py-8 text-center text-xs text-slate-500">
-              Belum ada data Purchase Order.
-            </CardContent>
+            <CardContent className="p-2">{poEmptyState}</CardContent>
           </Card>
         ) : (
           pagedPos.items.map((po) => {
@@ -538,8 +608,8 @@ export function PurchaseOrderTable({
             <tbody className="divide-y divide-slate-100">
               {pagedPos.items.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="py-8 text-center text-slate-500">
-                    Belum ada data Purchase Order.
+                  <td colSpan={9} className="p-4">
+                    {poEmptyState}
                   </td>
                 </tr>
               ) : (

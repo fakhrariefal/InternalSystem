@@ -247,6 +247,7 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
           catalogCategories={state.catalogCategories}
           canWrite={canWrite}
           canDeleteMaster={canDeleteMaster}
+          hasActiveFilter={Boolean(search.trim())}
           selection={productSelection}
           pagination={prodPagination}
           onPageChange={setProdPage}
@@ -263,6 +264,10 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
             setProductModalOpen(true);
           }}
           onOpenImportCsv={() => setImportKind('products')}
+          onResetFilter={() => {
+            setSearch('');
+            setProdPage(1);
+          }}
           onOpenDetailDrawer={(id) => openDetailDrawer({ entityType: 'product', id })}
           onBulkDelete={erp.bulkDeleteProducts}
           onRequestDelete={(p) =>
