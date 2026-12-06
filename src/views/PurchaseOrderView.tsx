@@ -68,6 +68,7 @@ export function PurchaseOrderView({ erp }: { erp: ErpController }) {
 
   const { openDetailDrawer, cloneTarget, clearCloneDraft, triggerCloneDraft } = useUiPreferences();
   const [activeTab, setActiveTab] = useState('orders');
+  const [poSearch, setPoSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [periodPreset, setPeriodPreset] = useState<TablePeriodPreset>('all');
   const [poPage, setPoPage] = useState(1);
@@ -164,15 +165,20 @@ export function PurchaseOrderView({ erp }: { erp: ErpController }) {
     (p) => p.id === selectedPoId
   );
 
-  const filteredPos = useMemo(
-    () =>
-      state.purchaseOrders.filter(
-        (p) =>
-          (statusFilter === 'ALL' ? true : p.status === statusFilter) &&
-          filterByPeriodPreset(p.createdAt, periodPreset)
-      ),
-    [periodPreset, state.purchaseOrders, statusFilter]
-  );
+  const filteredPos = useMemo(() => {
+    const q = poSearch.trim().toLowerCase();
+    return state.purchaseOrders.filter((p) => {
+      if (statusFilter !== 'ALL' && p.status !== statusFilter) return false;
+      if (!filterByPeriodPreset(p.createdAt, periodPreset)) return false;
+      if (!q) return true;
+      return (
+        p.poNumber.toLowerCase().includes(q) ||
+        p.supplierName.toLowerCase().includes(q) ||
+        p.warehouseName.toLowerCase().includes(q) ||
+        (p.notes || '').toLowerCase().includes(q)
+      );
+    });
+  }, [periodPreset, poSearch, state.purchaseOrders, statusFilter]);
 
   const pagedPos = useServerPaginatedCollection({
     authMode,
@@ -181,6 +187,7 @@ export function PurchaseOrderView({ erp }: { erp: ErpController }) {
     localItems: filteredPos,
     page: poPage,
     pageSize: poPageSize,
+    search: poSearch,
     status: statusFilter,
     periodPreset,
     syncTrigger: state.purchaseOrders.length,
@@ -188,7 +195,7 @@ export function PurchaseOrderView({ erp }: { erp: ErpController }) {
 
   useEffect(() => {
     setPoPage(1);
-  }, [statusFilter, periodPreset]);
+  }, [statusFilter, periodPreset, poSearch]);
 
   useEffect(() => {
     const firstSup = state.suppliers[0];
@@ -555,18 +562,6 @@ export function PurchaseOrderView({ erp }: { erp: ErpController }) {
               {tr('Buat Retur Pembelian', 'Create Purchase Return')}
             </Button>
           )}
-          {canCreate && activeTab === 'orders' && (
-            <Button
-              type="button"
-              variant="accent"
-              size="sm"
-              onClick={openCreateModal}
-              className="flex-1 sm:flex-none"
-            >
-              <Plus className="h-4 w-4" />
-              {tr('Buat Purchase Order', 'Create Purchase Order')}
-            </Button>
-          )}
         </div>
       </div>
 
@@ -593,6 +588,8 @@ export function PurchaseOrderView({ erp }: { erp: ErpController }) {
             settings={state.settings}
             rate={rate}
             managerLimitIdr={managerLimitIdr}
+            poSearch={poSearch}
+            onPoSearchChange={setPoSearch}
             statusFilter={statusFilter}
             onStatusFilterChange={setStatusFilter}
             periodPreset={periodPreset}
@@ -616,9 +613,12 @@ export function PurchaseOrderView({ erp }: { erp: ErpController }) {
             onCloneDraft={triggerCloneDraft}
             onOpenPrintPreview={openPrintPreview}
             onRequestDeletePo={setConfirmDeletePo}
-            hasActiveFilter={statusFilter !== 'ALL' || periodPreset !== 'all'}
+            hasActiveFilter={
+              statusFilter !== 'ALL' || periodPreset !== 'all' || Boolean(poSearch.trim())
+            }
             onCreatePo={openCreateModal}
             onResetFilter={() => {
+              setPoSearch('');
               setStatusFilter('ALL');
               setPeriodPreset('all');
               setPoPage(1);

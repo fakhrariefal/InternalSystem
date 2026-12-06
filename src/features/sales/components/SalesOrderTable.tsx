@@ -5,9 +5,11 @@ import {
   Plus,
   Printer,
   RotateCcw,
+  Search,
   ShoppingBag,
   Trash2,
   Truck,
+  X,
 } from 'lucide-react';
 import { BulkActionBar, SelectCheckbox } from '../../../components/ui/BulkActions';
 import {
@@ -16,7 +18,14 @@ import {
   TablePaginationBar,
 } from '../../../components/ui/DataTableEnhancements';
 import { EmptyState } from '../../../components/ui/EmptyState';
-import { Button, Card, CardContent, StatusLabel } from '../../../components/ui/primitives';
+import {
+  Button,
+  Card,
+  CardContent,
+  Input,
+  NativeSelect,
+  StatusLabel,
+} from '../../../components/ui/primitives';
 import type { useBulkSelection } from '../../../hooks/useBulkSelection';
 import type { useServerPaginatedCollection } from '../../../hooks/useServerPaginatedCollection';
 import { useI18n } from '../../../lib/i18n';
@@ -31,7 +40,29 @@ import type { CompanySettings, Customer, SalesOrder, Warehouse } from '../../../
 import { exportSalesOrderPdf, exportSuratJalanPdf } from '../../../services/exportService';
 import { getSoTone } from './salesShared';
 
+const SO_STATUS_FILTER_OPTIONS = [
+  { value: 'ALL', labelId: 'Semua Status SO', labelEn: 'All SO Statuses' },
+  { value: 'Draft', labelId: 'Draft', labelEn: 'Draft' },
+  { value: 'Confirmed', labelId: 'Confirmed (Terkonfirmasi)', labelEn: 'Confirmed' },
+  {
+    value: 'Partially Delivered',
+    labelId: 'Partially Delivered (Kirim Parsial)',
+    labelEn: 'Partially Delivered',
+  },
+  {
+    value: 'Fully Delivered',
+    labelId: 'Fully Delivered (Terkirim Penuh)',
+    labelEn: 'Fully Delivered',
+  },
+  { value: 'Invoiced', labelId: 'Invoiced (Sudah Ditagih)', labelEn: 'Invoiced' },
+  { value: 'Closed', labelId: 'Closed (Selesai)', labelEn: 'Closed' },
+];
+
 export interface SalesOrderTableProps {
+  soSearch?: string;
+  onSoSearchChange?: (value: string) => void;
+  soStatusFilter?: string;
+  onSoStatusFilterChange?: (status: string) => void;
   soPeriod: TablePeriodPreset;
   onSoPeriodChange: (period: TablePeriodPreset) => void;
   filteredSos: SalesOrder[];
@@ -60,6 +91,10 @@ export interface SalesOrderTableProps {
 }
 
 export function SalesOrderTable({
+  soSearch = '',
+  onSoSearchChange,
+  soStatusFilter = 'ALL',
+  onSoStatusFilterChange,
   soPeriod,
   onSoPeriodChange,
   filteredSos,
@@ -87,13 +122,17 @@ export function SalesOrderTable({
   onResetFilter,
 }: SalesOrderTableProps) {
   const { tr } = useI18n();
-  const isFiltered = hasActiveFilter ?? soPeriod !== 'all';
+  const isFiltered =
+    hasActiveFilter ??
+    (soPeriod !== 'all' || soStatusFilter !== 'ALL' || Boolean(soSearch.trim()));
 
   const handleReset = () => {
     if (onResetFilter) {
       onResetFilter();
       return;
     }
+    onSoSearchChange?.('');
+    onSoStatusFilterChange?.('ALL');
     onSoPeriodChange('all');
   };
 
@@ -102,14 +141,14 @@ export function SalesOrderTable({
       icon={<ShoppingBag className="h-6 w-6" />}
       title={
         isFiltered
-          ? tr('Tidak Ada Sales Order pada Periode Ini', 'No Sales Orders Match This Period')
+          ? tr('Tidak Ada Sales Order yang Cocok', 'No Sales Orders Match Current Filters')
           : tr('Belum Ada Data Sales Order', 'No Sales Orders Yet')
       }
       description={
         isFiltered
           ? tr(
-              'Belum ada transaksi Sales Order yang tercatat pada filter periode saat ini. Reset filter untuk menampilkan semua order.',
-              'No Sales Order transactions were found for the selected period filter. Reset the filter to view all orders.'
+              'Belum ada transaksi Sales Order yang cocok dengan pencarian, status, atau filter periode saat ini. Reset filter untuk menampilkan semua order.',
+              'No Sales Order transactions match your current search, status, or period filters. Reset filters to view all orders.'
             )
           : tr(
               'Buat Sales Order baru untuk mencatat pesanan buyer B2B, mengecek ketersediaan stok, pengiriman, dan penerbitan invoice AR.',
@@ -119,7 +158,7 @@ export function SalesOrderTable({
       primaryAction={
         isFiltered
           ? {
-              label: tr('Tampilkan Semua Periode', 'Show All Periods'),
+              label: tr('Reset Filter', 'Reset Filters'),
               onClick: handleReset,
               icon: <RotateCcw className="h-3.5 w-3.5" />,
               variant: 'outline',
@@ -148,9 +187,69 @@ export function SalesOrderTable({
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <PeriodFilterChips value={soPeriod} onChange={onSoPeriodChange} />
-        <DensityToggleButton />
+      <div
+        data-testid="sales-table-toolbar"
+        className="bg-white border border-slate-200 rounded-xl p-3 sm:p-4 flex flex-col xl:flex-row xl:items-center justify-between gap-3"
+      >
+        <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-0">
+          {onSoSearchChange && (
+            <div className="relative w-full sm:w-60 xl:w-64">
+              <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Input
+                aria-label={tr(
+                  'Cari Sales Order (No. SO, customer, invoice, gudang)',
+                  'Search Sales Orders (SO No., customer, invoice, warehouse)'
+                )}
+                placeholder={tr(
+                  'Cari No. SO, customer, gudang...',
+                  'Search SO No., customer, warehouse...'
+                )}
+                value={soSearch}
+                onChange={(e) => onSoSearchChange(e.target.value)}
+                className="pl-9 pr-8 h-9 min-h-[36px] md:min-h-[36px]"
+              />
+              {soSearch.trim() !== '' && (
+                <button
+                  type="button"
+                  aria-label={tr('Hapus pencarian Sales Order', 'Clear Sales Order search')}
+                  onClick={() => onSoSearchChange('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+          )}
+
+          {onSoStatusFilterChange && (
+            <div className="w-full sm:w-44 xl:w-48">
+              <NativeSelect
+                aria-label={tr('Filter status Sales Order', 'Filter Sales Order status')}
+                value={soStatusFilter}
+                onChange={(e) => onSoStatusFilterChange(e.target.value)}
+                className="h-9 min-h-[36px] md:min-h-[36px] text-xs font-medium bg-[#F8FAFC]"
+              >
+                {SO_STATUS_FILTER_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {tr(opt.labelId, opt.labelEn)}
+                  </option>
+                ))}
+              </NativeSelect>
+            </div>
+          )}
+
+          <PeriodFilterChips value={soPeriod} onChange={onSoPeriodChange} />
+        </div>
+
+        <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
+          <DensityToggleButton />
+          {canCreate && onCreateSo && (
+            <Button type="button" variant="accent" size="sm" onClick={onCreateSo}>
+              <Plus className="h-4 w-4" />
+              {tr('Buat Sales Order', 'Create Sales Order')}
+            </Button>
+          )}
+        </div>
       </div>
 
       {filteredSos.length > 0 && (

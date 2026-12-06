@@ -9,8 +9,10 @@ import {
   Plus,
   Printer,
   RotateCcw,
+  Search,
   ShieldCheck,
   Trash2,
+  X,
 } from 'lucide-react';
 import { useMemo } from 'react';
 import { BulkActionBar, SelectCheckbox } from '../../../components/ui/BulkActions';
@@ -20,7 +22,14 @@ import {
   TablePaginationBar,
 } from '../../../components/ui/DataTableEnhancements';
 import { EmptyState } from '../../../components/ui/EmptyState';
-import { Button, Card, CardContent, StatusLabel } from '../../../components/ui/primitives';
+import {
+  Button,
+  Card,
+  CardContent,
+  Input,
+  NativeSelect,
+  StatusLabel,
+} from '../../../components/ui/primitives';
 import type { useBulkSelection } from '../../../hooks/useBulkSelection';
 import type { useServerPaginatedCollection } from '../../../hooks/useServerPaginatedCollection';
 import { useI18n } from '../../../lib/i18n';
@@ -46,6 +55,33 @@ import type {
 import { exportPurchaseOrderCsv, exportPurchaseOrderPdf } from '../../../services/exportService';
 import { getMatchTone, getPoStatusTone } from './purchasingShared';
 
+const PO_STATUS_FILTER_OPTIONS = [
+  { value: 'ALL', labelId: 'Semua Status PO', labelEn: 'All PO Statuses' },
+  { value: 'Draft', labelId: 'Draft', labelEn: 'Draft' },
+  {
+    value: 'Submitted',
+    labelId: 'Submitted (Menunggu Approval)',
+    labelEn: 'Submitted (Pending Approval)',
+  },
+  {
+    value: 'Approved by Manager',
+    labelId: 'Approved by Manager',
+    labelEn: 'Approved by Manager',
+  },
+  { value: 'Ordered', labelId: 'Ordered (Dipesan)', labelEn: 'Ordered' },
+  {
+    value: 'Partially Received',
+    labelId: 'Partially Received (Parsial)',
+    labelEn: 'Partially Received',
+  },
+  {
+    value: 'Fully Received',
+    labelId: 'Fully Received (Diterima Penuh)',
+    labelEn: 'Fully Received',
+  },
+  { value: 'Closed', labelId: 'Closed (Selesai)', labelEn: 'Closed' },
+];
+
 export interface PurchaseOrderTableProps {
   purchaseOrders: PurchaseOrder[];
   invoices: AccountingInvoice[];
@@ -55,6 +91,8 @@ export interface PurchaseOrderTableProps {
   settings: CompanySettings;
   rate: number;
   managerLimitIdr: number;
+  poSearch?: string;
+  onPoSearchChange?: (value: string) => void;
   statusFilter: string;
   onStatusFilterChange: (status: string) => void;
   periodPreset: TablePeriodPreset;
@@ -92,6 +130,8 @@ export function PurchaseOrderTable({
   settings,
   rate,
   managerLimitIdr,
+  poSearch = '',
+  onPoSearchChange,
   statusFilter,
   onStatusFilterChange,
   periodPreset,
@@ -120,13 +160,16 @@ export function PurchaseOrderTable({
   onResetFilter,
 }: PurchaseOrderTableProps) {
   const { tr } = useI18n();
-  const isFiltered = hasActiveFilter ?? (statusFilter !== 'ALL' || periodPreset !== 'all');
+  const isFiltered =
+    hasActiveFilter ??
+    (statusFilter !== 'ALL' || periodPreset !== 'all' || Boolean(poSearch.trim()));
 
   const handleResetFilters = () => {
     if (onResetFilter) {
       onResetFilter();
       return;
     }
+    onPoSearchChange?.('');
     onStatusFilterChange('ALL');
     onPeriodPresetChange('all');
   };
@@ -333,35 +376,66 @@ export function PurchaseOrderTable({
         </CardContent>
       </Card>
 
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
-        <div className="flex flex-nowrap overflow-x-auto no-scrollbar max-w-full sm:flex-wrap items-center gap-1.5 bg-[#EBF3FA]/70 border border-slate-200/80 p-1 rounded-lg sm:w-fit">
-          {[
-            'ALL',
-            'Draft',
-            'Submitted',
-            'Approved by Manager',
-            'Ordered',
-            'Partially Received',
-            'Fully Received',
-            'Closed',
-          ].map((st) => (
-            <button
-              key={st}
-              type="button"
-              onClick={() => onStatusFilterChange(st)}
-              className={`px-3 min-h-[38px] rounded-md text-xs font-medium transition-colors whitespace-nowrap cursor-pointer shrink-0 ${
-                statusFilter === st
-                  ? 'bg-[#0B1B3A] text-white shadow-xs'
-                  : 'text-slate-600 hover:text-[#0B1B3A]'
-              }`}
+      <div
+        data-testid="po-table-toolbar"
+        className="bg-white border border-slate-200 rounded-xl p-3 sm:p-4 flex flex-col xl:flex-row xl:items-center justify-between gap-3"
+      >
+        <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-0">
+          {onPoSearchChange && (
+            <div className="relative w-full sm:w-60 xl:w-64">
+              <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Input
+                aria-label={tr(
+                  'Cari Purchase Order (No. PO, supplier, gudang)',
+                  'Search Purchase Orders (PO No., supplier, warehouse)'
+                )}
+                placeholder={tr(
+                  'Cari No. PO, supplier, gudang...',
+                  'Search PO No., supplier, warehouse...'
+                )}
+                value={poSearch}
+                onChange={(e) => onPoSearchChange(e.target.value)}
+                className="pl-9 pr-8 h-9 min-h-[36px] md:min-h-[36px]"
+              />
+              {poSearch.trim() !== '' && (
+                <button
+                  type="button"
+                  aria-label={tr('Hapus pencarian Purchase Order', 'Clear Purchase Order search')}
+                  onClick={() => onPoSearchChange('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+          )}
+
+          <div className="w-full sm:w-44 xl:w-48">
+            <NativeSelect
+              aria-label={tr('Filter status Purchase Order', 'Filter Purchase Order status')}
+              value={statusFilter}
+              onChange={(e) => onStatusFilterChange(e.target.value)}
+              className="h-9 min-h-[36px] md:min-h-[36px] text-xs font-medium bg-[#F8FAFC]"
             >
-              {st === 'ALL' ? 'Semua Status' : st}
-            </button>
-          ))}
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
+              {PO_STATUS_FILTER_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {tr(opt.labelId, opt.labelEn)}
+                </option>
+              ))}
+            </NativeSelect>
+          </div>
+
           <PeriodFilterChips value={periodPreset} onChange={onPeriodPresetChange} />
+        </div>
+
+        <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
           <DensityToggleButton />
+          {canCreate && onCreatePo && (
+            <Button type="button" variant="accent" size="sm" onClick={onCreatePo}>
+              <Plus className="h-4 w-4" />
+              {tr('Buat Purchase Order', 'Create Purchase Order')}
+            </Button>
+          )}
         </div>
       </div>
 

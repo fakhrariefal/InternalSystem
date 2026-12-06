@@ -94,15 +94,16 @@ export const BulkActionBar: React.FC<BulkActionBarProps> = ({
   return (
     <div
       role="region"
+      data-testid="bulk-action-bar"
       aria-label={`Aksi massal untuk ${selectedCount} ${itemLabel} terpilih`}
       className={cn(
-        'flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-[#1B5E99]/25 bg-[#EFF5FB] px-3.5 py-2.5 text-sm shadow-xs',
+        'flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-[#1B5E99]/45 bg-[#E8F2FC] px-3.5 py-2.5 sm:px-4 text-sm shadow-sm ring-1 ring-[#1B5E99]/15',
         className
       )}
     >
-      <div className="flex items-center gap-2.5 min-w-0">
-        <span className="inline-flex items-center gap-1.5 font-semibold text-[#0B1B3A] tabular-nums whitespace-nowrap">
-          <CheckSquare className="h-4 w-4 text-[#1B5E99] shrink-0" />
+      <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+        <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B1B3A] px-2.5 py-1 text-xs font-bold text-white tabular-nums whitespace-nowrap shadow-2xs">
+          <CheckSquare className="h-3.5 w-3.5 text-[#D9AA32] shrink-0" />
           <span>
             {selectedCount} {itemLabel} dipilih
           </span>
@@ -113,7 +114,7 @@ export const BulkActionBar: React.FC<BulkActionBarProps> = ({
             setConfirmingId(null);
             onClear();
           }}
-          className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-slate-600 hover:bg-white/80 hover:text-[#0B1B3A] transition-colors cursor-pointer whitespace-nowrap"
+          className="inline-flex items-center gap-1 rounded-md border border-slate-200/80 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-[#0B1B3A] transition-colors cursor-pointer whitespace-nowrap"
         >
           <X className="h-3.5 w-3.5" />
           Batal Pilih

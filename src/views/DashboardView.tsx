@@ -327,6 +327,10 @@ export function DashboardView({ erp }: { erp: ErpController }) {
     () => state.products.filter(isLowStockProduct),
     [state.products]
   );
+  const outOfStockCount = useMemo(
+    () => lowStockProducts.filter((p) => getTotalProductStock(p) <= 0).length,
+    [lowStockProducts]
+  );
   const overduePos = useMemo(
     () => state.purchaseOrders.filter((p) => isPoOverdue(p)),
     [state.purchaseOrders]
@@ -335,7 +339,30 @@ export function DashboardView({ erp }: { erp: ErpController }) {
     () => state.invoices.filter((i) => i.status === 'OVERDUE'),
     [state.invoices]
   );
+  const overdueInvoicesTotalIdr = useMemo(
+    () =>
+      overdueInvoices.reduce(
+        (sum, inv) => sum + convertToIdr(inv.balanceDue, inv.currency, inv.exchangeRate || rate),
+        0
+      ),
+    [overdueInvoices, rate]
+  );
+  const pendingApprovalItems = useMemo(() => {
+    const pendingReqs = (state.approvalRequests || []).filter((r) => r.status === 'Pending');
+    const linkedPoIds = new Set(
+      pendingReqs.filter((r) => r.documentType === 'PURCHASE_ORDER').map((r) => r.documentId)
+    );
+    const unlinkedSubmittedPos = state.purchaseOrders.filter(
+      (p) => p.status === 'Submitted' && !linkedPoIds.has(p.id)
+    );
+    return {
+      pendingReqs,
+      unlinkedSubmittedPos,
+      totalCount: pendingReqs.length + unlinkedSubmittedPos.length,
+    };
+  }, [state.approvalRequests, state.purchaseOrders]);
   const totalAlertCount = lowStockProducts.length + overduePos.length + overdueInvoices.length;
+  const totalAttentionCount = totalAlertCount + pendingApprovalItems.totalCount;
 
   const budgetRows = useMemo(
     () => computeBudgetVsActual(state.budgets, monthlyPerf, lang),
@@ -794,321 +821,661 @@ export function DashboardView({ erp }: { erp: ErpController }) {
         </CardContent>
       </Card>
 
-      {/* 4 Primary Executive Financial KPIs */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
-        <div
-          role={canOpenAccounting ? 'button' : undefined}
-          tabIndex={canOpenAccounting ? 0 : undefined}
-          onClick={canOpenAccounting ? () => setActiveModule('accounting') : undefined}
-          onKeyDown={
-            canOpenAccounting
-              ? (e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    setActiveModule('accounting');
-                  }
-                }
-              : undefined
-          }
-          className={cn(
-            'text-left rounded-xl border border-slate-200 bg-white p-4 sm:p-5 transition-colors',
-            canOpenAccounting && 'hover:border-[#1B5E99]/50 cursor-pointer'
-          )}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-slate-600">
-              {tr('Pendapatan Usaha', 'Operating Revenue')}
-            </span>
-            <TrendingUp className="h-4 w-4 text-[#1B5E99] shrink-0" />
-          </div>
-          <div className="mt-2 flex items-center justify-between gap-2">
-            <div className="text-xl font-bold text-[#0B1B3A] font-mono tabular-nums whitespace-nowrap">
-              {formatCompactIdr(incomeStatement.totalRevenueIdr, lang)}
-            </div>
-            <div className="shrink-0">
-              <KpiSparkline values={chartMonths.map((m) => m.revenueIdr)} color="#1B5E99" width={64} height={24} />
-            </div>
-          </div>
-          <div className="mt-2 pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-1.5">
-            <span className="text-[11px] text-slate-500 font-mono tabular-nums whitespace-nowrap">
-              {formatCurrency(incomeStatement.totalRevenueIdr)}
-            </span>
-            <TrendBadge trend={kpiTrends.rev} label={tr('MoM', 'MoM')} />
-          </div>
+      {/* BAGIAN 1 (ATAS): 4 KPI Utama */}
+      <section aria-label={tr('KPI Utama', 'Primary KPIs')} data-testid="dashboard-kpi-section" className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+            {tr('1. Kinerja Keuangan Utama', '1. Primary Financial KPIs')}
+          </h3>
+          <span className="text-[11px] text-slate-500">{periodLabel}</span>
         </div>
 
-        <div
-          role={canOpenReports ? 'button' : undefined}
-          tabIndex={canOpenReports ? 0 : undefined}
-          onClick={canOpenReports ? () => setActiveModule('reports') : undefined}
-          onKeyDown={
-            canOpenReports
-              ? (e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    setActiveModule('reports');
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5 sm:gap-4">
+          <div
+            role={canOpenAccounting ? 'button' : undefined}
+            tabIndex={canOpenAccounting ? 0 : undefined}
+            onClick={canOpenAccounting ? () => setActiveModule('accounting') : undefined}
+            onKeyDown={
+              canOpenAccounting
+                ? (e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setActiveModule('accounting');
+                    }
                   }
-                }
-              : undefined
-          }
-          className={cn(
-            'text-left rounded-xl border border-slate-200 bg-white p-4 sm:p-5 transition-colors',
-            canOpenReports && 'hover:border-[#1B5E99]/50 cursor-pointer'
-          )}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-slate-600">
-              {tr('Laba Kotor (Gross Profit)', 'Gross Profit')}
-            </span>
-            <span className="text-xs font-bold font-mono tabular-nums text-[#1B5E99] shrink-0">
-              {grossMarginPct.toFixed(1)}%
-            </span>
-          </div>
-          <div className="mt-2 flex items-center justify-between gap-2">
-            <div className="text-xl font-bold text-[#0B1B3A] font-mono tabular-nums whitespace-nowrap">
-              {formatCompactIdr(incomeStatement.grossProfitIdr, lang)}
+                : undefined
+            }
+            className={cn(
+              'text-left rounded-xl border border-slate-200 bg-white p-4 sm:p-5 transition-colors',
+              canOpenAccounting && 'hover:border-[#1B5E99]/50 cursor-pointer'
+            )}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-slate-600">
+                {tr('Pendapatan Usaha', 'Operating Revenue')}
+              </span>
+              <TrendingUp className="h-4 w-4 text-[#1B5E99] shrink-0" />
             </div>
-            <div className="shrink-0">
-              <KpiSparkline values={chartMonths.map((m) => m.grossProfitIdr)} color="#0B1B3A" width={64} height={24} />
+            <div className="mt-2.5 flex items-center justify-between gap-2">
+              <div className="text-2xl sm:text-[26px] leading-tight font-bold text-[#0B1B3A] font-mono tabular-nums whitespace-nowrap">
+                {formatCompactIdr(incomeStatement.totalRevenueIdr, lang)}
+              </div>
+              <div className="shrink-0">
+                <KpiSparkline values={chartMonths.map((m) => m.revenueIdr)} color="#1B5E99" width={64} height={24} />
+              </div>
+            </div>
+            <div className="mt-3 pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-1.5">
+              <span className="text-[11px] text-slate-500 font-mono tabular-nums whitespace-nowrap">
+                {formatCurrency(incomeStatement.totalRevenueIdr)}
+              </span>
+              <TrendBadge trend={kpiTrends.rev} label={tr('MoM', 'MoM')} />
             </div>
           </div>
-          <div className="mt-2 pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-1.5">
-            <span className="text-[11px] text-slate-500 tabular-nums whitespace-nowrap">
-              {tr('HPP', 'COGS')}: {formatCompactIdr(incomeStatement.totalCogsIdr, lang)}
-            </span>
-            <TrendBadge trend={kpiTrends.gp} label={tr('MoM', 'MoM')} />
+
+          <div
+            role={canOpenReports ? 'button' : undefined}
+            tabIndex={canOpenReports ? 0 : undefined}
+            onClick={canOpenReports ? () => setActiveModule('reports') : undefined}
+            onKeyDown={
+              canOpenReports
+                ? (e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setActiveModule('reports');
+                    }
+                  }
+                : undefined
+            }
+            className={cn(
+              'text-left rounded-xl border border-slate-200 bg-white p-4 sm:p-5 transition-colors',
+              canOpenReports && 'hover:border-[#1B5E99]/50 cursor-pointer'
+            )}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-slate-600">
+                {tr('Laba Kotor (Gross Profit)', 'Gross Profit')}
+              </span>
+              <span className="text-xs font-bold font-mono tabular-nums text-[#1B5E99] shrink-0">
+                {grossMarginPct.toFixed(1)}%
+              </span>
+            </div>
+            <div className="mt-2.5 flex items-center justify-between gap-2">
+              <div className="text-2xl sm:text-[26px] leading-tight font-bold text-[#0B1B3A] font-mono tabular-nums whitespace-nowrap">
+                {formatCompactIdr(incomeStatement.grossProfitIdr, lang)}
+              </div>
+              <div className="shrink-0">
+                <KpiSparkline values={chartMonths.map((m) => m.grossProfitIdr)} color="#0B1B3A" width={64} height={24} />
+              </div>
+            </div>
+            <div className="mt-3 pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-1.5">
+              <span className="text-[11px] text-slate-500 tabular-nums whitespace-nowrap">
+                {tr('HPP', 'COGS')}: {formatCompactIdr(incomeStatement.totalCogsIdr, lang)}
+              </span>
+              <TrendBadge trend={kpiTrends.gp} label={tr('MoM', 'MoM')} />
+            </div>
+          </div>
+
+          <div
+            role={canOpenAccounting ? 'button' : undefined}
+            tabIndex={canOpenAccounting ? 0 : undefined}
+            onClick={canOpenAccounting ? () => setActiveModule('accounting') : undefined}
+            onKeyDown={
+              canOpenAccounting
+                ? (e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setActiveModule('accounting');
+                    }
+                  }
+                : undefined
+            }
+            className={cn(
+              'text-left rounded-xl border border-slate-200 bg-white p-4 sm:p-5 transition-colors',
+              canOpenAccounting && 'hover:border-[#1B5E99]/50 cursor-pointer'
+            )}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-slate-600">
+                {tr('Laba Bersih (Net Income)', 'Net Income')}
+              </span>
+              <span
+                className={cn(
+                  'text-xs font-bold font-mono tabular-nums shrink-0',
+                  incomeStatement.netIncomeIdr >= 0 ? 'text-emerald-700' : 'text-red-700'
+                )}
+              >
+                {netMarginPct.toFixed(1)}%
+              </span>
+            </div>
+            <div className="mt-2.5 flex items-center justify-between gap-2">
+              <div
+                className={cn(
+                  'text-2xl sm:text-[26px] leading-tight font-bold font-mono tabular-nums whitespace-nowrap',
+                  incomeStatement.netIncomeIdr >= 0 ? 'text-emerald-800' : 'text-red-700'
+                )}
+              >
+                {formatCompactIdr(incomeStatement.netIncomeIdr, lang)}
+              </div>
+              <div className="shrink-0">
+                <KpiSparkline
+                  values={chartMonths.map((m) => m.netIncomeIdr)}
+                  color={incomeStatement.netIncomeIdr >= 0 ? '#047857' : '#B91C1C'}
+                  width={64}
+                  height={24}
+                />
+              </div>
+            </div>
+            <div className="mt-3 pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-1.5">
+              <span className="text-[11px] text-slate-500 tabular-nums whitespace-nowrap">
+                {tr('OpEx', 'OpEx')}: {formatCompactIdr(incomeStatement.totalExpensesIdr, lang)}
+              </span>
+              <TrendBadge trend={kpiTrends.ni} label={tr('MoM', 'MoM')} />
+            </div>
+          </div>
+
+          <div
+            role={canOpenAccounting ? 'button' : undefined}
+            tabIndex={canOpenAccounting ? 0 : undefined}
+            onClick={canOpenAccounting ? () => setActiveModule('accounting') : undefined}
+            onKeyDown={
+              canOpenAccounting
+                ? (e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setActiveModule('accounting');
+                    }
+                  }
+                : undefined
+            }
+            className={cn(
+              'text-left rounded-xl border border-slate-200 bg-white p-4 sm:p-5 transition-colors',
+              canOpenAccounting && 'hover:border-[#1B5E99]/50 cursor-pointer'
+            )}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-slate-600">
+                {tr('Kas, Bank & Modal Kerja', 'Cash & Working Capital')}
+              </span>
+              <Landmark className="h-4 w-4 text-[#B88918] shrink-0" />
+            </div>
+            <div className="mt-2.5 flex items-center justify-between gap-2">
+              <div className="text-2xl sm:text-[26px] leading-tight font-bold text-[#0B1B3A] font-mono tabular-nums whitespace-nowrap">
+                {formatCompactIdr(cashAndBankIdr, lang)}
+              </div>
+              <div className="shrink-0">
+                <KpiSparkline values={chartMonths.map((m) => m.soTotalIdr)} color="#D9AA32" width={64} height={24} />
+              </div>
+            </div>
+            <div className="mt-3 pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-1.5">
+              <span className="text-[11px] text-slate-500 tabular-nums whitespace-nowrap">
+                {tr('Modal Kerja', 'Net WC')}: {formatCompactIdr(netWorkingCapitalIdr, lang)}
+              </span>
+              <TrendBadge trend={kpiTrends.so} label={tr('SO MoM', 'SO MoM')} />
+            </div>
           </div>
         </div>
+      </section>
 
-        <div
-          role={canOpenAccounting ? 'button' : undefined}
-          tabIndex={canOpenAccounting ? 0 : undefined}
-          onClick={canOpenAccounting ? () => setActiveModule('accounting') : undefined}
-          onKeyDown={
-            canOpenAccounting
-              ? (e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    setActiveModule('accounting');
+      {/* BAGIAN 2 (TENGAH): Attention Needed */}
+      <section aria-label={tr('Perlu Perhatian', 'Attention Needed')} data-testid="dashboard-attention-section" className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-[#0B1B3A]">
+              {tr('2. Perlu Perhatian (Attention Needed)', '2. Attention Needed')}
+            </h3>
+            <StatusLabel
+              status={
+                totalAttentionCount > 0
+                  ? tr(`${totalAttentionCount} Perlu Tindakan`, `${totalAttentionCount} Action Needed`)
+                  : tr('Semua Terkendali', 'All Clear')
+              }
+              tone={
+                outOfStockCount > 0 || overdueInvoices.length > 0
+                  ? 'danger'
+                  : totalAttentionCount > 0
+                    ? 'warning'
+                    : 'success'
+              }
+            />
+          </div>
+          <span className="text-[11px] text-slate-500">
+            {tr('Stok kritis, PO terlambat, invoice jatuh tempo & approval menunggu', 'Low stock, overdue POs, overdue invoices & pending approvals')}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3.5 sm:gap-4">
+          {/* Card 1: Low Stock / Out of Stock */}
+          <div
+            className={cn(
+              'rounded-xl border bg-white p-4 flex flex-col justify-between gap-3 transition-colors',
+              lowStockProducts.length > 0
+                ? outOfStockCount > 0
+                  ? 'border-red-200 border-l-4 border-l-red-600'
+                  : 'border-amber-200 border-l-4 border-l-amber-500'
+                : 'border-slate-200'
+            )}
+          >
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-slate-700">
+                  {tr('Stok Menipis / Habis', 'Low / Out of Stock')}
+                </span>
+                <StatusLabel
+                  status={
+                    lowStockProducts.length === 0
+                      ? tr('Aman', 'Optimal')
+                      : outOfStockCount > 0
+                        ? tr(`${outOfStockCount} Habis`, `${outOfStockCount} Out`)
+                        : tr('Menipis', 'Low Stock')
                   }
-                }
-              : undefined
-          }
-          className={cn(
-            'text-left rounded-xl border border-slate-200 bg-white p-4 sm:p-5 transition-colors',
-            canOpenAccounting && 'hover:border-[#1B5E99]/50 cursor-pointer'
-          )}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-slate-600">
-              {tr('Laba Bersih (Net Income)', 'Net Income')}
-            </span>
-            <span
-              className={cn(
-                'text-xs font-bold font-mono tabular-nums shrink-0',
-                incomeStatement.netIncomeIdr >= 0 ? 'text-emerald-700' : 'text-red-700'
+                  tone={lowStockProducts.length === 0 ? 'success' : outOfStockCount > 0 ? 'danger' : 'warning'}
+                />
+              </div>
+              <div className="flex items-baseline gap-2">
+                <span
+                  className={cn(
+                    'text-2xl font-bold font-mono tabular-nums',
+                    lowStockProducts.length === 0
+                      ? 'text-emerald-700'
+                      : outOfStockCount > 0
+                        ? 'text-red-700'
+                        : 'text-amber-700'
+                  )}
+                >
+                  {lowStockProducts.length}
+                </span>
+                <span className="text-xs text-slate-500">SKU</span>
+              </div>
+              {lowStockProducts.length === 0 ? (
+                <p className="text-[11px] text-slate-500">
+                  {tr('Seluruh produk berada di atas batas stok minimum.', 'All SKUs are above minimum stock levels.')}
+                </p>
+              ) : (
+                <ul className="space-y-1 text-[11px] text-slate-600">
+                  {lowStockProducts.slice(0, 2).map((p) => {
+                    const qty = getTotalProductStock(p);
+                    return (
+                      <li key={p.id} className="flex items-center justify-between gap-2">
+                        <span className="truncate font-medium text-[#0B1B3A]">{p.name}</span>
+                        <span
+                          className={cn(
+                            'font-mono tabular-nums font-semibold shrink-0',
+                            qty <= 0 ? 'text-red-700' : 'text-amber-700'
+                          )}
+                        >
+                          {qty} / min {p.minStock}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
               )}
-            >
-              {netMarginPct.toFixed(1)}%
-            </span>
+            </div>
+            {canOpenInventory && (
+              <div className="pt-2 border-t border-slate-100 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setActiveModule('inventory')}
+                  className="text-xs font-semibold text-[#1B5E99] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                >
+                  {tr('Buka Inventory', 'Open Inventory')} <ArrowRight className="h-3 w-3" />
+                </button>
+              </div>
+            )}
           </div>
-          <div className="mt-2 flex items-center justify-between gap-2">
-            <div
-              className={cn(
-                'text-xl font-bold font-mono tabular-nums whitespace-nowrap',
-                incomeStatement.netIncomeIdr >= 0 ? 'text-emerald-800' : 'text-red-700'
+
+          {/* Card 2: PO Overdue */}
+          <div
+            className={cn(
+              'rounded-xl border bg-white p-4 flex flex-col justify-between gap-3 transition-colors',
+              overduePos.length > 0
+                ? 'border-amber-200 border-l-4 border-l-amber-500'
+                : 'border-slate-200'
+            )}
+          >
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-slate-700">
+                  {tr('PO Terlambat (Overdue)', 'Overdue Purchase Orders')}
+                </span>
+                <StatusLabel
+                  status={overduePos.length > 0 ? tr('Terlambat', 'Overdue') : tr('Tepat Waktu', 'On Time')}
+                  tone={overduePos.length > 0 ? 'warning' : 'success'}
+                />
+              </div>
+              <div className="flex items-baseline gap-2">
+                <span
+                  className={cn(
+                    'text-2xl font-bold font-mono tabular-nums',
+                    overduePos.length > 0 ? 'text-amber-700' : 'text-emerald-700'
+                  )}
+                >
+                  {overduePos.length}
+                </span>
+                <span className="text-xs text-slate-500">PO</span>
+              </div>
+              {overduePos.length === 0 ? (
+                <p className="text-[11px] text-slate-500">
+                  {tr('Tidak ada PO yang melewati target kirim.', 'No purchase orders past expected delivery date.')}
+                </p>
+              ) : (
+                <ul className="space-y-1 text-[11px] text-slate-600">
+                  {overduePos.slice(0, 2).map((po) => (
+                    <li key={po.id} className="flex items-center justify-between gap-2">
+                      <span className="truncate font-medium text-[#0B1B3A]">
+                        {po.poNumber} · {po.supplierName}
+                      </span>
+                      <span className="font-mono tabular-nums text-amber-700 font-semibold shrink-0">
+                        {po.expectedDate}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
               )}
-            >
-              {formatCompactIdr(incomeStatement.netIncomeIdr, lang)}
             </div>
-            <div className="shrink-0">
-              <KpiSparkline
-                values={chartMonths.map((m) => m.netIncomeIdr)}
-                color={incomeStatement.netIncomeIdr >= 0 ? '#047857' : '#B91C1C'}
-                width={64}
-                height={24}
-              />
+            {canOpenPurchasing && (
+              <div className="pt-2 border-t border-slate-100 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setActiveModule('purchasing')}
+                  className="text-xs font-semibold text-[#1B5E99] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                >
+                  {tr('Tindak Lanjut PO', 'Follow Up PO')} <ArrowRight className="h-3 w-3" />
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Card 3: Overdue Invoices */}
+          <div
+            className={cn(
+              'rounded-xl border bg-white p-4 flex flex-col justify-between gap-3 transition-colors',
+              overdueInvoices.length > 0
+                ? 'border-red-200 border-l-4 border-l-red-600'
+                : 'border-slate-200'
+            )}
+          >
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-slate-700">
+                  {tr('Invoice Jatuh Tempo', 'Overdue Invoices')}
+                </span>
+                <StatusLabel
+                  status={overdueInvoices.length > 0 ? tr('Jatuh Tempo', 'Overdue') : tr('Lancar', 'Current')}
+                  tone={overdueInvoices.length > 0 ? 'danger' : 'success'}
+                />
+              </div>
+              <div className="flex items-baseline justify-between gap-2">
+                <div className="flex items-baseline gap-2">
+                  <span
+                    className={cn(
+                      'text-2xl font-bold font-mono tabular-nums',
+                      overdueInvoices.length > 0 ? 'text-red-700' : 'text-emerald-700'
+                    )}
+                  >
+                    {overdueInvoices.length}
+                  </span>
+                  <span className="text-xs text-slate-500">Invoice</span>
+                </div>
+                {overdueInvoices.length > 0 && (
+                  <span className="text-xs font-bold font-mono tabular-nums text-red-700">
+                    {formatCompactIdr(overdueInvoicesTotalIdr, lang)}
+                  </span>
+                )}
+              </div>
+              {overdueInvoices.length === 0 ? (
+                <p className="text-[11px] text-slate-500">
+                  {tr('Tidak ada tagihan AR atau AP yang melewati jatuh tempo.', 'No AR or AP invoices are currently overdue.')}
+                </p>
+              ) : (
+                <ul className="space-y-1 text-[11px] text-slate-600">
+                  {overdueInvoices.slice(0, 2).map((inv) => (
+                    <li key={inv.id} className="flex items-center justify-between gap-2">
+                      <span className="truncate font-medium text-[#0B1B3A]">
+                        {inv.invoiceNumber} ({inv.ledgerType})
+                      </span>
+                      <span className="font-mono tabular-nums text-red-700 font-semibold shrink-0">
+                        {formatCompactIdr(convertToIdr(inv.balanceDue, inv.currency, inv.exchangeRate || rate), lang)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            {canOpenAccounting && (
+              <div className="pt-2 border-t border-slate-100 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setActiveModule('accounting')}
+                  className="text-xs font-semibold text-[#1B5E99] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                >
+                  {tr('Ke Akunting AR/AP', 'Open AR/AP')} <ArrowRight className="h-3 w-3" />
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Card 4: Pending Approvals */}
+          <div
+            className={cn(
+              'rounded-xl border bg-white p-4 flex flex-col justify-between gap-3 transition-colors',
+              pendingApprovalItems.totalCount > 0
+                ? 'border-amber-200 border-l-4 border-l-amber-500'
+                : 'border-slate-200'
+            )}
+          >
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-slate-700">
+                  {tr('Menunggu Approval', 'Pending Approval')}
+                </span>
+                <StatusLabel
+                  status={
+                    pendingApprovalItems.totalCount > 0
+                      ? tr('Pending Approval', 'Pending Approval')
+                      : tr('Selesai', 'Clear')
+                  }
+                  tone={pendingApprovalItems.totalCount > 0 ? 'warning' : 'success'}
+                />
+              </div>
+              <div className="flex items-baseline gap-2">
+                <span
+                  className={cn(
+                    'text-2xl font-bold font-mono tabular-nums',
+                    pendingApprovalItems.totalCount > 0 ? 'text-amber-700' : 'text-emerald-700'
+                  )}
+                >
+                  {pendingApprovalItems.totalCount}
+                </span>
+                <span className="text-xs text-slate-500">{tr('Dokumen', 'Docs')}</span>
+              </div>
+              {pendingApprovalItems.totalCount === 0 ? (
+                <p className="text-[11px] text-slate-500">
+                  {tr('Semua pengajuan PO/SO telah diproses manajemen.', 'No PO or SO approvals currently pending.')}
+                </p>
+              ) : (
+                <ul className="space-y-1 text-[11px] text-slate-600">
+                  {pendingApprovalItems.pendingReqs.slice(0, 2).map((req) => (
+                    <li key={req.id} className="flex items-center justify-between gap-2">
+                      <span className="truncate font-medium text-[#0B1B3A]">
+                        {req.documentNumber} · {req.counterpartyName}
+                      </span>
+                      <span className="text-amber-700 font-semibold shrink-0">
+                        {req.requiredApproverRole}
+                      </span>
+                    </li>
+                  ))}
+                  {pendingApprovalItems.pendingReqs.length < 2 &&
+                    pendingApprovalItems.unlinkedSubmittedPos
+                      .slice(0, 2 - pendingApprovalItems.pendingReqs.length)
+                      .map((po) => (
+                        <li key={po.id} className="flex items-center justify-between gap-2">
+                          <span className="truncate font-medium text-[#0B1B3A]">
+                            {po.poNumber} · {po.supplierName}
+                          </span>
+                          <span className="text-amber-700 font-semibold shrink-0">PO Submitted</span>
+                        </li>
+                      ))}
+                </ul>
+              )}
+            </div>
+            {(canOpenModule('system') || canOpenPurchasing) && (
+              <div className="pt-2 border-t border-slate-100 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setActiveModule(canOpenModule('system') ? 'system' : 'purchasing')
+                  }
+                  className="text-xs font-semibold text-[#1B5E99] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                >
+                  {tr('Buka Approval Center', 'Open Approval Center')} <ArrowRight className="h-3 w-3" />
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* BAGIAN 3 (BAWAH): Chart & Laporan */}
+      <section aria-label={tr('Chart dan Laporan', 'Charts and Reports')} data-testid="dashboard-charts-section" className="space-y-5 sm:space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-200/80">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+            {tr('3. Chart & Laporan Operasional / Keuangan', '3. Charts, Financial Position & Reports')}
+          </h3>
+          <span className="text-[11px] text-slate-500">
+            {tr('Tren bulanan, neraca, umur piutang/hutang, dan target budget', 'Monthly trends, balance sheet, AR/AP aging & budget realization')}
+          </span>
+        </div>
+
+        {/* 4 Compact Operational Pulse Strip */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div
+            role={canOpenInventory ? 'button' : undefined}
+            tabIndex={canOpenInventory ? 0 : undefined}
+            onClick={canOpenInventory ? () => setActiveModule('inventory') : undefined}
+            onKeyDown={
+              canOpenInventory
+                ? (e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setActiveModule('inventory');
+                    }
+                  }
+                : undefined
+            }
+            className={cn(
+              'text-left rounded-xl border border-slate-200 bg-white p-3.5 transition-colors',
+              canOpenInventory && 'hover:border-[#1B5E99]/40 cursor-pointer'
+            )}
+          >
+            <div className="flex items-center justify-between text-[11px] font-medium text-slate-600">
+              <span>{tr('Nilai Persediaan', 'Inventory Value')}</span>
+              <Boxes className="h-3.5 w-3.5 text-[#1B5E99]" />
+            </div>
+            <div className="mt-1 text-base sm:text-lg font-bold text-[#0B1B3A] font-mono tabular-nums truncate">
+              {formatCompactIdr(totalStockValueIdr, lang)}
+            </div>
+            <div className="text-[11px] text-slate-500 tabular-nums">
+              {state.products.length} SKU · {state.warehouses.length} {tr('gudang', 'warehouses')}
             </div>
           </div>
-          <div className="mt-2 pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-1.5">
-            <span className="text-[11px] text-slate-500 tabular-nums whitespace-nowrap">
-              {tr('OpEx', 'OpEx')}: {formatCompactIdr(incomeStatement.totalExpensesIdr, lang)}
-            </span>
-            <TrendBadge trend={kpiTrends.ni} label={tr('MoM', 'MoM')} />
-          </div>
-        </div>
 
-        <div
-          role={canOpenAccounting ? 'button' : undefined}
-          tabIndex={canOpenAccounting ? 0 : undefined}
-          onClick={canOpenAccounting ? () => setActiveModule('accounting') : undefined}
-          onKeyDown={
-            canOpenAccounting
-              ? (e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    setActiveModule('accounting');
+          <div
+            role={canOpenPurchasing ? 'button' : undefined}
+            tabIndex={canOpenPurchasing ? 0 : undefined}
+            onClick={canOpenPurchasing ? () => setActiveModule('purchasing') : undefined}
+            onKeyDown={
+              canOpenPurchasing
+                ? (e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setActiveModule('purchasing');
+                    }
                   }
-                }
-              : undefined
-          }
-          className={cn(
-            'text-left rounded-xl border border-slate-200 bg-white p-4 sm:p-5 transition-colors',
-            canOpenAccounting && 'hover:border-[#1B5E99]/50 cursor-pointer'
-          )}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-slate-600">
-              {tr('Kas, Bank & Modal Kerja', 'Cash & Working Capital')}
-            </span>
-            <Landmark className="h-4 w-4 text-[#B88918] shrink-0" />
-          </div>
-          <div className="mt-2 flex items-center justify-between gap-2">
-            <div className="text-xl font-bold text-[#0B1B3A] font-mono tabular-nums whitespace-nowrap">
-              {formatCompactIdr(cashAndBankIdr, lang)}
+                : undefined
+            }
+            className={cn(
+              'text-left rounded-xl border border-slate-200 bg-white p-3.5 transition-colors',
+              canOpenPurchasing && 'hover:border-[#1B5E99]/40 cursor-pointer'
+            )}
+          >
+            <div className="flex items-center justify-between text-[11px] font-medium text-slate-600">
+              <span>{tr('PO Aktif (Outstanding)', 'Open Purchase Orders')}</span>
+              <ShoppingCart className="h-3.5 w-3.5 text-[#0B1B3A]" />
             </div>
-            <div className="shrink-0">
-              <KpiSparkline values={chartMonths.map((m) => m.soTotalIdr)} color="#D9AA32" width={64} height={24} />
+            <div className="mt-1 text-base sm:text-lg font-bold text-[#0B1B3A] font-mono tabular-nums">
+              {outstandingPos.length} {tr('Dok', 'Docs')}
+            </div>
+            <div className="text-[11px] text-slate-500 tabular-nums truncate">
+              {formatCompactIdr(outstandingPoValueIdr, lang)}
             </div>
           </div>
-          <div className="mt-2 pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-1.5">
-            <span className="text-[11px] text-slate-500 tabular-nums whitespace-nowrap">
-              {tr('Modal Kerja', 'Net WC')}: {formatCompactIdr(netWorkingCapitalIdr, lang)}
-            </span>
-            <TrendBadge trend={kpiTrends.so} label={tr('SO MoM', 'SO MoM')} />
-          </div>
-        </div>
-      </div>
 
-      {/* 4 Compact Operational Pulse Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div
-          role={canOpenInventory ? 'button' : undefined}
-          tabIndex={canOpenInventory ? 0 : undefined}
-          onClick={canOpenInventory ? () => setActiveModule('inventory') : undefined}
-          onKeyDown={
-            canOpenInventory
-              ? (e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    setActiveModule('inventory');
+          <div
+            role={canOpenSales ? 'button' : undefined}
+            tabIndex={canOpenSales ? 0 : undefined}
+            onClick={canOpenSales ? () => setActiveModule('sales') : undefined}
+            onKeyDown={
+              canOpenSales
+                ? (e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setActiveModule('sales');
+                    }
                   }
-                }
-              : undefined
-          }
-          className={cn(
-            'text-left rounded-xl border border-slate-200 bg-white p-3.5 transition-colors',
-            canOpenInventory && 'hover:border-[#1B5E99]/40 cursor-pointer'
-          )}
-        >
-          <div className="flex items-center justify-between text-[11px] font-medium text-slate-600">
-            <span>{tr('Nilai Persediaan', 'Inventory Value')}</span>
-            <Boxes className="h-3.5 w-3.5 text-[#1B5E99]" />
+                : undefined
+            }
+            className={cn(
+              'text-left rounded-xl border border-slate-200 bg-white p-3.5 transition-colors',
+              canOpenSales && 'hover:border-[#1B5E99]/40 cursor-pointer'
+            )}
+          >
+            <div className="flex items-center justify-between text-[11px] font-medium text-slate-600">
+              <span>{tr('SO Aktif (Outstanding)', 'Open Sales Orders')}</span>
+              <ClipboardList className="h-3.5 w-3.5 text-[#B88918]" />
+            </div>
+            <div className="mt-1 text-base sm:text-lg font-bold text-[#0B1B3A] font-mono tabular-nums">
+              {outstandingSos.length} {tr('Order', 'Orders')}
+            </div>
+            <div className="text-[11px] text-slate-500 tabular-nums truncate">
+              {formatCompactIdr(outstandingSoValueIdr, lang)}
+            </div>
           </div>
-          <div className="mt-1 text-base sm:text-lg font-bold text-[#0B1B3A] font-mono tabular-nums truncate">
-            {formatCompactIdr(totalStockValueIdr, lang)}
-          </div>
-          <div className="text-[11px] text-slate-500 tabular-nums">
-            {state.products.length} SKU · {state.warehouses.length} {tr('gudang', 'warehouses')}
-          </div>
-        </div>
 
-        <div
-          role={canOpenPurchasing ? 'button' : undefined}
-          tabIndex={canOpenPurchasing ? 0 : undefined}
-          onClick={canOpenPurchasing ? () => setActiveModule('purchasing') : undefined}
-          onKeyDown={
-            canOpenPurchasing
-              ? (e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    setActiveModule('purchasing');
+          <div
+            role={canOpenAccounting ? 'button' : undefined}
+            tabIndex={canOpenAccounting ? 0 : undefined}
+            onClick={canOpenAccounting ? () => setActiveModule('accounting') : undefined}
+            onKeyDown={
+              canOpenAccounting
+                ? (e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setActiveModule('accounting');
+                    }
                   }
-                }
-              : undefined
-          }
-          className={cn(
-            'text-left rounded-xl border border-slate-200 bg-white p-3.5 transition-colors',
-            canOpenPurchasing && 'hover:border-[#1B5E99]/40 cursor-pointer'
-          )}
-        >
-          <div className="flex items-center justify-between text-[11px] font-medium text-slate-600">
-            <span>{tr('PO Aktif (Outstanding)', 'Open Purchase Orders')}</span>
-            <ShoppingCart className="h-3.5 w-3.5 text-[#0B1B3A]" />
-          </div>
-          <div className="mt-1 text-base sm:text-lg font-bold text-[#0B1B3A] font-mono tabular-nums">
-            {outstandingPos.length} {tr('Dok', 'Docs')}
-          </div>
-          <div className="text-[11px] text-slate-500 tabular-nums truncate">
-            {formatCompactIdr(outstandingPoValueIdr, lang)}
-          </div>
-        </div>
-
-        <div
-          role={canOpenSales ? 'button' : undefined}
-          tabIndex={canOpenSales ? 0 : undefined}
-          onClick={canOpenSales ? () => setActiveModule('sales') : undefined}
-          onKeyDown={
-            canOpenSales
-              ? (e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    setActiveModule('sales');
-                  }
-                }
-              : undefined
-          }
-          className={cn(
-            'text-left rounded-xl border border-slate-200 bg-white p-3.5 transition-colors',
-            canOpenSales && 'hover:border-[#1B5E99]/40 cursor-pointer'
-          )}
-        >
-          <div className="flex items-center justify-between text-[11px] font-medium text-slate-600">
-            <span>{tr('SO Aktif (Outstanding)', 'Open Sales Orders')}</span>
-            <ClipboardList className="h-3.5 w-3.5 text-[#B88918]" />
-          </div>
-          <div className="mt-1 text-base sm:text-lg font-bold text-[#0B1B3A] font-mono tabular-nums">
-            {outstandingSos.length} {tr('Order', 'Orders')}
-          </div>
-          <div className="text-[11px] text-slate-500 tabular-nums truncate">
-            {formatCompactIdr(outstandingSoValueIdr, lang)}
+                : undefined
+            }
+            className={cn(
+              'text-left rounded-xl border border-slate-200 bg-white p-3.5 transition-colors',
+              canOpenAccounting && 'hover:border-[#1B5E99]/40 cursor-pointer'
+            )}
+          >
+            <div className="flex items-center justify-between text-[11px] font-medium text-slate-600">
+              <span>{tr('Piutang vs Hutang', 'AR vs AP Balance')}</span>
+              <CreditCard className="h-3.5 w-3.5 text-[#1B5E99]" />
+            </div>
+            <div className="mt-1 text-base sm:text-lg font-bold text-[#0B1B3A] font-mono tabular-nums truncate">
+              {formatCompactIdr(totalArIdr, lang)}
+            </div>
+            <div className="text-[11px] text-slate-500 tabular-nums truncate">
+              {tr('Hutang AP', 'AP Due')}: {formatCompactIdr(totalApIdr, lang)}
+            </div>
           </div>
         </div>
 
-        <div
-          role={canOpenAccounting ? 'button' : undefined}
-          tabIndex={canOpenAccounting ? 0 : undefined}
-          onClick={canOpenAccounting ? () => setActiveModule('accounting') : undefined}
-          onKeyDown={
-            canOpenAccounting
-              ? (e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    setActiveModule('accounting');
-                  }
-                }
-              : undefined
-          }
-          className={cn(
-            'text-left rounded-xl border border-slate-200 bg-white p-3.5 transition-colors',
-            canOpenAccounting && 'hover:border-[#1B5E99]/40 cursor-pointer'
-          )}
-        >
-          <div className="flex items-center justify-between text-[11px] font-medium text-slate-600">
-            <span>{tr('Piutang vs Hutang', 'AR vs AP Balance')}</span>
-            <CreditCard className="h-3.5 w-3.5 text-[#1B5E99]" />
-          </div>
-          <div className="mt-1 text-base sm:text-lg font-bold text-[#0B1B3A] font-mono tabular-nums truncate">
-            {formatCompactIdr(totalArIdr, lang)}
-          </div>
-          <div className="text-[11px] text-slate-500 tabular-nums truncate">
-            {tr('Hutang AP', 'AP Due')}: {formatCompactIdr(totalApIdr, lang)}
-          </div>
-        </div>
-      </div>
-
-      {/* Main Interactive Analytics & Financial Position Split */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 sm:gap-6 items-stretch">
+        {/* Main Interactive Analytics & Financial Position Split */}
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 sm:gap-6 items-stretch">
         {/* Interactive Dual-Mode Monthly Performance Chart */}
         <Card className="xl:col-span-7 flex flex-col">
           <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 space-y-0">
@@ -2259,6 +2626,7 @@ export function DashboardView({ erp }: { erp: ErpController }) {
           </CardContent>
         </Card>
       )}
+      </section>
     </div>
   );
 }

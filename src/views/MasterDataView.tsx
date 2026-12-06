@@ -46,6 +46,7 @@ import {
 } from '../models/catalogModel';
 import {
   findSeededDummyMasterTargets,
+  isLowStockProduct,
   normalizeSupplierCategories,
 } from '../models/erpLogic';
 import { hasPermission } from '../models/rbac';
@@ -69,6 +70,7 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
   const showMasterActions = canWrite || canDeleteMaster;
   const canManageSupplierCats = canWrite || canWriteSupplier;
 
+  const [masterTab, setMasterTab] = useState('products');
   const [search, setSearch] = useState('');
   const [prodPage, setProdPage] = useState(1);
   const [prodPageSize, setProdPageSize] = useState(25);
@@ -200,22 +202,26 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="relative w-full sm:w-64">
-            <Search className="h-4 w-4 text-slate-400 absolute left-3 top-3" />
-            <Input
-              aria-label={tr('Cari data master', 'Search master data')}
-              placeholder={tr('Cari SKU, nama, kode...', 'Search SKU, name, code...')}
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setProdPage(1);
-                setSupPage(1);
-                setCusPage(1);
-              }}
-              className="pl-9"
-            />
-          </div>
-          <DensityToggleButton />
+          {masterTab !== 'products' && (
+            <>
+              <div className="relative w-full sm:w-64">
+                <Search className="h-4 w-4 text-slate-400 absolute left-3 top-3" />
+                <Input
+                  aria-label={tr('Cari data master', 'Search master data')}
+                  placeholder={tr('Cari SKU, nama, kode...', 'Search SKU, name, code...')}
+                  value={search}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    setProdPage(1);
+                    setSupPage(1);
+                    setCusPage(1);
+                  }}
+                  className="pl-9"
+                />
+              </div>
+              <DensityToggleButton />
+            </>
+          )}
           {canDeleteMaster && dummyTargets.totalCount > 0 && (
             <Button
               type="button"
@@ -231,7 +237,7 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
         </div>
       </div>
 
-      <Tabs defaultValue="products">
+      <Tabs value={masterTab} onValueChange={setMasterTab}>
         <TabsList>
           <TabsTrigger value="products">{tr('Produk', 'Products')} ({state.products.length})</TabsTrigger>
           <TabsTrigger value="suppliers">{tr('Supplier', 'Suppliers')} ({state.suppliers.length})</TabsTrigger>
@@ -244,10 +250,18 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
         <ProductTable
           products={prodPagination.items}
           totalFilteredCount={filteredProducts.length}
+          lowStockCount={filteredProducts.filter(isLowStockProduct).length}
           catalogCategories={state.catalogCategories}
           canWrite={canWrite}
           canDeleteMaster={canDeleteMaster}
           hasActiveFilter={Boolean(search.trim())}
+          searchQuery={search}
+          onSearchChange={(val) => {
+            setSearch(val);
+            setProdPage(1);
+            setSupPage(1);
+            setCusPage(1);
+          }}
           selection={productSelection}
           pagination={prodPagination}
           onPageChange={setProdPage}

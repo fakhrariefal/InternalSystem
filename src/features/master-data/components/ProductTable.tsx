@@ -1,9 +1,9 @@
-import { Download, Package, Pencil, Plus, RotateCcw, Trash2, Upload } from 'lucide-react';
+import { Download, Package, Pencil, Plus, RotateCcw, Search, Trash2, Upload, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { BulkActionBar, SelectCheckbox } from '../../../components/ui/BulkActions';
-import { TablePaginationBar } from '../../../components/ui/DataTableEnhancements';
+import { DensityToggleButton, TablePaginationBar } from '../../../components/ui/DataTableEnhancements';
 import { EmptyState } from '../../../components/ui/EmptyState';
-import { Button, Card, CardContent, StatusLabel, TabsContent } from '../../../components/ui/primitives';
+import { Button, Card, CardContent, Input, StatusLabel, TabsContent } from '../../../components/ui/primitives';
 import type { ErpController } from '../../../controllers/useErpController';
 import { useI18n } from '../../../lib/i18n';
 import { getCategoryPathLabels } from '../../../models/catalogModel';
@@ -15,10 +15,13 @@ import type { MasterBulkSelection, PaginationSummary } from './masterDataShared'
 export interface ProductTableProps {
   products: Product[];
   totalFilteredCount: number;
+  lowStockCount?: number;
   catalogCategories: CatalogCategory[];
   canWrite: boolean;
   canDeleteMaster: boolean;
   hasActiveFilter?: boolean;
+  searchQuery?: string;
+  onSearchChange?: (value: string) => void;
   selection: MasterBulkSelection;
   pagination: PaginationSummary;
   onPageChange: (page: number) => void;
@@ -35,10 +38,13 @@ export interface ProductTableProps {
 export function ProductTable({
   products,
   totalFilteredCount,
+  lowStockCount,
   catalogCategories,
   canWrite,
   canDeleteMaster,
   hasActiveFilter = false,
+  searchQuery = '',
+  onSearchChange,
   selection,
   pagination,
   onPageChange,
@@ -52,6 +58,8 @@ export function ProductTable({
   onBulkDelete,
 }: ProductTableProps) {
   const { tr } = useI18n();
+  const visibleLowStock =
+    lowStockCount ?? products.filter((p) => isLowStockProduct(p)).length;
 
   const productEmptyState = (
     <EmptyState
@@ -112,28 +120,70 @@ export function ProductTable({
 
   return (
     <TabsContent value="products" className="space-y-3">
-      <div className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3">
-        <span className="text-sm font-semibold text-[#0B1B3A]">
-          Katalog Produk ({totalFilteredCount})
-        </span>
-        {canWrite && (
+      <div
+        data-testid="product-table-toolbar"
+        className="bg-white border border-slate-200 rounded-xl p-3 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
+      >
+        <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-0">
+          {onSearchChange && (
+            <div className="relative w-full sm:w-72">
+              <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Input
+                aria-label={tr('Cari produk (SKU, nama, brand, kategori)', 'Search products (SKU, name, brand, category)')}
+                placeholder={tr('Cari SKU, nama, brand, kategori...', 'Search SKU, name, brand, category...')}
+                value={searchQuery}
+                onChange={(e) => onSearchChange(e.target.value)}
+                className="pl-9 pr-8 h-9 min-h-[36px] md:min-h-[36px]"
+              />
+              {searchQuery.trim() !== '' && (
+                <button
+                  type="button"
+                  aria-label={tr('Hapus pencarian produk', 'Clear product search')}
+                  onClick={() => onSearchChange('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+          )}
+
           <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              aria-label="Import CSV Produk"
-              onClick={onOpenImportCsv}
-            >
-              <Upload className="h-3.5 w-3.5" />
-              Import CSV
-            </Button>
-            <Button type="button" size="sm" onClick={onOpenCreate}>
-              <Plus className="h-4 w-4" />
-              Tambah Produk
-            </Button>
+            <span className="text-xs font-semibold text-[#0B1B3A] whitespace-nowrap">
+              {tr('Katalog', 'Catalog')} ({totalFilteredCount})
+            </span>
+            <StatusLabel
+              status={
+                visibleLowStock > 0
+                  ? tr(`${visibleLowStock} Stok Menipis`, `${visibleLowStock} Low Stock`)
+                  : tr('Stok Aman', 'Stock OK')
+              }
+              tone={visibleLowStock > 0 ? 'warning' : 'success'}
+            />
           </div>
-        )}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
+          <DensityToggleButton />
+          {canWrite && (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-label="Import CSV Produk"
+                onClick={onOpenImportCsv}
+              >
+                <Upload className="h-3.5 w-3.5" />
+                Import CSV
+              </Button>
+              <Button type="button" variant="accent" size="sm" onClick={onOpenCreate}>
+                <Plus className="h-4 w-4" />
+                Tambah Produk
+              </Button>
+            </>
+          )}
+        </div>
       </div>
 
       <BulkActionBar

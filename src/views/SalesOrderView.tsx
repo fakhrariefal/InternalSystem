@@ -75,6 +75,8 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
 
   const { openDetailDrawer, cloneTarget, clearCloneDraft, triggerCloneDraft } = useUiPreferences();
   const [activeTab, setActiveTab] = useState('orders');
+  const [soSearch, setSoSearch] = useState('');
+  const [soStatusFilter, setSoStatusFilter] = useState<string>('ALL');
   const [soPeriod, setSoPeriod] = useState<TablePeriodPreset>('all');
   const [soPage, setSoPage] = useState(1);
   const [soPageSize, setSoPageSize] = useState(25);
@@ -185,10 +187,20 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
   const [retReason, setRetReason] = useState('');
   const [retQtys, setRetQtys] = useState<Record<string, string>>({});
 
-  const filteredSos = useMemo(
-    () => state.salesOrders.filter((s) => filterByPeriodPreset(s.createdAt, soPeriod)),
-    [soPeriod, state.salesOrders]
-  );
+  const filteredSos = useMemo(() => {
+    const q = soSearch.trim().toLowerCase();
+    return state.salesOrders.filter((s) => {
+      if (!filterByPeriodPreset(s.createdAt, soPeriod)) return false;
+      if (soStatusFilter !== 'ALL' && s.status !== soStatusFilter) return false;
+      if (!q) return true;
+      return (
+        s.soNumber.toLowerCase().includes(q) ||
+        s.customerName.toLowerCase().includes(q) ||
+        (s.invoiceNumber || '').toLowerCase().includes(q) ||
+        s.warehouseName.toLowerCase().includes(q)
+      );
+    });
+  }, [soPeriod, soSearch, soStatusFilter, state.salesOrders]);
   const pagedSos = useServerPaginatedCollection({
     authMode,
     companyId,
@@ -196,6 +208,8 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
     localItems: filteredSos,
     page: soPage,
     pageSize: soPageSize,
+    search: soSearch,
+    status: soStatusFilter,
     periodPreset: soPeriod,
     syncTrigger: state.salesOrders.length,
   });
@@ -217,7 +231,7 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
 
   useEffect(() => {
     setSoPage(1);
-  }, [soPeriod]);
+  }, [soPeriod, soSearch, soStatusFilter]);
 
   useEffect(() => {
     setQtPage(1);
@@ -788,7 +802,7 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
               {tr('Hapus Dummy', 'Remove Sample')} ({dummyTargets.soIds.length})
             </Button>
           )}
-          {canCreate && (
+          {canCreate && activeTab !== 'orders' && (
             <Button
               type="button"
               variant="accent"
@@ -815,6 +829,10 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
 
         <TabsContent value="orders" className="space-y-4">
           <SalesOrderTable
+            soSearch={soSearch}
+            onSoSearchChange={setSoSearch}
+            soStatusFilter={soStatusFilter}
+            onSoStatusFilterChange={setSoStatusFilter}
             soPeriod={soPeriod}
             onSoPeriodChange={setSoPeriod}
             filteredSos={filteredSos}
@@ -824,7 +842,9 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
             canCreate={canCreate}
             canDeliver={canDeliver}
             canDelete={canDelete}
-            hasActiveFilter={soPeriod !== 'all'}
+            hasActiveFilter={
+              soPeriod !== 'all' || soStatusFilter !== 'ALL' || Boolean(soSearch.trim())
+            }
             customers={state.customers}
             warehouses={state.warehouses}
             settings={state.settings}
@@ -840,6 +860,8 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
             onRequestDeleteSo={setConfirmDeleteSo}
             onCreateSo={openCreateModal}
             onResetFilter={() => {
+              setSoSearch('');
+              setSoStatusFilter('ALL');
               setSoPeriod('all');
               setSoPage(1);
             }}
