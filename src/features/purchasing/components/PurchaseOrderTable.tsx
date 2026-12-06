@@ -1,0 +1,698 @@
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Copy,
+  Download,
+  GitCompare,
+  PackageCheck,
+  Printer,
+  ShieldCheck,
+  Trash2,
+} from 'lucide-react';
+import { useMemo } from 'react';
+import { BulkActionBar, SelectCheckbox } from '../../../components/ui/BulkActions';
+import {
+  DensityToggleButton,
+  PeriodFilterChips,
+  TablePaginationBar,
+} from '../../../components/ui/DataTableEnhancements';
+import { Button, Card, CardContent, StatusLabel } from '../../../components/ui/primitives';
+import type { useBulkSelection } from '../../../hooks/useBulkSelection';
+import type { useServerPaginatedCollection } from '../../../hooks/useServerPaginatedCollection';
+import type { GlobalSearchEntityType, TablePeriodPreset } from '../../../models/erpUpgrades';
+import {
+  computeThreeWayMatchStatus,
+  convertToIdr,
+  formatCurrency,
+  requiresDirectorApproval,
+} from '../../../models/erpLogic';
+import {
+  buildPurchaseOrderPrintDoc,
+  type PrintableDocumentData,
+} from '../../../models/printDocumentModel';
+import type {
+  AccountingInvoice,
+  CompanySettings,
+  JournalEntry,
+  PurchaseOrder,
+  Supplier,
+  Warehouse,
+} from '../../../models/types';
+import { exportPurchaseOrderCsv, exportPurchaseOrderPdf } from '../../../services/exportService';
+import { getMatchTone, getPoStatusTone } from './purchasingShared';
+
+export interface PurchaseOrderTableProps {
+  purchaseOrders: PurchaseOrder[];
+  invoices: AccountingInvoice[];
+  journalEntries: JournalEntry[];
+  suppliers: Supplier[];
+  warehouses: Warehouse[];
+  settings: CompanySettings;
+  rate: number;
+  managerLimitIdr: number;
+  statusFilter: string;
+  onStatusFilterChange: (status: string) => void;
+  periodPreset: TablePeriodPreset;
+  onPeriodPresetChange: (period: TablePeriodPreset) => void;
+  filteredPos: PurchaseOrder[];
+  pagedPos: ReturnType<typeof useServerPaginatedCollection<PurchaseOrder>>;
+  poSelection: ReturnType<typeof useBulkSelection>;
+  selectedSubmittedPoIds: string[];
+  canCreate: boolean;
+  canApprove: boolean;
+  canReceive: boolean;
+  canDelete: boolean;
+  onPoPageChange: (page: number) => void;
+  onPoPageSizeChange: (size: number) => void;
+  onSyncMissingPoApInvoices: () => Promise<unknown>;
+  onExportSelectedPos: () => void;
+  onBulkApprovePurchaseOrders: (ids: string[]) => Promise<unknown>;
+  onBulkDeletePurchaseOrders: (ids: string[]) => Promise<unknown>;
+  onOpenPoDetail: (po: PurchaseOrder, openGr?: boolean) => void;
+  onOpenDetailDrawer: (target: { entityType: GlobalSearchEntityType; id: string }) => void;
+  onCloneDraft: (kind: 'po', id: string) => void;
+  onOpenPrintPreview: (doc: PrintableDocumentData, onDownloadPdf?: () => void) => void;
+  onRequestDeletePo: (po: PurchaseOrder) => void;
+}
+
+export function PurchaseOrderTable({
+  purchaseOrders,
+  invoices,
+  journalEntries,
+  suppliers,
+  warehouses,
+  settings,
+  rate,
+  managerLimitIdr,
+  statusFilter,
+  onStatusFilterChange,
+  periodPreset,
+  onPeriodPresetChange,
+  filteredPos,
+  pagedPos,
+  poSelection,
+  selectedSubmittedPoIds,
+  canCreate,
+  canApprove,
+  canReceive,
+  canDelete,
+  onPoPageChange,
+  onPoPageSizeChange,
+  onSyncMissingPoApInvoices,
+  onExportSelectedPos,
+  onBulkApprovePurchaseOrders,
+  onBulkDeletePurchaseOrders,
+  onOpenPoDetail,
+  onOpenDetailDrawer,
+  onCloneDraft,
+  onOpenPrintPreview,
+  onRequestDeletePo,
+}: PurchaseOrderTableProps) {
+  const poSyncStats = useMemo(() => {
+    const relevantPos = purchaseOrders.filter((p) =>
+      ['Partially Received', 'Fully Received', 'Closed'].includes(p.status)
+    );
+    let syncedCount = 0;
+    const unsyncedPos: PurchaseOrder[] = [];
+    const activeJournals = journalEntries.filter((j) => j.status !== 'Void');
+
+    relevantPos.forEach((po) => {
+      const linkedAp = invoices.find(
+        (inv) => inv.referenceOrderId === po.id && inv.ledgerType === 'AP'
+      );
+      const hasJournal =
+        !!linkedAp &&
+        activeJournals.some(
+          (j) =>
+            j.referenceId === linkedAp.id ||
+            (linkedAp.invoiceNumber && j.referenceNumber === linkedAp.invoiceNumber)
+        );
+      const hasUnfulfilledClosed =
+        (po.status === 'Fully Received' || po.status === 'Closed') &&
+        po.items.some((it) => Number(it.fulfilledQty || 0) < Number(it.qty || 0));
+      if (linkedAp && hasJournal && !hasUnfulfilledClosed) {
+        syncedCount += 1;
+      } else {
+        unsyncedPos.push(po);
+      }
+    });
+
+    return {
+      totalRelevant: relevantPos.length,
+      syncedCount,
+      unsyncedPos,
+    };
+  }, [invoices, journalEntries, purchaseOrders]);
+
+  return (
+    <>
+      <Card className="border border-slate-200 bg-gradient-to-r from-slate-50 via-white to-blue-50/30">
+        <CardContent className="p-4 sm:p-5 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <div
+                className={`p-2.5 rounded-xl ${
+                  poSyncStats.unsyncedPos.length > 0
+                    ? 'bg-amber-100 text-amber-700'
+                    : 'bg-emerald-100 text-emerald-700'
+                }`}
+              >
+                {poSyncStats.unsyncedPos.length > 0 ? (
+                  <AlertTriangle className="h-5 w-5" />
+                ) : (
+                  <ShieldCheck className="h-5 w-5" />
+                )}
+              </div>
+              <div>
+                <div className="text-sm font-bold text-[#0B1B3A] flex items-center gap-2">
+                  <span>Status Sinkronisasi PO-to-GL (Buku Besar AP)</span>
+                  <span
+                    className={`text-[10px] px-2 py-0.5 rounded-full font-semibold uppercase ${
+                      poSyncStats.unsyncedPos.length > 0
+                        ? 'bg-amber-100 text-amber-800'
+                        : 'bg-emerald-100 text-emerald-800'
+                    }`}
+                  >
+                    {poSyncStats.unsyncedPos.length > 0
+                      ? `${poSyncStats.unsyncedPos.length} Pending Sync`
+                      : '100% Sync OK'}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  Memantau otomatis keterkaitan Purchase Order (Received/Closed) terhadap Faktur
+                  AP dan Entri Jurnal Hutang Usaha di Buku Besar.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              {poSyncStats.unsyncedPos.length > 0 && (
+                <Button
+                  type="button"
+                  variant="accent"
+                  size="sm"
+                  onClick={async () => {
+                    await onSyncMissingPoApInvoices();
+                  }}
+                  className="bg-[#154C7E] hover:bg-[#0B1B3A] text-white text-xs"
+                >
+                  <GitCompare className="h-3.5 w-3.5 mr-1" />
+                  Sinkronkan {poSyncStats.unsyncedPos.length} PO ke GL
+                </Button>
+              )}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-slate-100 text-xs">
+            <div className="rounded-lg bg-white p-2.5 border border-slate-200/70 shadow-xs">
+              <div className="text-slate-500 text-[11px]">PO Relevan (Recv/Closed)</div>
+              <div className="text-base font-bold font-mono text-[#0B1B3A] mt-0.5">
+                {poSyncStats.totalRelevant}
+              </div>
+            </div>
+            <div className="rounded-lg bg-white p-2.5 border border-slate-200/70 shadow-xs">
+              <div className="text-slate-500 text-[11px]">Tersinkron (GL / AP)</div>
+              <div className="text-base font-bold font-mono text-emerald-600 mt-0.5">
+                {poSyncStats.syncedCount}
+              </div>
+            </div>
+            <div className="rounded-lg bg-white p-2.5 border border-slate-200/70 shadow-xs">
+              <div className="text-slate-500 text-[11px]">Belum Berjurnal AP</div>
+              <div
+                className={`text-base font-bold font-mono mt-0.5 ${
+                  poSyncStats.unsyncedPos.length > 0 ? 'text-amber-600' : 'text-slate-700'
+                }`}
+              >
+                {poSyncStats.unsyncedPos.length}
+              </div>
+            </div>
+            <div className="rounded-lg bg-white p-2.5 border border-slate-200/70 shadow-xs">
+              <div className="text-slate-500 text-[11px]">Rasio Kepatuhan GL</div>
+              <div className="text-base font-bold font-mono text-[#154C7E] mt-0.5">
+                {poSyncStats.totalRelevant > 0
+                  ? `${Math.round((poSyncStats.syncedCount / poSyncStats.totalRelevant) * 100)}%`
+                  : '100%'}
+              </div>
+            </div>
+          </div>
+
+          {poSyncStats.unsyncedPos.length > 0 && (
+            <div className="rounded-lg bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900 space-y-1.5">
+              <div className="font-semibold flex items-center gap-1.5 text-amber-950">
+                <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
+                <span>
+                  Perhatian: Ditemukan {poSyncStats.unsyncedPos.length} Purchase Order tanpa Entri
+                  AP / Hutang Usaha
+                </span>
+              </div>
+              <div className="text-[11px] text-amber-800 flex flex-wrap items-center gap-1.5">
+                <span>Nomor PO tertinggal:</span>
+                {poSyncStats.unsyncedPos.map((p) => (
+                  <span
+                    key={p.id}
+                    className="font-mono bg-amber-100 text-amber-900 px-1.5 py-0.5 rounded text-[10px] font-bold"
+                  >
+                    {p.poNumber} ({formatCurrency(p.totalAmount, p.currency)})
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+        <div className="flex flex-nowrap overflow-x-auto no-scrollbar max-w-full sm:flex-wrap items-center gap-1.5 bg-[#EBF3FA]/70 border border-slate-200/80 p-1 rounded-lg sm:w-fit">
+          {[
+            'ALL',
+            'Draft',
+            'Submitted',
+            'Approved by Manager',
+            'Ordered',
+            'Partially Received',
+            'Fully Received',
+            'Closed',
+          ].map((st) => (
+            <button
+              key={st}
+              type="button"
+              onClick={() => onStatusFilterChange(st)}
+              className={`px-3 min-h-[38px] rounded-md text-xs font-medium transition-colors whitespace-nowrap cursor-pointer shrink-0 ${
+                statusFilter === st
+                  ? 'bg-[#0B1B3A] text-white shadow-xs'
+                  : 'text-slate-600 hover:text-[#0B1B3A]'
+              }`}
+            >
+              {st === 'ALL' ? 'Semua Status' : st}
+            </button>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <PeriodFilterChips value={periodPreset} onChange={onPeriodPresetChange} />
+          <DensityToggleButton />
+        </div>
+      </div>
+
+      {filteredPos.length > 0 && (
+        <div className="flex items-center justify-between gap-2 md:hidden px-1">
+          <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+            <SelectCheckbox
+              checked={poSelection.allVisibleSelected}
+              indeterminate={poSelection.someVisibleSelected}
+              onChange={poSelection.toggleAllVisible}
+              ariaLabel="Pilih semua Purchase Order"
+            />
+            <span>Pilih Semua ({filteredPos.length})</span>
+          </label>
+        </div>
+      )}
+
+      <BulkActionBar
+        selectedCount={poSelection.selectedCount}
+        itemLabel="Purchase Order"
+        onClear={poSelection.clearSelection}
+        actions={[
+          {
+            id: 'export-po-csv',
+            label: 'Export Terpilih CSV',
+            icon: <Download className="h-3.5 w-3.5" />,
+            variant: 'outline',
+            onClick: onExportSelectedPos,
+          },
+          ...(canApprove && selectedSubmittedPoIds.length > 0
+            ? [
+                {
+                  id: 'approve-po-bulk',
+                  label: `Setujui PO (${selectedSubmittedPoIds.length})`,
+                  icon: <CheckCircle2 className="h-3.5 w-3.5" />,
+                  variant: 'accent' as const,
+                  onClick: async () => {
+                    await onBulkApprovePurchaseOrders(selectedSubmittedPoIds);
+                    poSelection.clearSelection();
+                  },
+                },
+              ]
+            : []),
+          ...(canDelete
+            ? [
+                {
+                  id: 'delete-po-bulk',
+                  label: 'Hapus Terpilih',
+                  icon: <Trash2 className="h-3.5 w-3.5" />,
+                  variant: 'destructive' as const,
+                  requiresConfirm: true,
+                  confirmLabel: `Konfirmasi Hapus (${poSelection.selectedCount})`,
+                  onClick: async () => {
+                    await onBulkDeletePurchaseOrders(Array.from(poSelection.selectedIds));
+                    poSelection.clearSelection();
+                  },
+                },
+              ]
+            : []),
+        ]}
+      />
+
+      {/* Mobile PO Cards */}
+      <div className="space-y-3 md:hidden max-h-[540px] overflow-y-auto pr-1">
+        {pagedPos.items.length === 0 ? (
+          <Card>
+            <CardContent className="py-8 text-center text-xs text-slate-500">
+              Belum ada data Purchase Order.
+            </CardContent>
+          </Card>
+        ) : (
+          pagedPos.items.map((po) => {
+            const match = computeThreeWayMatchStatus(po, invoices, rate);
+            const poIdr = convertToIdr(po.totalAmount, po.currency, po.exchangeRate || rate);
+            const tier =
+              po.approvalTierRequired ||
+              (requiresDirectorApproval(poIdr, managerLimitIdr) ? 'Direktur' : 'Manager');
+            const canRecvPo =
+              canReceive &&
+              ['Approved by Manager', 'Ordered', 'Partially Received'].includes(po.status);
+            return (
+              <Card
+                key={`m_po_${po.id}`}
+                className={poSelection.isSelected(po.id) ? 'border-[#1B5E99] bg-[#F4F8FC]' : ''}
+              >
+                <CardContent className="p-4 space-y-3 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-start gap-2 min-w-0">
+                      <SelectCheckbox
+                        checked={poSelection.isSelected(po.id)}
+                        onChange={() => poSelection.toggleOne(po.id)}
+                        ariaLabel={`Pilih PO ${po.poNumber}`}
+                        className="mt-0.5"
+                      />
+                      <div className="min-w-0">
+                        <div className="font-mono font-bold text-[#0B1B3A] text-sm">
+                          {po.poNumber}
+                        </div>
+                        <div className="text-[11px] text-slate-500">
+                          {po.items.length} item · Target {po.expectedDate || '-'} · Tier {tier}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex flex-col items-end gap-1">
+                      <StatusLabel status={po.status} tone={getPoStatusTone(po.status)} />
+                      <StatusLabel status={`3W: ${match.status}`} tone={getMatchTone(match.status)} />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="font-semibold text-[#0B1B3A]">{po.supplierName}</div>
+                    <div className="text-[11px] text-slate-500">Gudang: {po.warehouseName}</div>
+                  </div>
+
+                  <div className="flex items-center justify-between rounded-lg bg-[#F4F7FB] px-3 py-2.5">
+                    <span className="text-[11px] text-slate-500">Total PO</span>
+                    <span className="font-mono tabular-nums font-bold text-[#0B1B3A] text-sm">
+                      {formatCurrency(po.totalAmount, po.currency)}
+                    </span>
+                  </div>
+
+                  <div className={canRecvPo ? 'grid grid-cols-2 gap-2 pt-1' : 'pt-1'}>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className={canRecvPo ? '' : 'w-full'}
+                      onClick={() => onOpenPoDetail(po, false)}
+                    >
+                      Detail PO
+                    </Button>
+                    {canRecvPo && (
+                      <Button
+                        type="button"
+                        variant="accent"
+                        size="sm"
+                        onClick={() => onOpenPoDetail(po, true)}
+                      >
+                        <PackageCheck className="h-3.5 w-3.5" />
+                        Terima Barang
+                      </Button>
+                    )}
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        aria-label={`Alur dokumen PO ${po.poNumber}`}
+                        onClick={() =>
+                          onOpenDetailDrawer({ entityType: 'purchase_order', id: po.id })
+                        }
+                      >
+                        Alur
+                      </Button>
+                      {canCreate && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          aria-label={`Duplikat PO ${po.poNumber}`}
+                          onClick={() => onCloneDraft('po', po.id)}
+                        >
+                          <Copy className="h-3.5 w-3.5 text-[#1B5E99]" />
+                          Duplikat
+                        </Button>
+                      )}
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        aria-label={`Cetak Preview PO ${po.poNumber}`}
+                        onClick={() => {
+                          const sup = suppliers.find((s) => s.id === po.supplierId);
+                          const wh = warehouses.find((w) => w.id === po.warehouseId);
+                          onOpenPrintPreview(
+                            buildPurchaseOrderPrintDoc(po, settings, sup, wh),
+                            () => exportPurchaseOrderPdf(po, settings, sup, wh)
+                          );
+                        }}
+                      >
+                        <Printer className="h-3.5 w-3.5 text-[#0B1B3A]" />
+                        Cetak
+                      </Button>
+                    </div>
+                    {canDelete && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        aria-label={`Hapus PO ${po.poNumber}`}
+                        onClick={() => onRequestDeletePo(po)}
+                        className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Hapus
+                      </Button>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          })
+        )}
+      </div>
+
+      <div className="md:hidden">
+        <TablePaginationBar
+          totalItems={pagedPos.totalItems}
+          currentPage={pagedPos.currentPage}
+          totalPages={pagedPos.totalPages}
+          pageSize={pagedPos.pageSize}
+          startIndex={pagedPos.startIndex}
+          endIndex={pagedPos.endIndex}
+          onPageChange={onPoPageChange}
+          onPageSizeChange={onPoPageSizeChange}
+        />
+      </div>
+
+      {/* Desktop PO Table */}
+      <Card className="hidden md:block">
+        <div className="max-h-[500px] overflow-auto erp-table-scroll">
+          <table className="w-full text-left text-xs">
+            <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 border-b border-slate-200">
+              <tr>
+                <th className="py-3 pl-4 pr-2 w-10">
+                  <SelectCheckbox
+                    checked={poSelection.allVisibleSelected}
+                    indeterminate={poSelection.someVisibleSelected}
+                    onChange={poSelection.toggleAllVisible}
+                    ariaLabel="Pilih semua Purchase Order"
+                  />
+                </th>
+                <th className="py-3 px-4 font-semibold">Nomor PO</th>
+                <th className="py-3 px-3 font-semibold">Supplier</th>
+                <th className="py-3 px-3 font-semibold">Gudang Tujuan</th>
+                <th className="py-3 px-3 font-semibold">Target Kirim</th>
+                <th className="py-3 px-3 font-semibold text-right">Total</th>
+                <th className="py-3 px-3 font-semibold">3-Way Match</th>
+                <th className="py-3 px-3 font-semibold">Status &amp; Tier</th>
+                <th className="py-3 px-4 font-semibold text-right sticky-action-col">Aksi</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {pagedPos.items.length === 0 ? (
+                <tr>
+                  <td colSpan={9} className="py-8 text-center text-slate-500">
+                    Belum ada data Purchase Order.
+                  </td>
+                </tr>
+              ) : (
+                pagedPos.items.map((po) => {
+                  const match = computeThreeWayMatchStatus(po, invoices, rate);
+                  const poIdr = convertToIdr(
+                    po.totalAmount,
+                    po.currency,
+                    po.exchangeRate || rate
+                  );
+                  const tier =
+                    po.approvalTierRequired ||
+                    (requiresDirectorApproval(poIdr, managerLimitIdr) ? 'Direktur' : 'Manager');
+                  return (
+                    <tr
+                      key={po.id}
+                      className={
+                        poSelection.isSelected(po.id) ? 'bg-[#F0F6FC]' : 'hover:bg-slate-50/70'
+                      }
+                    >
+                      <td className="py-3 pl-4 pr-2">
+                        <SelectCheckbox
+                          checked={poSelection.isSelected(po.id)}
+                          onChange={() => poSelection.toggleOne(po.id)}
+                          ariaLabel={`Pilih PO ${po.poNumber}`}
+                        />
+                      </td>
+                      <td className="py-3 px-4">
+                        <div className="font-mono font-semibold text-slate-900">{po.poNumber}</div>
+                        <div className="text-[11px] text-slate-500">
+                          {po.items.length} item · Tier {tier}
+                        </div>
+                      </td>
+                      <td className="py-3 px-3 font-medium text-slate-800">{po.supplierName}</td>
+                      <td className="py-3 px-3 text-slate-600">{po.warehouseName}</td>
+                      <td className="py-3 px-3 font-mono tabular-nums text-slate-600">
+                        {po.expectedDate || '-'}
+                      </td>
+                      <td className="py-3 px-3 text-right font-mono tabular-nums font-semibold">
+                        {formatCurrency(po.totalAmount, po.currency)}
+                      </td>
+                      <td className="py-3 px-3">
+                        <StatusLabel status={match.status} tone={getMatchTone(match.status)} />
+                      </td>
+                      <td className="py-3 px-3">
+                        <StatusLabel status={po.status} tone={getPoStatusTone(po.status)} />
+                      </td>
+                      <td className="py-3 px-4 text-right space-x-1 whitespace-nowrap sticky-action-col">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          aria-label={`Alur dokumen PO ${po.poNumber}`}
+                          onClick={() =>
+                            onOpenDetailDrawer({ entityType: 'purchase_order', id: po.id })
+                          }
+                        >
+                          Alur
+                        </Button>
+                        {canCreate && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            aria-label={`Duplikat PO ${po.poNumber}`}
+                            onClick={() => onCloneDraft('po', po.id)}
+                          >
+                            <Copy className="h-3.5 w-3.5 text-[#1B5E99]" />
+                            Duplikat
+                          </Button>
+                        )}
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          aria-label={`Cetak Preview PO ${po.poNumber}`}
+                          onClick={() => {
+                            const sup = suppliers.find((s) => s.id === po.supplierId);
+                            const wh = warehouses.find((w) => w.id === po.warehouseId);
+                            onOpenPrintPreview(
+                              buildPurchaseOrderPrintDoc(po, settings, sup, wh),
+                              () => exportPurchaseOrderPdf(po, settings, sup, wh)
+                            );
+                          }}
+                        >
+                          <Printer className="h-3.5 w-3.5 text-[#0B1B3A]" />
+                          Cetak
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          aria-label={`Export CSV ${po.poNumber}`}
+                          onClick={() => exportPurchaseOrderCsv(po)}
+                        >
+                          <Download className="h-3.5 w-3.5 text-slate-600" />
+                          CSV
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => onOpenPoDetail(po, false)}
+                        >
+                          Detail
+                        </Button>
+                        {canReceive &&
+                          ['Approved by Manager', 'Ordered', 'Partially Received'].includes(
+                            po.status
+                          ) && (
+                            <Button
+                              type="button"
+                              variant="accent"
+                              size="sm"
+                              onClick={() => onOpenPoDetail(po, true)}
+                            >
+                              <PackageCheck className="h-3.5 w-3.5" />
+                              Terima Barang
+                            </Button>
+                          )}
+                        {canDelete && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            aria-label={`Hapus PO ${po.poNumber}`}
+                            onClick={() => onRequestDeletePo(po)}
+                            className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+        <div className="px-4 pb-4">
+          <TablePaginationBar
+            totalItems={pagedPos.totalItems}
+            currentPage={pagedPos.currentPage}
+            totalPages={pagedPos.totalPages}
+            pageSize={pagedPos.pageSize}
+            startIndex={pagedPos.startIndex}
+            endIndex={pagedPos.endIndex}
+            onPageChange={onPoPageChange}
+            onPageSizeChange={onPoPageSizeChange}
+          />
+        </div>
+      </Card>
+    </>
+  );
+}
