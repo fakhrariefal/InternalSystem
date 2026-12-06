@@ -1,7 +1,7 @@
-import { AlertTriangle, Plus, Tag, Trash2 } from 'lucide-react';
+import { AlertTriangle, Plus, RotateCcw, Tag, Trash2 } from 'lucide-react';
 import type { Dispatch, SetStateAction } from 'react';
 import { toast } from 'sonner';
-import { OrderTermsFormSection } from '../../../components/OrderTermsFormSection';
+import { OrderTotalSummaryCard } from '../../../components/OrderTotalSummaryCard';
 import {
   Button,
   Dialog,
@@ -28,7 +28,9 @@ import {
   computeDueDateFromPaymentTerm,
   getDefaultSalesDeliveryLocation,
   getDefaultSalesOrderTerms,
+  INCOTERM_OPTIONS,
   mapCustomerToPaymentTerm,
+  PAYMENT_TERM_OPTIONS,
 } from '../../../models/orderTerms';
 import type {
   ApprovalTriggerReason,
@@ -171,6 +173,16 @@ export function SalesOrderForm({
   buildManualServiceRow,
   onCreateSalesOrder,
 }: SalesOrderFormProps) {
+  const displayDiscountTotal = draftItems.reduce((sum, row) => {
+    const listPrice = Number(row.listPrice ?? 0);
+    const unitPrice = Number(row.unitPrice ?? 0);
+    const qty = Number(row.qty ?? 0);
+    if (listPrice > unitPrice && qty > 0) {
+      return sum + (listPrice - unitPrice) * qty;
+    }
+    return sum;
+  }, 0);
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="xl" structured>
@@ -257,12 +269,12 @@ export function SalesOrderForm({
           }}
         >
           <DialogBody>
-            {/* Section 1: Header Info */}
-            <div className="space-y-3">
+            {/* Section 1: Informasi Header */}
+            <section aria-label="Informasi Header" className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                  Informasi Pesanan
-                </div>
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[#0B1B3A]">
+                  1. Informasi Header
+                </h3>
                 {state.salesQuotations.filter((q) => q.status !== 'Rejected').length > 0 && (
                   <div className="flex items-center gap-2 text-xs">
                     <Label
@@ -289,131 +301,215 @@ export function SalesOrderForm({
                   </div>
                 )}
               </div>
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-                <div className="space-y-1.5 col-span-2">
-                  <Label htmlFor="so-cus">Customer / Buyer</Label>
-                  <NativeSelect
-                    id="so-cus"
-                    value={customerId}
-                    onChange={(e) => {
-                      const nextId = e.target.value;
-                      setCustomerId(nextId);
-                      setDraftItems((prev) => applyContractPricesToItems(prev, nextId, currency));
-                      const cus = state.customers.find((c) => c.id === nextId);
-                      const wh: Warehouse | undefined = state.warehouses.find(
-                        (w) => w.id === warehouseId
-                      );
-                      if (cus && !soSourceQuotationId) {
-                        const mapped = mapCustomerToPaymentTerm(cus);
-                        setSoPaymentTerm(mapped.paymentTerm);
-                        setSoPaymentTermCustom(mapped.paymentTermCustom);
-                        setDueDate(
-                          computeDueDateFromPaymentTerm(
-                            mapped.paymentTerm,
-                            mapped.paymentTermCustom
-                          )
-                        );
-                        setSoDeliveryLocation(
-                          getDefaultSalesDeliveryLocation(soIncoterm, cus, wh)
-                        );
-                      }
-                    }}
-                  >
-                    {state.customers.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name} ({c.paymentScheme || `NET ${c.paymentTermDays}`} ·{' '}
-                        {getPartnerVerificationStatus(c)})
-                      </option>
-                    ))}
-                  </NativeSelect>
-                </div>
-                <div className="space-y-1.5 col-span-2">
-                  <Label htmlFor="so-wh">Gudang Sumber</Label>
-                  <NativeSelect
-                    id="so-wh"
-                    value={warehouseId}
-                    onChange={(e) => {
-                      const nextWhId = e.target.value;
-                      setWarehouseId(nextWhId);
-                      if (soIncoterm.startsWith('EXW')) {
-                        const wh = state.warehouses.find((w) => w.id === nextWhId);
-                        setSoDeliveryLocation(
-                          getDefaultSalesDeliveryLocation(soIncoterm, selectedCustomer, wh)
-                        );
-                      }
-                    }}
-                  >
-                    {state.warehouses.map((w) => (
-                      <option key={w.id} value={w.id}>
-                        {w.name}
-                      </option>
-                    ))}
-                  </NativeSelect>
-                </div>
-                <div className="space-y-1.5 col-span-1 lg:col-span-2">
-                  <Label htmlFor="so-curr">Mata Uang</Label>
-                  <NativeSelect
-                    id="so-curr"
-                    value={currency}
-                    onChange={(e) => {
-                      const nextCurr = e.target.value as CurrencyCode;
-                      setCurrency(nextCurr);
-                      setDraftItems((prev) =>
-                        applyContractPricesToItems(prev, customerId, nextCurr)
-                      );
-                    }}
-                  >
-                    <option value="IDR">IDR (Rupiah)</option>
-                    <option value="USD">USD (Dollar)</option>
-                  </NativeSelect>
-                </div>
-                <div className="space-y-1.5 col-span-1 lg:col-span-2">
-                  <Label htmlFor="so-due">Jatuh Tempo</Label>
-                  <Input
-                    id="so-due"
-                    type="date"
-                    required
-                    value={dueDate}
-                    onChange={(e) => setDueDate(e.target.value)}
-                  />
-                </div>
-              </div>
 
-              {selectedCustomer && (
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-slate-600">
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                    <span>
-                      Skema Bayar:{' '}
-                      <strong className="text-[#0B1B3A]">
-                        {selectedCustomer.paymentScheme ||
-                          `NET ${selectedCustomer.paymentTermDays} Hari`}
-                      </strong>
-                    </span>
-                    <span className="text-slate-300">·</span>
-                    <span>
-                      Status:{' '}
-                      <strong className="text-[#0B1B3A]">
-                        {getPartnerVerificationStatus(selectedCustomer)}
-                      </strong>
-                    </span>
+              <div className="rounded-xl border border-slate-200/90 bg-slate-50/55 p-4 space-y-3.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                  <div className="space-y-1.5 sm:col-span-2">
+                    <Label htmlFor="so-cus">Customer / Buyer</Label>
+                    <NativeSelect
+                      id="so-cus"
+                      value={customerId}
+                      onChange={(e) => {
+                        const nextId = e.target.value;
+                        setCustomerId(nextId);
+                        setDraftItems((prev) => applyContractPricesToItems(prev, nextId, currency));
+                        const cus = state.customers.find((c) => c.id === nextId);
+                        const wh: Warehouse | undefined = state.warehouses.find(
+                          (w) => w.id === warehouseId
+                        );
+                        if (cus && !soSourceQuotationId) {
+                          const mapped = mapCustomerToPaymentTerm(cus);
+                          setSoPaymentTerm(mapped.paymentTerm);
+                          setSoPaymentTermCustom(mapped.paymentTermCustom);
+                          setDueDate(
+                            computeDueDateFromPaymentTerm(
+                              mapped.paymentTerm,
+                              mapped.paymentTermCustom
+                            )
+                          );
+                          setSoDeliveryLocation(
+                            getDefaultSalesDeliveryLocation(soIncoterm, cus, wh)
+                          );
+                        }
+                      }}
+                    >
+                      {state.customers.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name} ({c.paymentScheme || `NET ${c.paymentTermDays}`} ·{' '}
+                          {getPartnerVerificationStatus(c)})
+                        </option>
+                      ))}
+                    </NativeSelect>
                   </div>
-                  {isBuyerTopScheme(selectedCustomer) && (
-                    <div className="font-mono text-[11px] text-slate-600">
-                      AR: {formatCurrency(openArIdr, 'IDR')}
-                      {overdueArIdr > 0 && (
-                        <span className="text-red-600 font-semibold">
-                          {' '}
-                          (Overdue: {formatCurrency(overdueArIdr, 'IDR')})
-                        </span>
-                      )}{' '}
-                      / Limit:{' '}
-                      <strong className="text-[#0B1B3A]">
-                        {formatCurrency(selectedCustomer.creditLimit, 'IDR')}
-                      </strong>
+                  <div className="space-y-1.5 sm:col-span-2">
+                    <Label htmlFor="so-wh">Gudang Sumber</Label>
+                    <NativeSelect
+                      id="so-wh"
+                      value={warehouseId}
+                      onChange={(e) => {
+                        const nextWhId = e.target.value;
+                        setWarehouseId(nextWhId);
+                        if (soIncoterm.startsWith('EXW')) {
+                          const wh = state.warehouses.find((w) => w.id === nextWhId);
+                          setSoDeliveryLocation(
+                            getDefaultSalesDeliveryLocation(soIncoterm, selectedCustomer, wh)
+                          );
+                        }
+                      }}
+                    >
+                      {state.warehouses.map((w) => (
+                        <option key={w.id} value={w.id}>
+                          {w.name}
+                        </option>
+                      ))}
+                    </NativeSelect>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="so-due">Jatuh Tempo</Label>
+                    <Input
+                      id="so-due"
+                      type="date"
+                      required
+                      value={dueDate}
+                      onChange={(e) => setDueDate(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="so-curr">Mata Uang</Label>
+                    <NativeSelect
+                      id="so-curr"
+                      value={currency}
+                      onChange={(e) => {
+                        const nextCurr = e.target.value as CurrencyCode;
+                        setCurrency(nextCurr);
+                        setDraftItems((prev) =>
+                          applyContractPricesToItems(prev, customerId, nextCurr)
+                        );
+                      }}
+                    >
+                      <option value="IDR">IDR (Rupiah)</option>
+                      <option value="USD">USD (Dollar)</option>
+                    </NativeSelect>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="so-payment-term">Payment Term</Label>
+                    <NativeSelect
+                      id="so-payment-term"
+                      value={soPaymentTerm}
+                      onChange={(e) => {
+                        const term = e.target.value as PaymentTermOption;
+                        setSoPaymentTerm(term);
+                        if (term !== 'Custom') {
+                          setSoPaymentTermCustom('');
+                          setDueDate(computeDueDateFromPaymentTerm(term));
+                        }
+                      }}
+                    >
+                      {PAYMENT_TERM_OPTIONS.map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
+                    </NativeSelect>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="so-incoterm">Incoterms</Label>
+                    <NativeSelect
+                      id="so-incoterm"
+                      value={soIncoterm}
+                      onChange={(e) => {
+                        const nextInc = e.target.value;
+                        setSoIncoterm(nextInc);
+                        const wh = state.warehouses.find((w) => w.id === warehouseId);
+                        setSoDeliveryLocation(
+                          getDefaultSalesDeliveryLocation(nextInc, selectedCustomer, wh)
+                        );
+                      }}
+                    >
+                      {INCOTERM_OPTIONS.map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
+                    </NativeSelect>
+                  </div>
+
+                  {soPaymentTerm === 'Custom' && (
+                    <div className="space-y-1.5 sm:col-span-2 lg:col-span-4">
+                      <Label htmlFor="so-payment-custom">Detail Payment Term Custom</Label>
+                      <Input
+                        id="so-payment-custom"
+                        required
+                        placeholder="Contoh: DP 30% + Pelunasan 70% TOP 21 Hari Kalender setelah BAST"
+                        value={soPaymentTermCustom}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setSoPaymentTermCustom(val);
+                          setDueDate(computeDueDateFromPaymentTerm('Custom', val));
+                        }}
+                      />
                     </div>
                   )}
+
+                  <div className="space-y-1.5 sm:col-span-2 lg:col-span-4">
+                    <Label htmlFor="so-delivery-loc">Lokasi Pengiriman (Incoterms)</Label>
+                    <Input
+                      id="so-delivery-loc"
+                      required
+                      placeholder="Alamat gudang pembeli / titik serah terima barang..."
+                      value={soDeliveryLocation}
+                      onChange={(e) => setSoDeliveryLocation(e.target.value)}
+                    />
+                  </div>
                 </div>
-              )}
+
+                {selectedCustomer && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/70 text-xs text-slate-600">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <span>
+                        Skema Bayar:{' '}
+                        <strong className="text-[#0B1B3A]">
+                          {selectedCustomer.paymentScheme ||
+                            `NET ${selectedCustomer.paymentTermDays} Hari`}
+                        </strong>
+                      </span>
+                      <span className="text-slate-300">·</span>
+                      <span>
+                        Status:{' '}
+                        <strong className="text-[#0B1B3A]">
+                          {getPartnerVerificationStatus(selectedCustomer)}
+                        </strong>
+                      </span>
+                      {(soSourceQuotationNumber || selectedCustomer) && (
+                        <>
+                          <span className="text-slate-300">·</span>
+                          <span className="text-[11px] text-[#154C7E] font-medium">
+                            {soSourceQuotationNumber
+                              ? `Disalin dari ${soSourceQuotationNumber}`
+                              : `Default Buyer (${selectedCustomer.code})`}
+                          </span>
+                        </>
+                      )}
+                    </div>
+                    {isBuyerTopScheme(selectedCustomer) && (
+                      <div className="font-mono text-[11px] text-slate-600">
+                        AR: {formatCurrency(openArIdr, 'IDR')}
+                        {overdueArIdr > 0 && (
+                          <span className="text-red-600 font-semibold">
+                            {' '}
+                            (Overdue: {formatCurrency(overdueArIdr, 'IDR')})
+                          </span>
+                        )}{' '}
+                        / Limit:{' '}
+                        <strong className="text-[#0B1B3A]">
+                          {formatCurrency(selectedCustomer.creditLimit, 'IDR')}
+                        </strong>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
 
               {soApprovalEval.blocked ? (
                 <div className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-800 flex items-start gap-2">
@@ -454,16 +550,14 @@ export function SalesOrderForm({
                   </div>
                 </div>
               ) : null}
-            </div>
+            </section>
 
-            {/* Section 2: Items & Services */}
-            <div className="border-t border-slate-100 pt-5 space-y-3">
+            {/* Section 2: Line Items */}
+            <section aria-label="Line Items" className="border-t border-slate-100 pt-5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                    Item Produk &amp; Jasa ({draftItems.length})
-                  </div>
-                </div>
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[#0B1B3A]">
+                  2. Line Items — Item Produk &amp; Jasa ({draftItems.length})
+                </h3>
                 <div className="flex flex-wrap items-center gap-2">
                   <Button
                     type="button"
@@ -817,98 +911,86 @@ export function SalesOrderForm({
                   Stok gudang belum mencukupi untuk sebagian item — order akan disimpan sebagai Draft.
                 </div>
               )}
-            </div>
+            </section>
 
-            {/* Section 3: Notes */}
-            <div className="border-t border-slate-100 pt-5 space-y-1.5">
-              <Label htmlFor="so-notes">Catatan Order Tambahan (Opsional)</Label>
-              <Textarea
-                id="so-notes"
-                placeholder="Instruksi pengiriman internal, jadwal bongkar, atau catatan tambahan..."
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                className="min-h-[64px]"
-              />
-            </div>
+            {/* Catatan & Terms & Conditions */}
+            <div className="border-t border-slate-100 pt-5 space-y-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="so-notes">Catatan Order Tambahan (Opsional)</Label>
+                <Textarea
+                  id="so-notes"
+                  placeholder="Instruksi pengiriman internal, jadwal bongkar, atau catatan tambahan..."
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  className="min-h-[64px]"
+                />
+              </div>
 
-            {/* Section 4: Footer Left (Terms & Conditions) + Right (Ringkasan Total) */}
-            <OrderTermsFormSection
-              idPrefix="so"
-              docType="SALES_ORDER"
-              paymentTerm={soPaymentTerm}
-              onPaymentTermChange={(term) => {
-                setSoPaymentTerm(term);
-                if (term !== 'Custom') {
-                  setSoPaymentTermCustom('');
-                  setDueDate(computeDueDateFromPaymentTerm(term));
-                }
-              }}
-              paymentTermCustom={soPaymentTermCustom}
-              onPaymentTermCustomChange={(val) => {
-                setSoPaymentTermCustom(val);
-                setDueDate(computeDueDateFromPaymentTerm('Custom', val));
-              }}
-              incoterm={soIncoterm}
-              onIncotermChange={(nextInc) => {
-                setSoIncoterm(nextInc);
-                const wh = state.warehouses.find((w) => w.id === warehouseId);
-                setSoDeliveryLocation(
-                  getDefaultSalesDeliveryLocation(nextInc, selectedCustomer, wh)
-                );
-              }}
-              deliveryLocation={soDeliveryLocation}
-              onDeliveryLocationChange={setSoDeliveryLocation}
-              termsAndConditions={soTerms}
-              onTermsAndConditionsChange={setSoTerms}
-              sourceBadge={
-                soSourceQuotationNumber
-                  ? `Disalin dari ${soSourceQuotationNumber}`
-                  : selectedCustomer
-                  ? `Default Buyer (${selectedCustomer.code})`
-                  : undefined
-              }
-              onResetDefaultTerms={() => setSoTerms(getDefaultSalesOrderTerms())}
-              currency={currency}
-              subtotal={totals.subtotal}
-              taxAmount={totals.taxAmount}
-              totalAmount={totals.totalAmount}
-              companyIsPkp={companyIsPkp}
-              effectiveTaxRate={effectiveTaxRate}
-              extraTotalsNode={
-                <div className="space-y-1 text-slate-600">
-                  <div className="flex items-center justify-between gap-2">
-                    <span>Kesiapan Stok</span>
-                    <span
-                      className={`font-semibold ${
-                        stockCheck.sufficient ? 'text-emerald-700' : 'text-amber-700'
-                      }`}
-                    >
-                      {stockCheck.sufficient
-                        ? 'Tersedia (Konfirmasi)'
-                        : 'Sebagian Kurang (Draft)'}
-                    </span>
-                  </div>
+              <div className="space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Label htmlFor="so-terms-text">
+                    Terms &amp; Conditions (Syarat &amp; Ketentuan B2B)
+                  </Label>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setSoTerms(getDefaultSalesOrderTerms())}
+                    className="h-7 px-2 text-[11px] text-slate-600 hover:text-[#0B1B3A]"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                    Reset Default B2B
+                  </Button>
                 </div>
-              }
-            />
+                <Textarea
+                  id="so-terms-text"
+                  rows={3}
+                  value={soTerms}
+                  onChange={(e) => setSoTerms(e.target.value)}
+                  placeholder="Syarat pembayaran, ketentuan pengiriman, garansi/klaim, dan klausul B2B..."
+                  className="bg-white text-xs leading-relaxed min-h-[84px]"
+                />
+              </div>
+            </div>
+
           </DialogBody>
 
+          {/* Section 3: Ringkasan Total (Sticky above action bar) */}
+          <OrderTotalSummaryCard
+            currency={currency}
+            subtotal={totals.subtotal}
+            discountAmount={displayDiscountTotal}
+            taxAmount={totals.taxAmount}
+            totalAmount={totals.totalAmount}
+            companyIsPkp={companyIsPkp}
+            effectiveTaxRate={effectiveTaxRate}
+            extraMeta={
+              <span>
+                Kesiapan Stok:{' '}
+                <strong
+                  className={
+                    stockCheck.sufficient ? 'text-emerald-700' : 'text-amber-700'
+                  }
+                >
+                  {stockCheck.sufficient
+                    ? 'Tersedia (Konfirmasi)'
+                    : 'Sebagian Kurang (Draft)'}
+                </strong>
+              </span>
+            }
+          />
+
           <DialogFooter>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
-              <span className="text-slate-600">
-                Subtotal:{' '}
-                <strong className="font-mono tabular-nums text-[#0B1B3A]">
-                  {formatCurrency(totals.subtotal, currency)}
-                </strong>
-              </span>
-              <span className="text-slate-600">
-                {companyIsPkp ? `PPN (${effectiveTaxRate}%)` : 'PPN (Non-PKP · 0%)'}:{' '}
-                <strong className="font-mono tabular-nums text-[#0B1B3A]">
-                  {formatCurrency(totals.taxAmount, currency)}
-                </strong>
-              </span>
-              <span className="text-sm font-bold text-[#0B1B3A] font-mono tabular-nums">
-                Total: {formatCurrency(totals.totalAmount, currency)}
+            <div className="text-xs text-slate-500">
+              {draftItems.length} item ·{' '}
+              <span
+                className={
+                  stockCheck.sufficient
+                    ? 'font-medium text-emerald-700'
+                    : 'font-medium text-amber-700'
+                }
+              >
+                {stockCheck.sufficient ? 'Stok siap konfirmasi' : 'Disimpan sebagai Draft'}
               </span>
             </div>
             <div className="flex flex-col-reverse sm:flex-row sm:items-center gap-2 shrink-0">

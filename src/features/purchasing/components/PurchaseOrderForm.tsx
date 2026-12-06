@@ -1,7 +1,7 @@
-import { AlertTriangle, Plus, Trash2, Upload } from 'lucide-react';
+import { AlertTriangle, FileCheck2, Plus, RotateCcw, Trash2, Upload } from 'lucide-react';
 import type { Dispatch, SetStateAction } from 'react';
 import { toast } from 'sonner';
-import { OrderTermsFormSection } from '../../../components/OrderTermsFormSection';
+import { OrderTotalSummaryCard } from '../../../components/OrderTotalSummaryCard';
 import {
   Button,
   Dialog,
@@ -21,6 +21,9 @@ import { formatCurrency, getPartnerVerificationStatus } from '../../../models/er
 import {
   getDefaultPoDeliveryLocation,
   getDefaultPurchaseOrderTerms,
+  INCOTERM_OPTIONS,
+  MANDATORY_PO_ATTACHMENT_NOTE,
+  PAYMENT_TERM_OPTIONS,
 } from '../../../models/orderTerms';
 import type {
   CompanySettings,
@@ -260,93 +263,166 @@ export function PurchaseOrderForm({
           }}
         >
           <DialogBody>
-            {/* Section 1: Header Info */}
-            <div className="space-y-3">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                Informasi Pembelian
-              </div>
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-                <div className="space-y-1.5 col-span-2">
-                  <Label htmlFor="po-sup">Supplier</Label>
-                  <NativeSelect
-                    id="po-sup"
-                    value={supplierId}
-                    onChange={(e) => {
-                      const id = e.target.value;
-                      setSupplierId(id);
-                      applyVendorDefaultsToPo(id, warehouseId, undefined, false);
-                    }}
-                  >
-                    {suppliers.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name} ({s.defaultCurrency} · {getPartnerVerificationStatus(s)})
-                      </option>
-                    ))}
-                  </NativeSelect>
-                </div>
-                <div className="space-y-1.5 col-span-2">
-                  <Label htmlFor="po-wh">Gudang Tujuan</Label>
-                  <NativeSelect
-                    id="po-wh"
-                    value={warehouseId}
-                    onChange={(e) => {
-                      const nextWhId = e.target.value;
-                      setWarehouseId(nextWhId);
-                      if (!poIncoterm.startsWith('EXW')) {
-                        const wh = warehouses.find((w) => w.id === nextWhId);
-                        setPoDeliveryLocation(
-                          getDefaultPoDeliveryLocation(
-                            poIncoterm,
-                            selectedSupplier,
-                            wh,
-                            settings
-                          )
-                        );
-                      }
-                    }}
-                  >
-                    {warehouses.map((w) => (
-                      <option key={w.id} value={w.id}>
-                        {w.name}
-                      </option>
-                    ))}
-                  </NativeSelect>
-                </div>
-                <div className="space-y-1.5 col-span-1 lg:col-span-2">
-                  <Label htmlFor="po-curr">Mata Uang</Label>
-                  <NativeSelect
-                    id="po-curr"
-                    value={currency}
-                    onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
-                  >
-                    <option value="IDR">IDR (Rupiah)</option>
-                    <option value="USD">USD (Dollar)</option>
-                  </NativeSelect>
-                </div>
-                <div className="space-y-1.5 col-span-1 lg:col-span-2">
-                  <Label htmlFor="po-date">Target Kirim</Label>
-                  <Input
-                    id="po-date"
-                    type="date"
-                    required
-                    value={expectedDate}
-                    onChange={(e) => setExpectedDate(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-slate-600">
-                <span>
-                  Otoritas Approval (Batas Manager:{' '}
-                  <span className="font-mono font-medium text-[#0B1B3A]">
-                    {formatCurrency(managerLimitIdr, 'IDR')}
-                  </span>
-                  )
-                </span>
+            {/* Section 1: Informasi Header */}
+            <section aria-label="Informasi Header" className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[#0B1B3A]">
+                  1. Informasi Header
+                </h3>
                 <StatusLabel
                   status={previewNeedsDirector ? 'Approval Direktur' : 'Approval Manager'}
                   tone={previewNeedsDirector ? 'warning' : 'info'}
                 />
+              </div>
+
+              <div className="rounded-xl border border-slate-200/90 bg-slate-50/55 p-4 space-y-3.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                  <div className="space-y-1.5 sm:col-span-2">
+                    <Label htmlFor="po-sup">Supplier</Label>
+                    <NativeSelect
+                      id="po-sup"
+                      value={supplierId}
+                      onChange={(e) => {
+                        const id = e.target.value;
+                        setSupplierId(id);
+                        applyVendorDefaultsToPo(id, warehouseId, undefined, false);
+                      }}
+                    >
+                      {suppliers.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name} ({s.defaultCurrency} · {getPartnerVerificationStatus(s)})
+                        </option>
+                      ))}
+                    </NativeSelect>
+                  </div>
+                  <div className="space-y-1.5 sm:col-span-2">
+                    <Label htmlFor="po-wh">Gudang Tujuan</Label>
+                    <NativeSelect
+                      id="po-wh"
+                      value={warehouseId}
+                      onChange={(e) => {
+                        const nextWhId = e.target.value;
+                        setWarehouseId(nextWhId);
+                        if (!poIncoterm.startsWith('EXW')) {
+                          const wh = warehouses.find((w) => w.id === nextWhId);
+                          setPoDeliveryLocation(
+                            getDefaultPoDeliveryLocation(
+                              poIncoterm,
+                              selectedSupplier,
+                              wh,
+                              settings
+                            )
+                          );
+                        }
+                      }}
+                    >
+                      {warehouses.map((w) => (
+                        <option key={w.id} value={w.id}>
+                          {w.name}
+                        </option>
+                      ))}
+                    </NativeSelect>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="po-date">Target Kirim</Label>
+                    <Input
+                      id="po-date"
+                      type="date"
+                      required
+                      value={expectedDate}
+                      onChange={(e) => setExpectedDate(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="po-curr">Mata Uang</Label>
+                    <NativeSelect
+                      id="po-curr"
+                      value={currency}
+                      onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
+                    >
+                      <option value="IDR">IDR (Rupiah)</option>
+                      <option value="USD">USD (Dollar)</option>
+                    </NativeSelect>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="po-payment-term">Payment Term</Label>
+                    <NativeSelect
+                      id="po-payment-term"
+                      value={poPaymentTerm}
+                      onChange={(e) => {
+                        const term = e.target.value as PaymentTermOption;
+                        setPoPaymentTerm(term);
+                        if (term !== 'Custom') setPoPaymentTermCustom('');
+                      }}
+                    >
+                      {PAYMENT_TERM_OPTIONS.map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
+                    </NativeSelect>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="po-incoterm">Incoterms</Label>
+                    <NativeSelect
+                      id="po-incoterm"
+                      value={poIncoterm}
+                      onChange={(e) => {
+                        const nextIncoterm = e.target.value;
+                        setPoIncoterm(nextIncoterm);
+                        const wh = warehouses.find((w) => w.id === warehouseId);
+                        setPoDeliveryLocation(
+                          getDefaultPoDeliveryLocation(nextIncoterm, selectedSupplier, wh, settings)
+                        );
+                      }}
+                    >
+                      {INCOTERM_OPTIONS.map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
+                    </NativeSelect>
+                  </div>
+
+                  {poPaymentTerm === 'Custom' && (
+                    <div className="space-y-1.5 sm:col-span-2 lg:col-span-4">
+                      <Label htmlFor="po-payment-custom">Detail Payment Term Custom</Label>
+                      <Input
+                        id="po-payment-custom"
+                        required
+                        placeholder="Contoh: DP 30% + Pelunasan 70% TOP 21 Hari Kalender setelah BAST"
+                        value={poPaymentTermCustom}
+                        onChange={(e) => setPoPaymentTermCustom(e.target.value)}
+                      />
+                    </div>
+                  )}
+
+                  <div className="space-y-1.5 sm:col-span-2 lg:col-span-4">
+                    <Label htmlFor="po-delivery-loc">Lokasi Pengiriman (Incoterms)</Label>
+                    <Input
+                      id="po-delivery-loc"
+                      required
+                      placeholder="Alamat gudang pembeli / titik serah terima barang..."
+                      value={poDeliveryLocation}
+                      onChange={(e) => setPoDeliveryLocation(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/70 text-xs text-slate-600">
+                  <span>
+                    Batas Approval Manager:{' '}
+                    <span className="font-mono tabular-nums font-medium text-[#0B1B3A]">
+                      {formatCurrency(managerLimitIdr, 'IDR')}
+                    </span>
+                  </span>
+                  {selectedSupplier && (
+                    <span className="text-[11px] text-slate-500">
+                      Default Master Vendor: <strong className="text-[#0B1B3A]">{selectedSupplier.code}</strong>
+                    </span>
+                  )}
+                </div>
               </div>
 
               {!supplierEligibility.allowed && (
@@ -358,14 +434,14 @@ export function PurchaseOrderForm({
                   </div>
                 </div>
               )}
-            </div>
+            </section>
 
-            {/* Section 2: Items & Services */}
-            <div className="border-t border-slate-100 pt-5 space-y-3">
+            {/* Section 2: Line Items */}
+            <section aria-label="Line Items" className="border-t border-slate-100 pt-5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                  Daftar Item &amp; Jasa ({draftItems.length})
-                </div>
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[#0B1B3A]">
+                  2. Line Items — Daftar Item &amp; Jasa ({draftItems.length})
+                </h3>
                 <div className="flex flex-wrap items-center gap-2">
                   <Button
                     type="button"
@@ -575,114 +651,116 @@ export function PurchaseOrderForm({
                   })}
                 </div>
               </div>
-            </div>
+            </section>
 
-            {/* Section 3: Notes & Attachment */}
-            <div className="border-t border-slate-100 pt-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {/* Catatan, Dokumen & Terms & Conditions */}
+            <div className="border-t border-slate-100 pt-5 space-y-4">
+              <div
+                role="note"
+                className="rounded-lg border border-amber-300/90 bg-amber-50/90 px-3.5 py-2.5 text-[11.5px] text-amber-950 flex items-start gap-2"
+              >
+                <FileCheck2 className="h-4 w-4 text-amber-700 shrink-0 mt-0.5" />
+                <div>
+                  <span className="font-bold">Catatan Wajib Dokumen Supplier: </span>
+                  <span>{MANDATORY_PO_ATTACHMENT_NOTE}</span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <Label htmlFor="po-notes">Catatan Pembelian (Opsional)</Label>
+                  <Textarea
+                    id="po-notes"
+                    rows={3}
+                    placeholder="Instruksi khusus pengiriman atau detail tambahan internal..."
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="po-doc">Dokumen Pendukung (Quotation / Proforma)</Label>
+                  <label
+                    htmlFor="po-doc"
+                    className="flex items-center gap-2.5 border border-dashed border-slate-300 rounded-lg p-3.5 text-xs text-slate-600 cursor-pointer hover:bg-slate-50 min-h-[88px]"
+                  >
+                    <Upload className="h-4 w-4 text-[#1B5E99] shrink-0" />
+                    <span className="truncate">
+                      {docFile ? docFile.name : 'Unggah PDF / gambar quotation supplier'}
+                    </span>
+                    <input
+                      id="po-doc"
+                      type="file"
+                      className="sr-only"
+                      onChange={(e) => setDocFile(e.target.files?.[0] || null)}
+                    />
+                  </label>
+                </div>
+              </div>
+
               <div className="space-y-1.5">
-                <Label htmlFor="po-notes">Catatan Pembelian (Opsional)</Label>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Label htmlFor="po-terms-text">
+                    Terms &amp; Conditions (Syarat &amp; Ketentuan B2B)
+                  </Label>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setPoTerms(getDefaultPurchaseOrderTerms())}
+                    className="h-7 px-2 text-[11px] text-slate-600 hover:text-[#0B1B3A]"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                    Reset Default B2B
+                  </Button>
+                </div>
                 <Textarea
-                  id="po-notes"
+                  id="po-terms-text"
                   rows={3}
-                  placeholder="Instruksi khusus pengiriman atau detail tambahan internal..."
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
+                  value={poTerms}
+                  onChange={(e) => setPoTerms(e.target.value)}
+                  placeholder="Syarat pembayaran, ketentuan pengiriman, garansi/klaim, dan klausul B2B..."
+                  className="bg-white text-xs leading-relaxed min-h-[84px]"
                 />
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="po-doc">Dokumen Pendukung (Quotation / Proforma)</Label>
-                <label
-                  htmlFor="po-doc"
-                  className="flex items-center gap-2.5 border border-dashed border-slate-300 rounded-lg p-3.5 text-xs text-slate-600 cursor-pointer hover:bg-slate-50 min-h-[82px]"
-                >
-                  <Upload className="h-4 w-4 text-[#1B5E99] shrink-0" />
-                  <span className="truncate">
-                    {docFile ? docFile.name : 'Unggah PDF / gambar quotation supplier'}
-                  </span>
-                  <input
-                    id="po-doc"
-                    type="file"
-                    className="sr-only"
-                    onChange={(e) => setDocFile(e.target.files?.[0] || null)}
-                  />
-                </label>
-              </div>
             </div>
 
-            {/* Section 4: Footer Left (Terms & Conditions) + Right (Ringkasan Total) */}
-            <OrderTermsFormSection
-              idPrefix="po"
-              docType="PURCHASE_ORDER"
-              paymentTerm={poPaymentTerm}
-              onPaymentTermChange={(term) => {
-                setPoPaymentTerm(term);
-                if (term !== 'Custom') setPoPaymentTermCustom('');
-              }}
-              paymentTermCustom={poPaymentTermCustom}
-              onPaymentTermCustomChange={setPoPaymentTermCustom}
-              incoterm={poIncoterm}
-              onIncotermChange={(nextIncoterm) => {
-                setPoIncoterm(nextIncoterm);
-                const wh = warehouses.find((w) => w.id === warehouseId);
-                setPoDeliveryLocation(
-                  getDefaultPoDeliveryLocation(nextIncoterm, selectedSupplier, wh, settings)
-                );
-              }}
-              deliveryLocation={poDeliveryLocation}
-              onDeliveryLocationChange={setPoDeliveryLocation}
-              termsAndConditions={poTerms}
-              onTermsAndConditionsChange={setPoTerms}
-              sourceBadge={
-                selectedSupplier ? `Default Master Vendor (${selectedSupplier.code})` : undefined
-              }
-              onResetDefaultTerms={() => setPoTerms(getDefaultPurchaseOrderTerms())}
-              currency={currency}
-              subtotal={previewTotals.subtotal}
-              taxAmount={previewTotals.taxAmount}
-              totalAmount={previewTotals.totalAmount}
-              companyIsPkp={companyIsPkp}
-              effectiveTaxRate={effectiveTaxRate}
-              extraTotalsNode={
-                <div className="space-y-1 text-slate-600">
-                  {currency === 'USD' && (
-                    <div className="flex items-center justify-between gap-2">
-                      <span>Estimasi IDR</span>
-                      <strong className="font-mono text-[#0B1B3A]">
-                        {formatCurrency(previewTotalIdr, 'IDR')}
-                      </strong>
-                    </div>
-                  )}
-                  <div className="flex items-center justify-between gap-2">
-                    <span>Otoritas Approval</span>
-                    <span className="font-semibold text-[#0B1B3A]">
-                      {previewNeedsDirector ? 'Direktur' : 'Manager'}
-                    </span>
-                  </div>
-                </div>
-              }
-            />
           </DialogBody>
 
+          {/* Section 3: Ringkasan Total (Sticky above action bar) */}
+          <OrderTotalSummaryCard
+            currency={currency}
+            subtotal={previewTotals.subtotal}
+            discountAmount={0}
+            taxAmount={previewTotals.taxAmount}
+            totalAmount={previewTotals.totalAmount}
+            companyIsPkp={companyIsPkp}
+            effectiveTaxRate={effectiveTaxRate}
+            extraMeta={
+              <>
+                {currency === 'USD' && (
+                  <span>
+                    Estimasi IDR:{' '}
+                    <strong className="font-mono tabular-nums text-[#0B1B3A]">
+                      {formatCurrency(previewTotalIdr, 'IDR')}
+                    </strong>
+                  </span>
+                )}
+                <span>
+                  Otoritas Approval:{' '}
+                  <strong className="text-[#0B1B3A]">
+                    {previewNeedsDirector ? 'Direktur' : 'Manager'}
+                  </strong>
+                </span>
+              </>
+            }
+          />
+
           <DialogFooter>
-            <div className="text-xs text-slate-600 space-y-0.5">
-              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
-                <span>
-                  Subtotal:{' '}
-                  <strong className="font-mono text-[#0B1B3A]">
-                    {formatCurrency(previewTotals.subtotal, currency)}
-                  </strong>
-                </span>
-                <span className="text-slate-300">·</span>
-                <span>
-                  {companyIsPkp ? `PPN (${effectiveTaxRate}%):` : 'PPN (Non-PKP · 0%):'}{' '}
-                  <strong className="font-mono text-[#0B1B3A]">
-                    {formatCurrency(previewTotals.taxAmount, currency)}
-                  </strong>
-                </span>
-              </div>
-              <div className="text-sm font-bold text-[#0B1B3A] font-mono tabular-nums">
-                Grand Total: {formatCurrency(previewTotals.totalAmount, currency)}
-              </div>
+            <div className="text-xs text-slate-500">
+              {draftItems.length} item ·{' '}
+              <span className="font-medium text-[#0B1B3A]">
+                {previewNeedsDirector ? 'Approval Direktur' : 'Approval Manager'}
+              </span>
             </div>
             <div className="flex flex-col-reverse sm:flex-row sm:items-center gap-2">
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
