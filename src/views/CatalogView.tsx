@@ -600,7 +600,10 @@ export function CatalogView({
           </CardContent>
         </Card>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+        <div
+          data-testid="internal-catalog-grid"
+          className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5 sm:gap-3.5"
+        >
           {filteredItems.map((item) => {
             const hierarchyPath = getCategoryPathLabels(
               state.catalogCategories,
@@ -635,45 +638,46 @@ export function CatalogView({
                   aria-label={`Lihat pratinjau ${item.name}`}
                   className="text-left flex-1 flex flex-col cursor-pointer"
                 >
-                  <div className="relative w-full">
+                  <div className="relative w-full border-b border-slate-100 bg-[#F8FAFC]">
                     <CatalogProductImage
                       src={gallery[0] || item.imageUrl}
                       alt={item.name}
                       categoryName={item.categoryName}
-                      aspectClassName="aspect-[4/3]"
+                      aspectClassName="aspect-square"
+                      compact
                     />
                     {item.isFeatured && (
-                      <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 rounded bg-[#0B1B3A]/90 px-2 py-0.5 text-[10px] font-bold tracking-wider uppercase text-[#D9AA32]">
+                      <span className="absolute top-1.5 left-1.5 sm:top-2 sm:left-2 inline-flex items-center gap-0.5 rounded bg-[#0B1B3A]/90 px-1.5 py-0.5 text-[9px] sm:text-[10px] font-bold tracking-wider uppercase text-[#D9AA32]">
                         <Sparkles className="h-2.5 w-2.5" />
-                        Unggulan
+                        <span>Unggulan</span>
                       </span>
                     )}
                     {gallery.length > 1 && (
-                      <span className="absolute bottom-2 right-2 rounded bg-[#0B1B3A]/85 px-1.5 py-0.5 text-[10px] font-semibold text-white tabular-nums">
-                        +{gallery.length - 1} Foto
+                      <span className="absolute bottom-1.5 right-1.5 rounded bg-[#0B1B3A]/85 px-1.5 py-0.5 text-[9px] sm:text-[10px] font-semibold text-white tabular-nums">
+                        +{gallery.length - 1}
                       </span>
                     )}
                   </div>
 
-                  <div className="p-4 flex-1 flex flex-col justify-between gap-2 w-full">
-                    <div className="space-y-1.5">
-                      <div className="text-[11px] font-semibold uppercase tracking-wider text-[#1B5E99] truncate">
+                  <div className="p-2.5 sm:p-3.5 flex-1 flex flex-col justify-between gap-1.5 w-full">
+                    <div className="space-y-1">
+                      <div className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-[#1B5E99] truncate">
                         {hierarchyPath.join(' › ') || item.categoryName}
                         {item.brand ? ` · ${item.brand}` : ''}
                       </div>
-                      <h3 className="text-sm font-bold text-[#0B1B3A] group-hover:text-[#1B5E99] leading-snug line-clamp-2">
+                      <h3 className="text-xs sm:text-sm font-bold text-[#0B1B3A] group-hover:text-[#1B5E99] leading-snug line-clamp-2">
                         {item.name}
                       </h3>
-                      <p className="text-xs text-slate-600 leading-relaxed line-clamp-3">
+                      <p className="hidden sm:line-clamp-2 text-xs text-slate-600 leading-relaxed">
                         {plainDesc}
                       </p>
                       {varSummary && (
-                        <p className="text-[11px] font-medium text-[#1B5E99] line-clamp-1">
+                        <p className="hidden sm:line-clamp-1 text-[11px] font-medium text-[#1B5E99]">
                           Varian: {varSummary}
                         </p>
                       )}
                       {item.highlights && (
-                        <p className="text-[11px] font-medium text-slate-500 line-clamp-1">
+                        <p className="hidden sm:line-clamp-1 text-[11px] font-medium text-slate-500">
                           {item.highlights}
                         </p>
                       )}
@@ -681,16 +685,16 @@ export function CatalogView({
                   </div>
                 </button>
 
-                <div className="px-4 pb-4 pt-2.5 border-t border-slate-100 space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="text-[11px] font-mono font-semibold text-[#0B1B3A] truncate">
+                <div className="px-2.5 sm:px-3.5 pb-2.5 sm:pb-3 pt-2 border-t border-slate-100 space-y-1.5 sm:space-y-2">
+                  <div className="flex items-center justify-between gap-1.5">
+                    <div className="text-[10px] sm:text-[11px] font-mono font-semibold text-[#0B1B3A] truncate">
                       {metaLine || 'Standar Supply B2B'}
                     </div>
                     {isOutOfSync && canWrite && (
                       <button
                         type="button"
                         onClick={() => void erp.syncCatalogItemsFromMasterData([item.id])}
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#1B5E99] hover:underline cursor-pointer shrink-0"
+                        className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-semibold text-[#1B5E99] hover:underline cursor-pointer shrink-0"
                         title="Sinkronkan ulang dari Master Data"
                       >
                         <RefreshCw className="h-3 w-3" />
@@ -699,13 +703,13 @@ export function CatalogView({
                     )}
                   </div>
 
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center justify-between gap-1">
                     {canWrite ? (
                       <button
                         type="button"
                         onClick={() => void erp.toggleCatalogItemPublished(item.id, !item.published)}
                         className={cn(
-                          'inline-flex items-center gap-1.5 text-[11px] font-semibold cursor-pointer',
+                          'inline-flex items-center gap-1 text-[11px] font-semibold cursor-pointer min-w-0',
                           item.published ? 'text-emerald-700' : 'text-slate-500'
                         )}
                         title={
@@ -715,19 +719,24 @@ export function CatalogView({
                         }
                       >
                         {item.published ? (
-                          <Eye className="h-3.5 w-3.5" />
+                          <Eye className="h-3.5 w-3.5 shrink-0" />
                         ) : (
-                          <EyeOff className="h-3.5 w-3.5" />
+                          <EyeOff className="h-3.5 w-3.5 shrink-0" />
                         )}
-                        <span>{item.published ? 'Tayang Publik' : 'Draft Internal'}</span>
+                        <span className="sm:hidden truncate">
+                          {item.published ? 'Tayang' : 'Draft'}
+                        </span>
+                        <span className="hidden sm:inline truncate">
+                          {item.published ? 'Tayang Publik' : 'Draft Internal'}
+                        </span>
                       </button>
                     ) : (
-                      <span className="text-[11px] font-medium text-slate-500">
-                        {item.published ? 'Tayang Publik' : 'Draft'}
+                      <span className="text-[11px] font-medium text-slate-500 truncate">
+                        {item.published ? 'Tayang' : 'Draft'}
                       </span>
                     )}
 
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
                       {canWrite && (
                         <button
                           type="button"
@@ -739,7 +748,7 @@ export function CatalogView({
                           }
                           title={item.isFeatured ? 'Hapus dari Unggulan' : 'Tandai Unggulan'}
                           className={cn(
-                            'inline-flex items-center justify-center p-1.5 rounded cursor-pointer',
+                            'inline-flex items-center justify-center p-1 sm:p-1.5 rounded cursor-pointer',
                             item.isFeatured
                               ? 'text-[#B88918] bg-[#FFFBEB]'
                               : 'text-slate-400 hover:bg-slate-100 hover:text-[#B88918]'
@@ -754,7 +763,7 @@ export function CatalogView({
                           setPreviewItem(item);
                           setPreviewPhotoIdx(0);
                         }}
-                        className="inline-flex items-center px-2 py-1 rounded text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-[#0B1B3A] cursor-pointer"
+                        className="hidden sm:inline-flex items-center px-2 py-1 rounded text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-[#0B1B3A] cursor-pointer"
                         aria-label={`Detail ${item.name}`}
                       >
                         Detail
@@ -763,7 +772,7 @@ export function CatalogView({
                         <button
                           type="button"
                           onClick={() => setDeleteTarget({ id: item.id, label: item.name })}
-                          className="inline-flex items-center justify-center p-1.5 rounded text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                          className="inline-flex items-center justify-center p-1 sm:p-1.5 rounded text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
                           aria-label={`Hapus ${item.name} dari E-Katalog`}
                         >
                           <Trash2 className="h-3.5 w-3.5" />

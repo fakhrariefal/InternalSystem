@@ -599,24 +599,24 @@ export function PublicCatalogView({
         id="top"
         className="bg-[#0B1B3A] text-white border-b-2 border-[#D9AA32]"
       >
-        <div className="mx-auto max-w-[1440px] px-3 sm:px-6 py-4 sm:py-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
-          <div className="space-y-1 min-w-0">
-            <h1 className="text-lg sm:text-2xl font-bold tracking-tight text-white">
+        <div className="mx-auto max-w-[1440px] px-3 sm:px-6 py-2.5 sm:py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-2 sm:gap-3.5">
+          <div className="space-y-0.5 min-w-0">
+            <h1 className="text-base sm:text-2xl font-bold tracking-tight text-white">
               Katalog Produk Industrial &amp; Supply B2B
             </h1>
-            <p className="text-xs sm:text-sm text-slate-300">
+            <p className="text-[11px] sm:text-sm text-slate-300 line-clamp-1 sm:line-clamp-none">
               Centang beberapa produk sekaligus dari {totalAllItems} item tersedia, lalu kirim 1 permintaan penawaran resmi.
             </p>
           </div>
 
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 lg:w-[500px] shrink-0">
-            <div className="relative flex-1">
-              <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <div className="flex flex-row items-center gap-1.5 sm:gap-2 lg:w-[500px] shrink-0">
+            <div className="relative flex-1 min-w-0">
+              <Search className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-slate-400 absolute left-2.5 sm:left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <Input
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Cari nama produk, brand, atau SKU..."
-                className="pl-9 pr-8 h-9 min-h-[38px] md:min-h-[38px] bg-white text-[#0B1B3A] border-0 text-xs sm:text-sm"
+                placeholder="Cari produk, brand, atau SKU..."
+                className="pl-8 sm:pl-9 pr-7 h-9 min-h-[36px] md:min-h-[38px] bg-white text-[#0B1B3A] border-0 text-xs sm:text-sm"
                 aria-label="Cari produk di katalog publik"
               />
               {searchQuery.trim() !== '' && (
@@ -624,7 +624,7 @@ export function PublicCatalogView({
                   type="button"
                   aria-label="Hapus pencarian"
                   onClick={() => setSearchQuery('')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
@@ -634,20 +634,22 @@ export function PublicCatalogView({
               <button
                 type="button"
                 onClick={handleSelectFeaturedStarter}
-                className="h-[38px] px-3.5 rounded-lg bg-[#D9AA32] text-[#0B1B3A] text-xs font-bold inline-flex items-center justify-center gap-1.5 hover:bg-[#e5ba46] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="h-[36px] sm:h-[38px] px-2.5 sm:px-3.5 rounded-lg bg-[#D9AA32] text-[#0B1B3A] text-xs font-bold inline-flex items-center justify-center gap-1.5 hover:bg-[#e5ba46] transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Sparkles className="h-3.5 w-3.5" />
-                <span>Pilih {featuredItems.length} Unggulan</span>
+                <span className="sm:hidden">Unggulan</span>
+                <span className="hidden sm:inline">Pilih {featuredItems.length} Unggulan</span>
               </button>
             ) : (
               <button
                 type="button"
                 onClick={() => void handleDownloadPdf(activeSelectedIds.length > 0 ? 'selected' : 'all')}
                 disabled={exportingPdf || totalAllItems === 0}
-                className="h-[38px] px-3.5 rounded-lg bg-white/12 border border-white/20 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-white/20 transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
+                className="h-[36px] sm:h-[38px] px-2.5 sm:px-3.5 rounded-lg bg-white/12 border border-white/20 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 hover:bg-white/20 transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
               >
                 <FileDown className="h-3.5 w-3.5" />
-                <span>{exportingPdf ? 'Menyusun...' : 'Unduh PDF'}</span>
+                <span className="sm:hidden">{exportingPdf ? '...' : 'PDF'}</span>
+                <span className="hidden sm:inline">{exportingPdf ? 'Menyusun...' : 'Unduh PDF'}</span>
               </button>
             )}
           </div>
@@ -657,13 +659,13 @@ export function PublicCatalogView({
       {/* Compact Sticky Filter Toolbar + Dense Product Storefront */}
       <main
         id="katalog-produk"
-        className="flex-1 mx-auto w-full max-w-[1440px] px-3 sm:px-6 py-4 sm:py-5 space-y-4"
+        className="flex-1 mx-auto w-full max-w-[1440px] px-2.5 sm:px-6 py-2.5 sm:py-5 space-y-3 sm:space-y-4"
       >
         {/* Space-Efficient Navigation & Cascading Filter Bar */}
         <div
           id="kategori-list"
           data-testid="catalog-filter-toolbar"
-          className="bg-white border border-slate-200 rounded-xl p-2.5 sm:p-3 space-y-2.5"
+          className="bg-white border border-slate-200 rounded-xl p-2 sm:p-3 space-y-2"
         >
           {/* Compact Category Level 1 Strip */}
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
@@ -708,10 +710,10 @@ export function PublicCatalogView({
           </div>
 
           {/* Tight Single Row: Sub-Category Dropdown, Sub-Sub Dropdown, Brand Dropdown, Selection Switch, & Result Count */}
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
-            <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 pt-1.5 sm:pt-2 border-t border-slate-100">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 flex-1 min-w-0">
               {l2FilterOptions.length > 0 && (
-                <div className="w-40 sm:w-44">
+                <div className="flex-1 min-w-[125px] sm:flex-none sm:w-44">
                   <NativeSelect
                     value={selectedSubCategoryId}
                     onChange={(e) => {
@@ -732,7 +734,7 @@ export function PublicCatalogView({
               )}
 
               {l3FilterOptions.length > 0 && (
-                <div className="w-40 sm:w-44">
+                <div className="flex-1 min-w-[125px] sm:flex-none sm:w-44">
                   <NativeSelect
                     value={selectedSubSubCategoryId}
                     onChange={(e) => setSelectedSubSubCategoryId(e.target.value)}
@@ -750,7 +752,7 @@ export function PublicCatalogView({
               )}
 
               {effectiveBrands.length > 0 && (
-                <div className="w-40 sm:w-44">
+                <div className="flex-1 min-w-[120px] sm:flex-none sm:w-44">
                   <NativeSelect
                     value={selectedBrand}
                     onChange={(e) => setSelectedBrand(e.target.value)}
@@ -819,7 +821,7 @@ export function PublicCatalogView({
 
         {/* Dense Product Catalog Grid */}
         {loading ? (
-          <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2 sm:gap-2.5 lg:gap-3">
+          <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-1.5 sm:gap-2.5 lg:gap-3">
             {Array.from({ length: 12 }).map((_, idx) => (
               <div
                 key={idx}
@@ -889,7 +891,7 @@ export function PublicCatalogView({
                   {/* Dense Multi-Column Grid: Mobile >= 3 cols, Tablet 4 cols, Desktop 5-6 cols */}
                   <div
                     data-testid="public-catalog-grid"
-                    className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2 sm:gap-2.5 lg:gap-3"
+                    className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-1.5 sm:gap-2.5 lg:gap-3"
                   >
                     {group.items.map((item) => {
                       const isSelected = selectedSet.has(item.id);
@@ -953,8 +955,8 @@ export function PublicCatalogView({
                             </div>
 
                             {/* Compact Info: Product Name (max 2 lines) + Brand */}
-                            <div className="p-2 sm:p-2.5 flex-1 flex flex-col justify-between gap-1 w-full">
-                              <h3 className="text-[11px] sm:text-xs font-semibold text-[#0B1B3A] group-hover:text-[#1B5E99] leading-snug line-clamp-2">
+                            <div className="p-1.5 sm:p-2.5 flex-1 flex flex-col justify-between gap-0.5 sm:gap-1 w-full">
+                              <h3 className="text-[11px] sm:text-xs font-semibold text-[#0B1B3A] group-hover:text-[#1B5E99] leading-tight sm:leading-snug line-clamp-2">
                                 {item.name}
                               </h3>
                               <div className="text-[10px] sm:text-[11px] text-slate-500 truncate">
