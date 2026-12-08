@@ -214,6 +214,11 @@ CREATE TABLE IF NOT EXISTS public.products (
   currency TEXT NOT NULL DEFAULT 'IDR' CHECK (currency IN ('IDR','USD')),
   min_stock NUMERIC(18,2) NOT NULL DEFAULT 0,
   max_stock NUMERIC(18,2) NOT NULL DEFAULT 0,
+  primary_supplier_id UUID REFERENCES public.suppliers(id) ON DELETE SET NULL,
+  moq NUMERIC(18,2) NOT NULL DEFAULT 1,
+  lead_time_days INTEGER,
+  stock_policy TEXT NOT NULL DEFAULT 'STOCKED'
+    CHECK (stock_policy IN ('STOCKED','NON_STOCK')),
   track_serial_or_expiry BOOLEAN NOT NULL DEFAULT FALSE,
   is_service BOOLEAN NOT NULL DEFAULT FALSE,
   warehouse_stocks JSONB NOT NULL DEFAULT '{}'::jsonb,
