@@ -40,7 +40,9 @@ import {
   computeBatchAlerts,
   computeProductValuationSummary,
   convertToIdr,
+  getProductLeadTimeDays,
   getTotalProductStock,
+  isIndentNonStockProduct,
   isLowStockProduct,
 } from '../models/erpLogic';
 import {
@@ -630,6 +632,8 @@ export function InventoryView({ erp }: { erp: ErpController }) {
       'Satuan',
       ...visibleWarehouses.map((w) => w.code),
       'Total',
+      'Kebijakan Stok',
+      'Lead Time (Hari)',
       'Min',
       'Maks',
       'Status',
@@ -637,15 +641,19 @@ export function InventoryView({ erp }: { erp: ErpController }) {
     const rows = picked.map((p) => {
       const total = getTotalProductStock(p);
       const low = isLowStockProduct(p);
+      const isIndent = isIndentNonStockProduct(p);
+      const leadDays = getProductLeadTimeDays(p);
       return [
         p.sku,
         p.name,
         p.uomCode,
         ...visibleWarehouses.map((w) => p.warehouseStocks[w.id] ?? 0),
         total,
+        isIndent ? 'Tidak Wajib Stok (Indent)' : 'Wajib Stok',
+        leadDays,
         p.minStock,
         p.maxStock,
-        low ? 'Low Stock' : 'Normal',
+        isIndent ? `Indent · LT ${leadDays} hr` : low ? 'Low Stock' : 'Normal',
       ];
     });
     const stamp = new Date().toISOString().slice(0, 10);

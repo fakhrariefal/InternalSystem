@@ -299,3 +299,83 @@ test('SQL migration 20261204000005_mrp_wizard_planning.sql defines MRP RPCs and 
   assert.equal(sql.includes('current_user_company_id'), false);
   assert.equal(sql.includes('MAX(po.supplier_id)'), false);
 });
+
+test('calculateMrpRecommendations sets minSafetyStock to 0 for NON_STOCK indent items and uses leadTimeDays on SO demand', () => {
+  const seed = createInitialSeedState();
+  const baseProd = seed.products.find((p) => !p.isService)!;
+  const whMain = seed.warehouses[0];
+
+  const indentNoDemand = {
+    ...baseProd,
+    id: 'prd_ind_ok',
+    sku: 'IND-01',
+    name: 'Pompa Indent 14 Hari',
+    stockPolicy: 'NON_STOCK' as const,
+    leadTimeDays: 14,
+    minStock: 25,
+    maxStock: 100,
+    moq: 1,
+    warehouseStocks: { [whMain.id]: 0 },
+  };
+  const indentWithSo = {
+    ...baseProd,
+    id: 'prd_ind_so',
+    sku: 'IND-02',
+    name: 'Motor Indent 10 Hari',
+    stockPolicy: 'NON_STOCK' as const,
+    leadTimeDays: 10,
+    minStock: 25,
+    maxStock: 100,
+    moq: 1,
+    warehouseStocks: { [whMain.id]: 0 },
+  };
+
+  const salesOrders: SalesOrder[] = [
+    {
+      ...seed.salesOrders[0],
+      id: 'so_indent_1',
+      soNumber: 'SO-2026-9501',
+      warehouseId: whMain.id,
+      warehouseName: whMain.name,
+      status: 'Confirmed',
+      dueDate: '2026-12-25',
+      items: [
+        {
+          productId: indentWithSo.id,
+          sku: indentWithSo.sku,
+          productName: indentWithSo.name,
+          uomCode: indentWithSo.uomCode,
+          qty: 3,
+          fulfilledQty: 0,
+          unitPrice: indentWithSo.sellPrice,
+          lineTotal: 3 * indentWithSo.sellPrice,
+        },
+      ],
+    },
+  ];
+
+  const recs = calculateMrpRecommendations({
+    products: [indentNoDemand, indentWithSo],
+    suppliers: seed.suppliers,
+    warehouses: seed.warehouses,
+    purchaseOrders: [],
+    salesOrders,
+    settings: seed.settings,
+    horizonEndDate: '2026-12-31',
+    warehouseId: whMain.id,
+    onlyShortage: false,
+    todayIso: '2026-12-10',
+  });
+
+  const noDemandRec = recs.find((r) => r.productId === indentNoDemand.id)!;
+  assert.equal(noDemandRec.minSafetyStock, 0);
+  assert.equal(noDemandRec.recommendedOrderQty, 0);
+  assert.equal(noDemandRec.urgencyStatus, 'OK');
+  assert.equal(noDemandRec.leadTimeDays, 14);
+
+  const withSoRec = recs.find((r) => r.productId === indentWithSo.id)!;
+  assert.equal(withSoRec.minSafetyStock, 0);
+  assert.equal(withSoRec.recommendedOrderQty, 3);
+  assert.equal(withSoRec.leadTimeDays, 10);
+  assert.equal(withSoRec.recommendedOrderDate, '2026-12-15');
+});

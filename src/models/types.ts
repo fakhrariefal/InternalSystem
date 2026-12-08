@@ -254,6 +254,8 @@ export interface Uom {
   createdAt: string;
 }
 
+export type ProductStockPolicy = 'STOCKED' | 'NON_STOCK';
+
 export interface Product {
   id: string;
   sku: string;
@@ -284,6 +286,7 @@ export interface Product {
   primarySupplierId?: string | null;
   moq?: number;
   leadTimeDays?: number;
+  stockPolicy?: ProductStockPolicy;
   trackSerialOrExpiry?: boolean;
   isService?: boolean;
   warehouseStocks: Record<string, number>;

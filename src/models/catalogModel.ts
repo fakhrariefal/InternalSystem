@@ -717,3 +717,105 @@ export function filterCatalogGroupsBySelectedIds(
   return filtered;
 }
 
+export interface BulkRfqFormValues {
+  name: string;
+  companyName: string;
+  whatsapp: string;
+  email: string;
+  notes: string;
+}
+
+export type BulkRfqFieldKey = 'name' | 'companyName' | 'whatsapp' | 'email';
+export type BulkRfqFieldErrors = Partial<Record<BulkRfqFieldKey, string>>;
+
+const EMAIL_SIMPLE_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function validateBulkRfqForm(values: BulkRfqFormValues): BulkRfqFieldErrors {
+  const errors: BulkRfqFieldErrors = {};
+
+  if ((values.name || '').trim().length < 2) {
+    errors.name = 'Nama lengkap wajib diisi (minimal 2 karakter).';
+  }
+
+  if ((values.companyName || '').trim().length < 2) {
+    errors.companyName = 'Nama perusahaan wajib diisi.';
+  }
+
+  const digits = (values.whatsapp || '').replace(/[^\d]/g, '');
+  if (!digits) {
+    errors.whatsapp = 'Nomor WhatsApp wajib diisi.';
+  } else if (digits.length < 9 || digits.length > 15) {
+    errors.whatsapp = 'Nomor WhatsApp harus 9–15 digit.';
+  }
+
+  const email = (values.email || '').trim();
+  if (!email) {
+    errors.email = 'Alamat email wajib diisi.';
+  } else if (!EMAIL_SIMPLE_REGEX.test(email)) {
+    errors.email = 'Format alamat email belum valid.';
+  }
+
+  return errors;
+}
+
+export function normalizeWhatsappPhoneForWaMe(phone?: string): string {
+  const digits = (phone || '').replace(/[^\d]/g, '');
+  if (!digits) return '622165182200';
+  if (digits.startsWith('0')) return `62${digits.slice(1)}`;
+  if (digits.startsWith('62')) return digits;
+  return digits;
+}
+
+export function buildBulkRfqWhatsappMessage(params: {
+  refCode: string;
+  recipientCompany: string;
+  sender: {
+    name: string;
+    companyName: string;
+    whatsapp: string;
+    email: string;
+    notes?: string;
+  };
+  items: Array<{
+    name: string;
+    brand?: string;
+    sku?: string;
+    unitLabel?: string;
+  }>;
+}): string {
+  const { refCode, recipientCompany, sender, items } = params;
+  const lines = [
+    `Halo Tim Sales ${recipientCompany},`,
+    `Saya ingin meminta penawaran resmi (${refCode}) untuk ${items.length} produk berikut:`,
+    '',
+    '*Daftar Produk Dipilih:*',
+    ...items.map((item, idx) => {
+      const meta = [item.brand, item.sku, item.unitLabel].filter(Boolean).join(' · ');
+      return `${idx + 1}. ${item.name}${meta ? ` (${meta})` : ''}`;
+    }),
+    '',
+    '*Data Pengirim:*',
+    `- Nama: ${sender.name}`,
+    `- Perusahaan: ${sender.companyName}`,
+    `- WhatsApp: ${sender.whatsapp}`,
+    `- Email: ${sender.email}`,
+  ];
+
+  const cleanNotes = (sender.notes || '').trim();
+  if (cleanNotes) {
+    lines.push('', `*Catatan:* ${cleanNotes}`);
+  }
+
+  lines.push('', 'Mohon informasi harga dan ketersediaannya. Terima kasih.');
+  return lines.join('\n');
+}
+
+export function buildBulkRfqWhatsappUrl(
+  targetPhone: string | undefined,
+  message: string
+): string {
+  const waPhone = normalizeWhatsappPhoneForWaMe(targetPhone);
+  return `https://wa.me/${waPhone}?text=${encodeURIComponent(message)}`;
+}
+
+

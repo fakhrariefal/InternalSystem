@@ -25,8 +25,11 @@ import {
   formatCurrency,
   getAgingBucket,
   getEffectiveTaxRatePercent,
+  getProductLeadTimeDays,
   getTotalProductStock,
   isCompanyPkp,
+  isIndentNonStockProduct,
+  isLowStockProduct,
 } from '../models/erpLogic';
 import { buildTableReportPrintDoc } from '../models/printDocumentModel';
 import { paginateItems } from '../models/erpUpgrades';
@@ -139,11 +142,22 @@ export function ReportsView({ erp }: { erp: ErpController }) {
       const qty = getTotalProductStock(p);
       const unitIdr = convertToIdr(p.buyPrice, p.currency, rate);
       const totalVal = qty * unitIdr;
+      const isIndent = isIndentNonStockProduct(p);
+      const leadDays = getProductLeadTimeDays(p);
+      const low = isLowStockProduct(p);
       return {
         SKU: p.sku,
         Produk: p.name,
         Kategori: p.categoryName || '-',
         Satuan: p.uomCode,
+        KebijakanStok: isIndent ? 'Tidak Wajib Stok (Indent)' : 'Wajib Stok',
+        LeadTimeHari: leadDays,
+        StatusStok: isIndent
+          ? `Indent · LT ${leadDays} hr`
+          : low
+            ? `Stok Kritis (Min ${p.minStock})`
+            : 'Stok Aman',
+        StatusTone: isIndent ? ('neutral' as const) : low ? ('warning' as const) : ('success' as const),
         TotalStok: qty,
         HargaBeliIDR: unitIdr,
         NilaiStokIDR: totalVal,
@@ -333,8 +347,8 @@ export function ReportsView({ erp }: { erp: ErpController }) {
       if (mode === 'csv') {
         exportTableToCsv(
           'Stock_Valuation_Terpilih',
-          ['SKU', 'Produk', 'Kategori', 'Satuan', 'Total Stok', 'Harga Beli (IDR)', 'Nilai Stok (IDR)'],
-          picked.map((r) => [r.SKU, r.Produk, r.Kategori, r.Satuan, r.TotalStok, r.HargaBeliIDR, r.NilaiStokIDR])
+          ['SKU', 'Produk', 'Kategori', 'Satuan', 'Kebijakan Stok', 'Lead Time (Hari)', 'Status Stok', 'Total Stok', 'Harga Beli (IDR)', 'Nilai Stok (IDR)'],
+          picked.map((r) => [r.SKU, r.Produk, r.Kategori, r.Satuan, r.KebijakanStok, r.LeadTimeHari, r.StatusStok, r.TotalStok, r.HargaBeliIDR, r.NilaiStokIDR])
         );
       } else {
         exportTableToExcel('Stock_Valuation_Terpilih', 'Stock Valuation', picked);
@@ -472,8 +486,8 @@ export function ReportsView({ erp }: { erp: ErpController }) {
     if (activeReport === 'valuation') {
       exportTableToCsv(
         'DomestiqHub_Stock_Valuation',
-        ['SKU', 'Produk', 'Kategori', 'Satuan', 'Total Stok', 'Harga Beli (IDR)', 'Nilai Stok (IDR)'],
-        valuationRows.map((r) => [r.SKU, r.Produk, r.Kategori, r.Satuan, r.TotalStok, r.HargaBeliIDR, r.NilaiStokIDR])
+        ['SKU', 'Produk', 'Kategori', 'Satuan', 'Kebijakan Stok', 'Lead Time (Hari)', 'Status Stok', 'Total Stok', 'Harga Beli (IDR)', 'Nilai Stok (IDR)'],
+        valuationRows.map((r) => [r.SKU, r.Produk, r.Kategori, r.Satuan, r.KebijakanStok, r.LeadTimeHari, r.StatusStok, r.TotalStok, r.HargaBeliIDR, r.NilaiStokIDR])
       );
     } else if (activeReport === 'movement') {
       exportTableToCsv(
@@ -730,11 +744,12 @@ export function ReportsView({ erp }: { erp: ErpController }) {
     > = {
       valuation: {
         title: 'Laporan Valuasi Stok (Stock Valuation Report)',
-        headers: ['SKU', 'Produk', 'Kategori', 'Stok', 'Harga Beli (IDR)', 'Total Nilai (IDR)'],
+        headers: ['SKU', 'Produk', 'Kebijakan & LT', 'Status', 'Stok', 'Harga Beli (IDR)', 'Total Nilai (IDR)'],
         rows: valuationRows.map((r) => [
           r.SKU,
           r.Produk,
-          r.Kategori,
+          `${r.KebijakanStok} (${r.LeadTimeHari} hr)`,
+          r.StatusStok,
           `${r.TotalStok} ${r.Satuan}`,
           formatCurrency(r.HargaBeliIDR),
           formatCurrency(r.NilaiStokIDR),
@@ -1029,6 +1044,10 @@ export function ReportsView({ erp }: { erp: ErpController }) {
                       </div>
                     </div>
                   </div>
+                  <StatusLabel status={r.StatusStok} tone={r.StatusTone} />
+                </div>
+                <div className="flex items-center justify-between text-[11px] text-slate-600">
+                  <span>{r.KebijakanStok} · LT {r.LeadTimeHari} hr</span>
                   <span className="font-mono font-bold text-[#0B1B3A]">
                     {r.TotalStok} {r.Satuan}
                   </span>
@@ -1405,7 +1424,8 @@ export function ReportsView({ erp }: { erp: ErpController }) {
                     </th>
                     <th className="py-3 px-3">SKU</th>
                     <th className="py-3 px-3">Produk</th>
-                    <th className="py-3 px-3">Kategori</th>
+                    <th className="py-3 px-3">Kebijakan &amp; Lead Time</th>
+                    <th className="py-3 px-3">Status Stok</th>
                     <th className="py-3 px-3 text-right">Total Stok</th>
                     <th className="py-3 px-3 text-right">Harga Beli (IDR)</th>
                     <th className="py-3 px-4 text-right">Nilai Valuasi (IDR)</th>
@@ -1422,8 +1442,19 @@ export function ReportsView({ erp }: { erp: ErpController }) {
                         />
                       </td>
                       <td className="py-2.5 px-3 font-mono">{r.SKU}</td>
-                      <td className="py-2.5 px-3 font-medium">{r.Produk}</td>
-                      <td className="py-2.5 px-3 text-slate-500">{r.Kategori}</td>
+                      <td className="py-2.5 px-3">
+                        <div className="font-medium text-slate-900">{r.Produk}</div>
+                        <div className="text-[11px] text-slate-500">{r.Kategori}</div>
+                      </td>
+                      <td className="py-2.5 px-3 text-slate-600">
+                        <div>{r.KebijakanStok}</div>
+                        <div className="text-[11px] text-slate-500 tabular-nums">
+                          Lead Time: {r.LeadTimeHari} hari
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <StatusLabel status={r.StatusStok} tone={r.StatusTone} />
+                      </td>
                       <td className="py-2.5 px-3 text-right font-mono tabular-nums">
                         {r.TotalStok} {r.Satuan}
                       </td>

@@ -9,6 +9,7 @@ import {
   FileDown,
   Mail,
   MapPin,
+  MessageCircle,
   PackageCheck,
   Phone,
   Plus,
@@ -23,12 +24,14 @@ import {
   Truck,
   X,
 } from 'lucide-react';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { CatalogProductImage } from '../components/CatalogProductImage';
 import { Button, Input, NativeSelect, Textarea } from '../components/ui/primitives';
 import { cn } from '../lib/utils';
 import {
+  buildBulkRfqWhatsappMessage,
+  buildBulkRfqWhatsappUrl,
   buildPublicCatalogUrl,
   CATALOG_VALUE_PILLARS,
   countSelectedInCategory,
@@ -42,6 +45,8 @@ import {
   groupCatalogByCategories,
   toggleCatalogCategorySelection,
   toggleCatalogSelectionId,
+  validateBulkRfqForm,
+  type BulkRfqFieldKey,
   type PublicCatalogSnapshot,
 } from '../models/catalogModel';
 import { sanitizeRichHtml } from '../models/richTextSanitizer';
@@ -59,7 +64,8 @@ interface QuoteSubmissionRecord {
   refCode: string;
   name: string;
   companyName: string;
-  contact: string;
+  whatsapp: string;
+  email: string;
   notes: string;
   submittedAt: string;
   items: Array<{
@@ -99,13 +105,17 @@ export function PublicCatalogView({
   const [exportingPdf, setExportingPdf] = useState(false);
   const [copiedContact, setCopiedContact] = useState(false);
 
-  // Unified Request Quote Form State
+  // Unified Request Quote Form State (5 minimal fields + real-time validation)
   const [quoteName, setQuoteName] = useState('');
   const [quoteCompany, setQuoteCompany] = useState('');
-  const [quoteContact, setQuoteContact] = useState('');
+  const [quoteWhatsapp, setQuoteWhatsapp] = useState('');
+  const [quoteEmail, setQuoteEmail] = useState('');
   const [quoteNotes, setQuoteNotes] = useState('');
+  const [quoteTouched, setQuoteTouched] = useState<Partial<Record<BulkRfqFieldKey, boolean>>>({});
+  const [quoteSubmitAttempted, setQuoteSubmitAttempted] = useState(false);
   const [quoteFormError, setQuoteFormError] = useState<string | null>(null);
   const [submittedQuote, setSubmittedQuote] = useState<QuoteSubmissionRecord | null>(null);
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
 
   // Client interactive selection
   const [selectedIds, setSelectedIds] = useState<string[]>(() => {
@@ -121,6 +131,25 @@ export function PublicCatalogView({
       return [];
     }
   });
+
+  useEffect(() => {
+    if (!rfqModalOpen || submittedQuote) return;
+    const raf = window.requestAnimationFrame(() => {
+      nameInputRef.current?.focus();
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [rfqModalOpen, submittedQuote]);
+
+  useEffect(() => {
+    if (!rfqModalOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setRfqModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [rfqModalOpen]);
 
   const openDetailPopup = (item: CatalogItem) => {
     setDetailItem(item);
@@ -350,52 +379,83 @@ export function PublicCatalogView({
     toast.info('Semua pilihan produk dihapus.');
   };
 
+  const quoteErrors = useMemo(
+    () =>
+      validateBulkRfqForm({
+        name: quoteName,
+        companyName: quoteCompany,
+        whatsapp: quoteWhatsapp,
+        email: quoteEmail,
+        notes: quoteNotes,
+      }),
+    [quoteCompany, quoteEmail, quoteName, quoteNotes, quoteWhatsapp]
+  );
+
   const openRfqModal = (ensureItemId?: string) => {
     if (ensureItemId && !selectedSet.has(ensureItemId)) {
       setSelectedIds((prev) => toggleCatalogSelectionId(prev, ensureItemId));
     }
+    setQuoteTouched({});
+    setQuoteSubmitAttempted(false);
     setQuoteFormError(null);
     setSubmittedQuote(null);
     setDrawerOpen(false);
     setRfqModalOpen(true);
   };
 
-  const buildQuotePlainText = (rec: QuoteSubmissionRecord) => {
-    const lines = [
-      `Permintaan Penawaran B2B (${rec.refCode})`,
-      `Kepada: ${company.companyName}`,
-      `Nama: ${rec.name}`,
-      rec.companyName ? `Perusahaan: ${rec.companyName}` : '',
-      `Kontak (WA/Email): ${rec.contact}`,
-      '',
-      `Daftar Produk Diminta (${rec.items.length} item):`,
-      ...rec.items.map((it, idx) => {
-        const parts = [it.brand, it.sku, it.unitLabel].filter(Boolean).join(' · ');
-        return `${idx + 1}. ${it.name}${parts ? ` (${parts})` : ''}`;
-      }),
-      '',
-      rec.notes ? `Catatan: ${rec.notes}` : '',
-    ].filter((l, idx, arr) => !(l === '' && arr[idx - 1] === ''));
-    return lines.join('\n');
+  const handleMarkFieldTouched = (field: BulkRfqFieldKey) => {
+    setQuoteTouched((prev) => (prev[field] ? prev : { ...prev, [field]: true }));
   };
+
+  const buildQuotePlainText = (rec: QuoteSubmissionRecord) =>
+    buildBulkRfqWhatsappMessage({
+      refCode: rec.refCode,
+      recipientCompany: company.companyName,
+      sender: {
+        name: rec.name,
+        companyName: rec.companyName,
+        whatsapp: rec.whatsapp,
+        email: rec.email,
+        notes: rec.notes,
+      },
+      items: rec.items,
+    });
 
   const handleSubmitQuoteRequest = (e: React.FormEvent) => {
     e.preventDefault();
+    setQuoteSubmitAttempted(true);
+    setQuoteTouched({ name: true, companyName: true, whatsapp: true, email: true });
+
     const cleanName = quoteName.trim();
     const cleanCompany = quoteCompany.trim();
-    const cleanContact = quoteContact.trim();
+    const cleanWhatsapp = quoteWhatsapp.trim();
+    const cleanEmail = quoteEmail.trim();
     const cleanNotes = quoteNotes.trim();
 
     if (selectedItemsList.length === 0) {
       setQuoteFormError('Pilih minimal 1 produk sebelum mengirim permintaan penawaran.');
       return;
     }
-    if (!cleanName) {
-      setQuoteFormError('Nama lengkap wajib diisi.');
-      return;
-    }
-    if (!cleanContact) {
-      setQuoteFormError('Nomor WhatsApp atau alamat Email wajib diisi agar tim kami dapat membalas.');
+
+    const errors = validateBulkRfqForm({
+      name: cleanName,
+      companyName: cleanCompany,
+      whatsapp: cleanWhatsapp,
+      email: cleanEmail,
+      notes: cleanNotes,
+    });
+
+    if (Object.keys(errors).length > 0) {
+      setQuoteFormError('Mohon lengkapi seluruh kolom wajib dengan format yang benar.');
+      if (errors.name) {
+        nameInputRef.current?.focus();
+      } else if (errors.companyName) {
+        document.getElementById('rfq-company-input')?.focus();
+      } else if (errors.whatsapp) {
+        document.getElementById('rfq-whatsapp-input')?.focus();
+      } else if (errors.email) {
+        document.getElementById('rfq-email-input')?.focus();
+      }
       return;
     }
 
@@ -407,7 +467,8 @@ export function PublicCatalogView({
       refCode: `RFQ-${datePart}-${seq}`,
       name: cleanName,
       companyName: cleanCompany,
-      contact: cleanContact,
+      whatsapp: cleanWhatsapp,
+      email: cleanEmail,
       notes: cleanNotes,
       submittedAt: now.toLocaleString('id-ID'),
       items: selectedItemsList.map((it) => ({
@@ -494,11 +555,12 @@ export function PublicCatalogView({
     const subject = label
       ? `Permintaan Penawaran Katalog - ${label}`
       : `Permintaan Penawaran Produk E-Katalog (${selectedItemsList.length} Item)`;
+    const contactParts = [quoteWhatsapp.trim(), quoteEmail.trim()].filter(Boolean).join(' / ');
     const lines = [
       `Halo Tim Sales ${company.companyName},`,
       '',
       quoteName.trim()
-        ? `Perkenalkan saya ${quoteName.trim()}${quoteCompany.trim() ? ` dari ${quoteCompany.trim()}` : ''}${quoteContact.trim() ? ` (${quoteContact.trim()})` : ''}.`
+        ? `Perkenalkan saya ${quoteName.trim()}${quoteCompany.trim() ? ` dari ${quoteCompany.trim()}` : ''}${contactParts ? ` (${contactParts})` : ''}.`
         : 'Mohon informasi ketersediaan dan penawaran resmi untuk daftar item berikut:',
       '',
       ...selectedItemsList.map((item, idx) => {
@@ -513,7 +575,16 @@ export function PublicCatalogView({
       .filter((l, idx, arr) => !(l === '' && arr[idx - 1] === ''))
       .join('\n');
     return `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(lines)}`;
-  }, [company.companyName, company.email, quoteCompany, quoteContact, quoteName, quoteNotes, selectedItemsList]);
+  }, [
+    company.companyName,
+    company.email,
+    quoteCompany,
+    quoteEmail,
+    quoteName,
+    quoteNotes,
+    quoteWhatsapp,
+    selectedItemsList,
+  ]);
 
   return (
     <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#F4F7FB] text-[#0B1B3A] flex flex-col">
@@ -1127,10 +1198,10 @@ export function PublicCatalogView({
         </div>
       )}
 
-      {/* Unified Multi-Product Request Quote Modal */}
+      {/* Fast Bulk Request Quote Drawer (Bottom Sheet on Mobile, Side Drawer on Desktop) */}
       {rfqModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1B3A]/70 backdrop-blur-[1px] p-3 sm:p-4"
+          className="fixed inset-0 z-50 flex items-end sm:items-stretch sm:justify-end bg-[#0B1B3A]/70 backdrop-blur-[1px]"
           role="dialog"
           aria-modal="true"
           aria-label="Form Permintaan Penawaran"
@@ -1138,149 +1209,242 @@ export function PublicCatalogView({
           onClick={() => setRfqModalOpen(false)}
         >
           <div
-            className="bg-white rounded-xl border border-slate-200 shadow-2xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden"
+            className="bg-white w-full h-[94dvh] rounded-t-2xl sm:h-full sm:max-w-[540px] sm:rounded-none sm:rounded-l-2xl border-t sm:border-t-0 sm:border-l border-slate-200 shadow-2xl flex flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-3 shrink-0">
-              <div>
-                <h2 className="text-base font-bold text-[#0B1B3A]">
-                  Minta Penawaran Resmi ({selectedItemsList.length} Produk)
+            {/* Mobile Sheet Handle */}
+            <div className="sm:hidden flex justify-center pt-2 pb-0.5 shrink-0">
+              <span className="h-1 w-10 rounded-full bg-slate-300" aria-hidden="true" />
+            </div>
+
+            {/* Header */}
+            <div className="px-4 sm:px-5 py-3 border-b border-slate-200 flex items-start justify-between gap-3 shrink-0 bg-white">
+              <div className="min-w-0">
+                <h2 className="text-base sm:text-lg font-bold text-[#0B1B3A] leading-tight tabular-nums">
+                  {submittedQuote
+                    ? `Permintaan Penawaran Siap (${submittedQuote.items.length} produk)`
+                    : `Minta Penawaran (${selectedItemsList.length} produk)`}
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Satu formulir untuk seluruh produk yang Anda centang di katalog.
+                  Semua produk yang dipilih akan dikirim dalam 1 permintaan
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setRfqModalOpen(false)}
                 aria-label="Tutup form permintaan penawaran"
-                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+                className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-[#0B1B3A] cursor-pointer shrink-0"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
             {submittedQuote ? (
-              <div className="flex-1 overflow-y-auto p-5 space-y-4">
-                <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-4 space-y-2">
-                  <div className="flex items-center gap-2 text-emerald-800 font-bold text-sm">
-                    <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
-                    <span>Permintaan Penawaran Siap Dikirim · {submittedQuote.refCode}</span>
-                  </div>
-                  <p className="text-xs text-emerald-900">
-                    Terima kasih <strong>{submittedQuote.name}</strong>
-                    {submittedQuote.companyName ? ` (${submittedQuote.companyName})` : ''}. Ringkasan untuk{' '}
-                    <strong>{submittedQuote.items.length} produk</strong> telah disusun ke kontak Anda ({submittedQuote.contact}).
-                  </p>
-                </div>
-
-                <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-4 space-y-2 text-xs">
-                  <div className="font-bold text-[#0B1B3A]">Produk dalam Permintaan Ini:</div>
-                  <ol className="space-y-1.5 list-decimal pl-4 text-slate-700">
-                    {submittedQuote.items.map((it) => (
-                      <li key={it.id}>
-                        <span className="font-semibold text-[#0B1B3A]">{it.name}</span>
-                        {it.brand ? ` · ${it.brand}` : ''}
-                        {it.sku ? ` (${it.sku})` : ''}
-                      </li>
-                    ))}
-                  </ol>
-                  {submittedQuote.notes && (
-                    <div className="pt-2 border-t border-slate-200 text-slate-600">
-                      <span className="font-semibold text-[#0B1B3A]">Catatan: </span>
-                      {submittedQuote.notes}
-                    </div>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2 pt-1">
-                  <a
-                    href={selectionInquiryMailto}
-                    className="min-h-[38px] px-4 py-2 rounded-lg bg-[#0B1B3A] text-white text-xs font-semibold hover:bg-[#162d5c] inline-flex items-center gap-1.5"
-                  >
-                    <Mail className="h-3.5 w-3.5" />
-                    <span>Kirim via Email Sales</span>
-                  </a>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={async () => {
-                      const text = buildQuotePlainText(submittedQuote);
-                      if (navigator.clipboard?.writeText) {
-                        await navigator.clipboard.writeText(text);
-                        toast.success('Ringkasan permintaan penawaran disalin.');
-                      }
-                    }}
-                  >
-                    <Copy className="h-3.5 w-3.5" />
-                    <span>Salin Teks Request</span>
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="gold"
-                    size="sm"
-                    disabled={exportingPdf}
-                    onClick={() => void handleDownloadPdf('selected')}
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                    <span>Unduh PDF Pilihan</span>
-                  </Button>
-                </div>
-              </div>
-            ) : (
-              <form onSubmit={handleSubmitQuoteRequest} className="flex-1 flex flex-col overflow-hidden">
-                <div className="flex-1 overflow-y-auto p-5 space-y-4">
-                  {/* Selected Items Summary Strip */}
-                  <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-3 space-y-2">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-bold text-[#0B1B3A]">
-                        Produk Dipilih ({selectedItemsList.length})
-                      </span>
-                      {selectedItemsList.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={handleClearSelection}
-                          className="text-rose-600 hover:underline font-medium cursor-pointer"
-                        >
-                          Hapus Semua
-                        </button>
-                      )}
-                    </div>
-                    {selectedItemsList.length === 0 ? (
-                      <div className="text-xs text-slate-500 py-2">
-                        Belum ada produk dipilih. Centang produk dari katalog terlebih dahulu.
+              (() => {
+                const whatsappMessage = buildQuotePlainText(submittedQuote);
+                const whatsappUrl = buildBulkRfqWhatsappUrl(company.phone, whatsappMessage);
+                return (
+                  <div className="flex-1 flex flex-col overflow-hidden">
+                    <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+                      {/* Success Confirmation Banner */}
+                      <div
+                        data-testid="rfq-success-state"
+                        className="rounded-xl bg-emerald-50 border border-emerald-200 p-4 space-y-2"
+                      >
+                        <div className="flex items-center gap-2 text-emerald-800 font-bold text-sm">
+                          <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
+                          <span>Permintaan Penawaran Siap Dikirim</span>
+                        </div>
+                        <p className="text-xs text-emerald-900 leading-relaxed">
+                          Referensi <span className="font-mono font-bold">{submittedQuote.refCode}</span> untuk{' '}
+                          <strong>{submittedQuote.items.length} produk</strong> sudah dirangkum. Lanjutkan lewat WhatsApp agar tim sales langsung memproses harga terbaik untuk{' '}
+                          <strong>{submittedQuote.companyName}</strong>.
+                        </p>
                       </div>
-                    ) : (
-                      <ul className="max-h-36 overflow-y-auto divide-y divide-slate-200 bg-white rounded-lg border border-slate-200">
-                        {selectedItemsList.map((item) => (
+
+                      {/* Sender Summary */}
+                      <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-1.5 text-xs">
+                        <div className="font-bold text-[#0B1B3A]">Data Pengirim</div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 text-slate-600">
+                          <div>
+                            <span className="text-slate-400">Nama: </span>
+                            <span className="font-semibold text-[#0B1B3A]">{submittedQuote.name}</span>
+                          </div>
+                          <div>
+                            <span className="text-slate-400">Perusahaan: </span>
+                            <span className="font-semibold text-[#0B1B3A]">{submittedQuote.companyName}</span>
+                          </div>
+                          <div>
+                            <span className="text-slate-400">WhatsApp: </span>
+                            <span className="font-mono font-medium text-[#0B1B3A]">{submittedQuote.whatsapp}</span>
+                          </div>
+                          <div>
+                            <span className="text-slate-400">Email: </span>
+                            <span className="font-medium text-[#0B1B3A]">{submittedQuote.email}</span>
+                          </div>
+                        </div>
+                        {submittedQuote.notes && (
+                          <div className="pt-1.5 mt-1.5 border-t border-slate-100 text-slate-600">
+                            <span className="text-slate-400">Catatan: </span>
+                            <span className="text-[#0B1B3A]">{submittedQuote.notes}</span>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Submitted Products List */}
+                      <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-3.5 space-y-2 text-xs">
+                        <div className="flex items-center justify-between">
+                          <span className="font-bold text-[#0B1B3A]">
+                            Daftar Produk ({submittedQuote.items.length} item)
+                          </span>
+                        </div>
+                        <ol className="max-h-48 overflow-y-auto space-y-1.5 list-decimal pl-4 text-slate-700">
+                          {submittedQuote.items.map((it) => (
+                            <li key={it.id}>
+                              <span className="font-semibold text-[#0B1B3A]">{it.name}</span>
+                              {it.brand ? ` · ${it.brand}` : ''}
+                            </li>
+                          ))}
+                        </ol>
+                      </div>
+                    </div>
+
+                    {/* Sticky Success Actions */}
+                    <div className="p-4 sm:px-5 border-t border-slate-200 bg-slate-50 space-y-2.5 shrink-0">
+                      <a
+                        href={whatsappUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        data-testid="rfq-continue-whatsapp"
+                        className="w-full min-h-[44px] px-4 py-2.5 rounded-lg bg-[#16A34A] hover:bg-[#15803D] text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors shadow-xs"
+                      >
+                        <MessageCircle className="h-4 w-4 shrink-0" />
+                        <span>Lanjut via WhatsApp</span>
+                      </a>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={async () => {
+                              if (navigator.clipboard?.writeText) {
+                                await navigator.clipboard.writeText(whatsappMessage);
+                                toast.success('Pesan penawaran disalin ke clipboard.');
+                              }
+                            }}
+                            className="bg-white gap-1"
+                          >
+                            <Copy className="h-3.5 w-3.5" />
+                            <span>Salin Pesan</span>
+                          </Button>
+                          <a
+                            href={selectionInquiryMailto}
+                            className="min-h-[34px] px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-[#0B1B3A] hover:bg-slate-100 inline-flex items-center gap-1"
+                          >
+                            <Mail className="h-3.5 w-3.5" />
+                            <span>Email</span>
+                          </a>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={exportingPdf}
+                            onClick={() => void handleDownloadPdf('selected')}
+                            className="bg-white gap-1"
+                          >
+                            <Download className="h-3.5 w-3.5" />
+                            <span>PDF</span>
+                          </Button>
+                        </div>
+
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setRfqModalOpen(false)}
+                        >
+                          Kembali ke Katalog
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()
+            ) : (
+              <form
+                onSubmit={handleSubmitQuoteRequest}
+                noValidate
+                className="flex-1 flex flex-col overflow-hidden"
+              >
+                {/* Pinned Scrollable Summary of Selected Products (Always Visible) */}
+                <div
+                  data-testid="rfq-selected-products-summary"
+                  className="px-4 sm:px-5 py-2.5 bg-[#F8FAFC] border-b border-slate-200 space-y-2 shrink-0"
+                >
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-bold text-[#0B1B3A] tabular-nums">
+                      Total {selectedItemsList.length} produk dipilih
+                    </span>
+                    {selectedItemsList.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleClearSelection}
+                        className="text-[11px] font-semibold text-rose-600 hover:underline cursor-pointer"
+                      >
+                        Hapus Semua
+                      </button>
+                    )}
+                  </div>
+
+                  {selectedItemsList.length === 0 ? (
+                    <div className="rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2.5 text-xs text-slate-500">
+                      Belum ada produk dipilih. Tutup form ini dan centang produk yang ingin ditanyakan.
+                    </div>
+                  ) : (
+                    <ul className="max-h-[140px] sm:max-h-[176px] overflow-y-auto divide-y divide-slate-100 bg-white rounded-lg border border-slate-200">
+                      {selectedItemsList.map((item) => {
+                        const gallery = getItemGalleryImages(item);
+                        return (
                           <li
                             key={item.id}
-                            className="px-3 py-2 flex items-center justify-between gap-2 text-xs"
+                            className="px-2.5 py-1.5 flex items-center gap-2.5 text-xs"
                           >
-                            <div className="min-w-0">
+                            <div className="w-9 h-9 shrink-0 rounded-md overflow-hidden border border-slate-200 bg-slate-50">
+                              <CatalogProductImage
+                                src={gallery[0] || item.imageUrl}
+                                alt={item.name}
+                                categoryName={item.categoryName}
+                                aspectClassName="aspect-square"
+                                compact
+                              />
+                            </div>
+                            <div className="min-w-0 flex-1">
                               <div className="font-semibold text-[#0B1B3A] truncate">
                                 {item.name}
                               </div>
                               <div className="text-[11px] text-slate-500 truncate">
-                                {[item.brand, item.sku, item.unitLabel].filter(Boolean).join(' · ') ||
-                                  item.categoryName}
+                                {item.brand || item.categoryName}
                               </div>
                             </div>
                             <button
                               type="button"
                               onClick={() => handleToggleItem(item.id)}
                               aria-label={`Hapus ${item.name} dari penawaran`}
-                              className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer shrink-0"
+                              className="min-h-[28px] min-w-[28px] inline-flex items-center justify-center rounded-md text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer shrink-0"
                             >
                               <X className="h-3.5 w-3.5" />
                             </button>
                           </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </div>
 
+                {/* Minimal 5-Field Sender Form */}
+                <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3">
                   {quoteFormError && (
                     <div
                       role="alert"
@@ -1294,101 +1458,194 @@ export function PublicCatalogView({
                     <div>
                       <label
                         htmlFor="rfq-name-input"
-                        className="block text-xs font-semibold text-slate-700 mb-1"
+                        className="block text-xs font-semibold text-[#0B1B3A] mb-1"
                       >
-                        Nama Lengkap <span className="text-rose-600">*</span>
+                        Nama <span className="text-rose-600">*</span>
                       </label>
                       <Input
+                        ref={nameInputRef}
                         id="rfq-name-input"
                         value={quoteName}
-                        onChange={(e) => setQuoteName(e.target.value)}
+                        autoComplete="name"
+                        onChange={(e) => {
+                          setQuoteName(e.target.value);
+                          if (!quoteTouched.name) handleMarkFieldTouched('name');
+                          if (quoteFormError) setQuoteFormError(null);
+                        }}
+                        onBlur={() => handleMarkFieldTouched('name')}
                         placeholder="Contoh: Budi Santoso"
-                        className="text-xs sm:text-sm"
+                        aria-invalid={Boolean(
+                          (quoteTouched.name || quoteSubmitAttempted) && quoteErrors.name
+                        )}
+                        className={cn(
+                          'h-9 min-h-[38px] md:min-h-[38px] text-xs sm:text-sm',
+                          (quoteTouched.name || quoteSubmitAttempted) &&
+                            quoteErrors.name &&
+                            'border-rose-400 focus-visible:ring-rose-400'
+                        )}
                       />
+                      {(quoteTouched.name || quoteSubmitAttempted) && quoteErrors.name && (
+                        <p className="mt-1 text-[11px] font-medium text-rose-600">
+                          {quoteErrors.name}
+                        </p>
+                      )}
                     </div>
+
                     <div>
                       <label
                         htmlFor="rfq-company-input"
-                        className="block text-xs font-semibold text-slate-700 mb-1"
+                        className="block text-xs font-semibold text-[#0B1B3A] mb-1"
                       >
-                        Nama Perusahaan
+                        Nama Perusahaan <span className="text-rose-600">*</span>
                       </label>
                       <Input
                         id="rfq-company-input"
                         value={quoteCompany}
-                        onChange={(e) => setQuoteCompany(e.target.value)}
+                        autoComplete="organization"
+                        onChange={(e) => {
+                          setQuoteCompany(e.target.value);
+                          if (!quoteTouched.companyName) handleMarkFieldTouched('companyName');
+                          if (quoteFormError) setQuoteFormError(null);
+                        }}
+                        onBlur={() => handleMarkFieldTouched('companyName')}
                         placeholder="Contoh: PT Konstruksi Nusantara"
-                        className="text-xs sm:text-sm"
+                        aria-invalid={Boolean(
+                          (quoteTouched.companyName || quoteSubmitAttempted) &&
+                            quoteErrors.companyName
+                        )}
+                        className={cn(
+                          'h-9 min-h-[38px] md:min-h-[38px] text-xs sm:text-sm',
+                          (quoteTouched.companyName || quoteSubmitAttempted) &&
+                            quoteErrors.companyName &&
+                            'border-rose-400 focus-visible:ring-rose-400'
+                        )}
                       />
+                      {(quoteTouched.companyName || quoteSubmitAttempted) &&
+                        quoteErrors.companyName && (
+                          <p className="mt-1 text-[11px] font-medium text-rose-600">
+                            {quoteErrors.companyName}
+                          </p>
+                        )}
                     </div>
                   </div>
 
-                  <div>
-                    <label
-                      htmlFor="rfq-contact-input"
-                      className="block text-xs font-semibold text-slate-700 mb-1"
-                    >
-                      WhatsApp / Email <span className="text-rose-600">*</span>
-                    </label>
-                    <Input
-                      id="rfq-contact-input"
-                      value={quoteContact}
-                      onChange={(e) => setQuoteContact(e.target.value)}
-                      placeholder="Contoh: 0812-3456-7890 atau procurement@perusahaan.co.id"
-                      className="text-xs sm:text-sm"
-                    />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label
+                        htmlFor="rfq-whatsapp-input"
+                        className="block text-xs font-semibold text-[#0B1B3A] mb-1"
+                      >
+                        Nomor WhatsApp <span className="text-rose-600">*</span>
+                      </label>
+                      <Input
+                        id="rfq-whatsapp-input"
+                        type="tel"
+                        inputMode="tel"
+                        autoComplete="tel"
+                        value={quoteWhatsapp}
+                        onChange={(e) => {
+                          setQuoteWhatsapp(e.target.value);
+                          if (!quoteTouched.whatsapp) handleMarkFieldTouched('whatsapp');
+                          if (quoteFormError) setQuoteFormError(null);
+                        }}
+                        onBlur={() => handleMarkFieldTouched('whatsapp')}
+                        placeholder="Contoh: 0812-3456-7890"
+                        aria-invalid={Boolean(
+                          (quoteTouched.whatsapp || quoteSubmitAttempted) &&
+                            quoteErrors.whatsapp
+                        )}
+                        className={cn(
+                          'h-9 min-h-[38px] md:min-h-[38px] text-xs sm:text-sm',
+                          (quoteTouched.whatsapp || quoteSubmitAttempted) &&
+                            quoteErrors.whatsapp &&
+                            'border-rose-400 focus-visible:ring-rose-400'
+                        )}
+                      />
+                      {(quoteTouched.whatsapp || quoteSubmitAttempted) &&
+                        quoteErrors.whatsapp && (
+                          <p className="mt-1 text-[11px] font-medium text-rose-600">
+                            {quoteErrors.whatsapp}
+                          </p>
+                        )}
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="rfq-email-input"
+                        className="block text-xs font-semibold text-[#0B1B3A] mb-1"
+                      >
+                        Email <span className="text-rose-600">*</span>
+                      </label>
+                      <Input
+                        id="rfq-email-input"
+                        type="email"
+                        inputMode="email"
+                        autoComplete="email"
+                        value={quoteEmail}
+                        onChange={(e) => {
+                          setQuoteEmail(e.target.value);
+                          if (!quoteTouched.email) handleMarkFieldTouched('email');
+                          if (quoteFormError) setQuoteFormError(null);
+                        }}
+                        onBlur={() => handleMarkFieldTouched('email')}
+                        placeholder="Contoh: procurement@perusahaan.co.id"
+                        aria-invalid={Boolean(
+                          (quoteTouched.email || quoteSubmitAttempted) && quoteErrors.email
+                        )}
+                        className={cn(
+                          'h-9 min-h-[38px] md:min-h-[38px] text-xs sm:text-sm',
+                          (quoteTouched.email || quoteSubmitAttempted) &&
+                            quoteErrors.email &&
+                            'border-rose-400 focus-visible:ring-rose-400'
+                        )}
+                      />
+                      {(quoteTouched.email || quoteSubmitAttempted) && quoteErrors.email && (
+                        <p className="mt-1 text-[11px] font-medium text-rose-600">
+                          {quoteErrors.email}
+                        </p>
+                      )}
+                    </div>
                   </div>
 
                   <div>
                     <label
                       htmlFor="rfq-notes-input"
-                      className="block text-xs font-semibold text-slate-700 mb-1"
+                      className="block text-xs font-semibold text-[#0B1B3A] mb-1"
                     >
-                      Catatan Kebutuhan (Estimasi Qty, Lokasi Pengiriman, dll.)
+                      Catatan <span className="font-normal text-slate-400">(opsional)</span>
                     </label>
                     <Textarea
                       id="rfq-notes-input"
+                      rows={2}
                       value={quoteNotes}
                       onChange={(e) => setQuoteNotes(e.target.value)}
-                      placeholder="Contoh: Butuh estimasi qty 50 set per item, kirim ke Cikarang minggu depan."
-                      className="min-h-[76px] text-xs sm:text-sm"
+                      placeholder="Contoh: Estimasi qty 50 set per item, butuh penawaran minggu ini & dikirim ke Cikarang."
+                      className="min-h-[64px] text-xs sm:text-sm"
                     />
                   </div>
                 </div>
 
-                <div className="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2 shrink-0">
+                {/* Sticky Action Buttons */}
+                <div className="px-4 sm:px-5 py-3 border-t border-slate-200 bg-slate-50 flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2 shrink-0">
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
-                    disabled={exportingPdf || selectedItemsList.length === 0}
-                    onClick={() => void handleDownloadPdf('selected')}
-                    className="bg-white"
+                    onClick={() => setRfqModalOpen(false)}
+                    className="w-full sm:w-auto min-h-[40px] sm:min-h-[38px] bg-white"
                   >
-                    <Download className="h-3.5 w-3.5" />
-                    <span>Unduh PDF Pilihan</span>
+                    Batal
                   </Button>
-
-                  <div className="flex items-center gap-2">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setRfqModalOpen(false)}
-                    >
-                      Batal
-                    </Button>
-                    <Button
-                      type="submit"
-                      variant="gold"
-                      size="sm"
-                      disabled={selectedItemsList.length === 0}
-                      className="gap-1.5"
-                    >
-                      <Send className="h-3.5 w-3.5" />
-                      <span>Kirim Permintaan ({selectedItemsList.length})</span>
-                    </Button>
-                  </div>
+                  <Button
+                    type="submit"
+                    variant="gold"
+                    size="sm"
+                    disabled={selectedItemsList.length === 0}
+                    className="w-full sm:w-auto min-h-[42px] sm:min-h-[38px] gap-1.5 font-bold"
+                  >
+                    <Send className="h-3.5 w-3.5" />
+                    <span>Kirim Permintaan Penawaran</span>
+                  </Button>
                 </div>
               </form>
             )}

@@ -20,8 +20,35 @@ export function getTotalProductStock(product: Product): number {
   );
 }
 
+export function isStockRequiredProduct(
+  product: Pick<Product, 'isService' | 'stockPolicy'>
+): boolean {
+  return !product.isService && product.stockPolicy !== 'NON_STOCK';
+}
+
+export function isIndentNonStockProduct(
+  product: Pick<Product, 'isService' | 'stockPolicy'>
+): boolean {
+  return !product.isService && product.stockPolicy === 'NON_STOCK';
+}
+
+export function getProductLeadTimeDays(
+  product: Pick<Product, 'leadTimeDays'>,
+  fallbackDays: number = 7
+): number {
+  if (
+    product.leadTimeDays !== undefined &&
+    product.leadTimeDays !== null &&
+    Number.isFinite(Number(product.leadTimeDays)) &&
+    Number(product.leadTimeDays) >= 0
+  ) {
+    return Math.round(Number(product.leadTimeDays));
+  }
+  return fallbackDays;
+}
+
 export function isLowStockProduct(product: Product): boolean {
-  if (product.isService) return false;
+  if (!isStockRequiredProduct(product)) return false;
   return product.active && getTotalProductStock(product) <= product.minStock;
 }
 

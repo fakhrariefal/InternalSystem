@@ -7,7 +7,13 @@ import { Button, Card, CardContent, Input, StatusLabel, TabsContent } from '../.
 import type { ErpController } from '../../../controllers/useErpController';
 import { useI18n } from '../../../lib/i18n';
 import { getCategoryPathLabels } from '../../../models/catalogModel';
-import { formatCurrency, getTotalProductStock, isLowStockProduct } from '../../../models/erpLogic';
+import {
+  formatCurrency,
+  getProductLeadTimeDays,
+  getTotalProductStock,
+  isIndentNonStockProduct,
+  isLowStockProduct,
+} from '../../../models/erpLogic';
 import type { CatalogCategory, Product } from '../../../models/types';
 import { exportTableToCsv } from '../../../services/exportService';
 import type { MasterBulkSelection, PaginationSummary } from './masterDataShared';
@@ -200,7 +206,7 @@ export function ProductTable({
               const picked = products.filter((p) => selection.isSelected(p.id));
               exportTableToCsv(
                 'Master_Produk_Terpilih',
-                ['SKU', 'Nama Produk', 'Kategori', 'Satuan', 'Mata Uang', 'Harga Beli', 'Harga Jual', 'Total Stok'],
+                ['SKU', 'Nama Produk', 'Kategori', 'Satuan', 'Mata Uang', 'Harga Beli', 'Harga Jual', 'Total Stok', 'Kebijakan Stok', 'Lead Time (Hari)'],
                 picked.map((p) => [
                   p.sku,
                   p.name,
@@ -210,6 +216,12 @@ export function ProductTable({
                   p.buyPrice,
                   p.sellPrice,
                   p.isService ? 0 : getTotalProductStock(p),
+                  p.isService
+                    ? 'Service / Jasa'
+                    : isIndentNonStockProduct(p)
+                      ? 'Tidak Wajib Stok (Indent)'
+                      : 'Wajib Stok',
+                  p.isService ? 0 : getProductLeadTimeDays(p),
                 ])
               );
               toast.success(`${picked.length} produk diekspor ke CSV.`);
@@ -264,6 +276,8 @@ export function ProductTable({
           products.map((p) => {
             const total = getTotalProductStock(p);
             const low = isLowStockProduct(p);
+            const isIndent = isIndentNonStockProduct(p);
+            const leadDays = getProductLeadTimeDays(p);
             return (
               <Card
                 key={`m_prd_${p.id}`}
@@ -322,12 +336,14 @@ export function ProductTable({
                     <StatusLabel
                       status={
                         p.isService
-                          ? tr('Service / Non-Stok', 'Service / Non-Stock')
-                          : low
-                            ? tr(`Stok Menipis (${total})`, `Low Stock (${total})`)
-                            : `${total} ${p.uomCode}`
+                          ? tr('Service / Jasa', 'Service')
+                          : isIndent
+                            ? tr(`Indent · LT ${leadDays} hr`, `Indent · LT ${leadDays}d`)
+                            : low
+                              ? tr(`Stok Menipis (${total})`, `Low Stock (${total})`)
+                              : `${total} ${p.uomCode}`
                       }
-                      tone={p.isService ? 'info' : low ? 'warning' : 'success'}
+                      tone={p.isService ? 'info' : isIndent ? 'neutral' : low ? 'warning' : 'success'}
                     />
                   </div>
 
@@ -432,6 +448,8 @@ export function ProductTable({
                 products.map((p) => {
                   const total = getTotalProductStock(p);
                   const low = isLowStockProduct(p);
+                  const isIndent = isIndentNonStockProduct(p);
+                  const leadDays = getProductLeadTimeDays(p);
                   return (
                     <tr
                       key={p.id}
@@ -507,18 +525,31 @@ export function ProductTable({
                         {formatCurrency(p.sellPrice, p.currency)}
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono tabular-nums">
-                        {p.isService ? <span className="text-slate-400">Non-Stok</span> : `${total} ${p.uomCode}`}
+                        {p.isService ? (
+                          <span className="text-slate-400">Non-Stok</span>
+                        ) : (
+                          <div>
+                            <span>{total} {p.uomCode}</span>
+                            {isIndent && (
+                              <span className="block text-[10px] font-sans text-slate-500">
+                                LT {leadDays} hr
+                              </span>
+                            )}
+                          </div>
+                        )}
                       </td>
                       <td className="py-2.5 px-3">
                         <StatusLabel
                           status={
                             p.isService
-                              ? tr('Non-Stok', 'Non-Stock')
-                              : low
-                                ? tr(`Stok Menipis (Min ${p.minStock})`, `Low Stock (Min ${p.minStock})`)
-                                : tr('Stok Aman', 'In Stock')
+                              ? tr('Service / Jasa', 'Service')
+                              : isIndent
+                                ? tr(`Tidak Wajib Stok · LT ${leadDays} hr`, `Non-Stock · LT ${leadDays}d`)
+                                : low
+                                  ? tr(`Stok Menipis (Min ${p.minStock})`, `Low Stock (Min ${p.minStock})`)
+                                  : tr('Stok Aman', 'In Stock')
                           }
-                          tone={p.isService ? 'info' : low ? 'warning' : 'success'}
+                          tone={p.isService ? 'info' : isIndent ? 'neutral' : low ? 'warning' : 'success'}
                         />
                       </td>
                       <td className="sticky-action-col py-2.5 px-4 text-right space-x-1 whitespace-nowrap">

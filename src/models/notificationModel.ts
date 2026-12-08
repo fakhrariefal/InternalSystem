@@ -1,4 +1,4 @@
-import { getTotalProductStock } from './erpLogic';
+import { getTotalProductStock, isStockRequiredProduct } from './erpLogic';
 import type {
   AppNotification,
   PoStatus,
@@ -230,6 +230,55 @@ function hasUnreadMatchingAlert(
   });
 }
 
+const STOCK_ALERT_TITLE_PREFIXES = [
+  'Stok Habis (0):',
+  'Stok Menipis:',
+  'Stok Kritis:',
+  'Stok Gudang Habis',
+];
+
+export function removeProductStockAlertNotifications(
+  notifications: AppNotification[],
+  product: Pick<Product, 'sku' | 'name'>,
+  previousProduct?: Pick<Product, 'sku' | 'name'>
+): AppNotification[] {
+  const candidateSkus = Array.from(
+    new Set(
+      [product.sku, previousProduct?.sku]
+        .map((s) => (s || '').trim().toUpperCase())
+        .filter(Boolean)
+    )
+  );
+  const candidateNames = Array.from(
+    new Set(
+      [product.name, previousProduct?.name]
+        .map((n) => (n || '').trim().toLowerCase())
+        .filter(Boolean)
+    )
+  );
+
+  return notifications.filter((n) => {
+    const isStockAlert = STOCK_ALERT_TITLE_PREFIXES.some((p) => n.title.startsWith(p));
+    if (!isStockAlert) return true;
+
+    const titleLower = n.title.toLowerCase();
+    const messageUpper = n.message.toUpperCase();
+    const titleUpper = n.title.toUpperCase();
+    const colonIdx = n.title.indexOf(':');
+    const titleSubject = colonIdx >= 0 ? n.title.slice(colonIdx + 1).trim().toLowerCase() : '';
+
+    const matchesSku = candidateSkus.some(
+      (sku) => messageUpper.includes(sku) || titleUpper.includes(sku)
+    );
+    const matchesName = candidateNames.some(
+      (name) =>
+        titleLower.includes(name) ||
+        (titleSubject.length >= 6 && (name.includes(titleSubject) || titleSubject.includes(name)))
+    );
+    return !(matchesSku || matchesName);
+  });
+}
+
 export function evaluateStockAlertNotifications(params: {
   subjects: StockAlertSubject[];
   existingNotifications: AppNotification[];
@@ -241,7 +290,7 @@ export function evaluateStockAlertNotifications(params: {
 
   for (const subj of params.subjects) {
     const prod = subj.afterProduct;
-    if (!prod || prod.isService) continue;
+    if (!prod || !isStockRequiredProduct(prod)) continue;
 
     const afterTotal = getTotalProductStock(prod);
     const beforeTotal = subj.beforeProduct

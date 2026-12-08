@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildBulkRfqWhatsappMessage,
+  buildBulkRfqWhatsappUrl,
   buildCatalogItemPayloadFromProduct,
   buildPublicCatalogUrl,
   computeMissingLegacyL1Categories,
@@ -18,9 +20,11 @@ import {
   groupCatalogByCategories,
   isCatalogItemOutOfSyncWithProduct,
   isPublicCatalogLocation,
+  normalizeWhatsappPhoneForWaMe,
   resolveUnifiedProductCategoryFields,
   toggleCatalogCategorySelection,
   toggleCatalogSelectionId,
+  validateBulkRfqForm,
   validateCatalogCategoryInput,
   validateCatalogItemInput,
 } from './catalogModel';
@@ -548,6 +552,63 @@ test('Master-to-Catalog sync helpers map hierarchy, gallery, variants, omit pric
   assert.equal(available.length, 1);
   assert.equal(available[0].linkedCatalogItem?.id, 'ecit-1');
 });
+
+test('validateBulkRfqForm, normalizeWhatsappPhoneForWaMe, and WhatsApp message builders work accurately', () => {
+  const emptyErrors = validateBulkRfqForm({
+    name: '',
+    companyName: '',
+    whatsapp: '123',
+    email: 'invalid-email',
+    notes: '',
+  });
+  assert.ok(emptyErrors.name);
+  assert.ok(emptyErrors.companyName);
+  assert.ok(emptyErrors.whatsapp);
+  assert.ok(emptyErrors.email);
+
+  const validErrors = validateBulkRfqForm({
+    name: 'Budi Santoso',
+    companyName: 'PT Konstruksi Nusantara',
+    whatsapp: '0812-3456-7890',
+    email: 'budi@konstruksi.co.id',
+    notes: 'Butuh 50 unit',
+  });
+  assert.deepEqual(validErrors, {});
+
+  assert.equal(normalizeWhatsappPhoneForWaMe('0812-3456-7890'), '6281234567890');
+  assert.equal(normalizeWhatsappPhoneForWaMe('+62 21 6518 2200'), '622165182200');
+  assert.equal(normalizeWhatsappPhoneForWaMe(undefined), '622165182200');
+
+  const msg = buildBulkRfqWhatsappMessage({
+    refCode: 'RFQ-20261207-101',
+    recipientCompany: 'PT Domestiq Hub Indonesia',
+    sender: {
+      name: 'Budi Santoso',
+      companyName: 'PT Konstruksi Nusantara',
+      whatsapp: '0812-3456-7890',
+      email: 'budi@konstruksi.co.id',
+      notes: 'Kirim minggu depan',
+    },
+    items: [
+      { name: 'Helm Safety MSA V-Gard', brand: 'MSA', sku: 'PPE-01', unitLabel: 'PCS' },
+      { name: 'Sarung Tangan Safety', brand: 'ENZO' },
+    ],
+  });
+
+  assert.ok(msg.includes('RFQ-20261207-101'));
+  assert.ok(msg.includes('Budi Santoso'));
+  assert.ok(msg.includes('PT Konstruksi Nusantara'));
+  assert.ok(msg.includes('0812-3456-7890'));
+  assert.ok(msg.includes('budi@konstruksi.co.id'));
+  assert.ok(msg.includes('1. Helm Safety MSA V-Gard (MSA · PPE-01 · PCS)'));
+  assert.ok(msg.includes('2. Sarung Tangan Safety (ENZO)'));
+  assert.ok(msg.includes('Kirim minggu depan'));
+
+  const waUrl = buildBulkRfqWhatsappUrl('+62 812-3456-7890', msg);
+  assert.ok(waUrl.startsWith('https://wa.me/6281234567890?text='));
+  assert.ok(waUrl.includes(encodeURIComponent('Budi Santoso')));
+});
+
 
 
 

@@ -8,7 +8,14 @@ import {
 import { Button, Card, CardContent, Input, NativeSelect, StatusLabel } from '../../../components/ui/primitives';
 import type { useBulkSelection } from '../../../hooks/useBulkSelection';
 import type { GlobalSearchEntityType, paginateItems } from '../../../models/erpUpgrades';
-import { convertToIdr, formatCurrency, getTotalProductStock, isLowStockProduct } from '../../../models/erpLogic';
+import {
+  convertToIdr,
+  formatCurrency,
+  getProductLeadTimeDays,
+  getTotalProductStock,
+  isIndentNonStockProduct,
+  isLowStockProduct,
+} from '../../../models/erpLogic';
 import type { CompanySettings, Product, Warehouse } from '../../../models/types';
 
 export interface RealTimeStockTableProps {
@@ -143,6 +150,8 @@ export function RealTimeStockTable({
               : warehouseReservedMap[`${selectedWh}::${p.id}`] ?? 0;
           const atp = Math.max(0, total - reserved);
           const low = isLowStockProduct(p);
+          const isIndent = isIndentNonStockProduct(p);
+          const leadDays = getProductLeadTimeDays(p);
           return (
             <Card
               key={`m_stk_${p.id}`}
@@ -165,8 +174,14 @@ export function RealTimeStockTable({
                     </div>
                   </div>
                   <StatusLabel
-                    status={low ? 'Low Stock' : 'Normal'}
-                    tone={low ? 'danger' : 'success'}
+                    status={
+                      isIndent
+                        ? `Indent · LT ${leadDays} hr`
+                        : low
+                          ? 'Low Stock'
+                          : 'Normal'
+                    }
+                    tone={isIndent ? 'neutral' : low ? 'danger' : 'success'}
                   />
                 </div>
 
@@ -213,8 +228,12 @@ export function RealTimeStockTable({
                       </span>
                     </span>
                     <span className="text-[10px] text-slate-400">
-                      {(p.valuationMethod || 'MOVING_AVERAGE') === 'FIFO' ? 'FIFO' : 'Moving Avg'} ·
-                      Min/Maks: <span className="font-mono">{p.minStock}/{p.maxStock}</span>
+                      {(p.valuationMethod || 'MOVING_AVERAGE') === 'FIFO' ? 'FIFO' : 'Moving Avg'} ·{' '}
+                      {isIndent ? (
+                        <span>Tidak Wajib Stok (LT {leadDays} hr)</span>
+                      ) : (
+                        <>Min/Maks: <span className="font-mono">{p.minStock}/{p.maxStock}</span></>
+                      )}
                     </span>
                   </div>
                   <div className="flex items-center gap-1.5">
@@ -297,6 +316,8 @@ export function RealTimeStockTable({
                     : warehouseReservedMap[`${selectedWh}::${p.id}`] ?? 0;
                 const atp = Math.max(0, total - reserved);
                 const low = isLowStockProduct(p);
+                const isIndent = isIndentNonStockProduct(p);
+                const leadDays = getProductLeadTimeDays(p);
                 const hppUnitIdr =
                   p.movingAvgCostIdr ??
                   convertToIdr(p.buyPrice, p.currency, settings.defaultExchangeRateUsdIdr);
@@ -341,12 +362,24 @@ export function RealTimeStockTable({
                       {formatCurrency(hppUnitIdr, 'IDR')}
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-500">
-                      {p.minStock} / {p.maxStock}
+                      {isIndent ? (
+                        <span className="font-sans text-[11px] text-slate-500">
+                          Indent ({leadDays} hr)
+                        </span>
+                      ) : (
+                        `${p.minStock} / ${p.maxStock}`
+                      )}
                     </td>
                     <td className="py-2.5 px-3">
                       <StatusLabel
-                        status={low ? 'Low Stock' : 'Normal'}
-                        tone={low ? 'danger' : 'success'}
+                        status={
+                          isIndent
+                            ? `Indent · LT ${leadDays} hr`
+                            : low
+                              ? 'Low Stock'
+                              : 'Normal'
+                        }
+                        tone={isIndent ? 'neutral' : low ? 'danger' : 'success'}
                       />
                     </td>
                     <td className="py-2.5 px-4 text-right whitespace-nowrap space-x-1 sticky-action-col">

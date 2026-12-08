@@ -25,6 +25,9 @@ import {
   formatApprovalTriggerReasonLabel,
   formatCurrency,
   formatFieldLevelAuditEntries,
+  getProductLeadTimeDays,
+  isIndentNonStockProduct,
+  isLowStockProduct,
 } from '../models/erpLogic';
 import { getProductStockBreakdown } from '../models/erpUpgrades';
 import {
@@ -139,7 +142,9 @@ function ProductSuperDetailBody({
 
   const marginNominal = prod.sellPrice - prod.buyPrice;
   const marginPct = prod.sellPrice > 0 ? (marginNominal / prod.sellPrice) * 100 : 0;
-  const lowStock = !prod.isService && stock.onHand <= prod.minStock;
+  const isIndent = isIndentNonStockProduct(prod);
+  const leadDays = getProductLeadTimeDays(prod);
+  const lowStock = isLowStockProduct(prod);
 
   const activeWarehouses = state.warehouses.filter((w) => w.active);
 
@@ -250,12 +255,14 @@ function ProductSuperDetailBody({
               <StatusLabel
                 status={
                   prod.isService
-                    ? 'Service / Non-Stok'
-                    : lowStock
-                      ? `Stok Kritis (${stock.onHand} ${prod.uomCode})`
-                      : `Stok Aman (${stock.onHand} ${prod.uomCode})`
+                    ? 'Service / Jasa'
+                    : isIndent
+                      ? `Tidak Wajib Stok · LT ${leadDays} Hari`
+                      : lowStock
+                        ? `Stok Kritis (${stock.onHand} ${prod.uomCode})`
+                        : `Stok Aman (${stock.onHand} ${prod.uomCode})`
                 }
-                tone={prod.isService ? 'info' : lowStock ? 'danger' : 'success'}
+                tone={prod.isService ? 'info' : isIndent ? 'neutral' : lowStock ? 'danger' : 'success'}
               />
               <StatusLabel
                 status={prod.active ? 'Aktif di ERP' : 'Non-Aktif'}
@@ -282,9 +289,13 @@ function ProductSuperDetailBody({
 
           <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200/80 text-[11px]">
             <div>
-              <span className="text-slate-500 block">Tipe Item</span>
+              <span className="text-slate-500 block">Kebijakan Stok</span>
               <span className="font-semibold text-[#0B1B3A]">
-                {prod.isService ? 'Jasa / Service (Tanpa Gudang)' : 'Barang Persediaan Gudang'}
+                {prod.isService
+                  ? 'Jasa / Service (Tanpa Gudang)'
+                  : isIndent
+                    ? `Tidak Wajib Stok (Indent · LT ${leadDays} hr)`
+                    : `Wajib Stok Gudang (LT ${leadDays} hr)`}
               </span>
             </div>
             <div>
@@ -344,12 +355,29 @@ function ProductSuperDetailBody({
               </div>
             </div>
             <div className="col-span-2 sm:col-span-3 pt-2 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
-              <span>
-                Batas Minimum Stok: <strong className="text-[#0B1B3A] tabular-nums">{prod.minStock} {prod.uomCode}</strong>
-              </span>
-              <span>
-                Batas Maksimum Stok: <strong className="text-[#0B1B3A] tabular-nums">{prod.maxStock} {prod.uomCode}</strong>
-              </span>
+              {isIndent ? (
+                <>
+                  <span>
+                    Kebijakan: <strong className="text-[#0B1B3A]">Tidak Wajib Stok (Indent)</strong>
+                  </span>
+                  <span>
+                    Lead Time Pengadaan:{' '}
+                    <strong className="text-[#0B1B3A] tabular-nums">{leadDays} Hari</strong>
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span>
+                    Batas Minimum Stok: <strong className="text-[#0B1B3A] tabular-nums">{prod.minStock} {prod.uomCode}</strong>
+                  </span>
+                  <span>
+                    Batas Maksimum Stok: <strong className="text-[#0B1B3A] tabular-nums">{prod.maxStock} {prod.uomCode}</strong>
+                  </span>
+                  <span>
+                    Lead Time: <strong className="text-[#0B1B3A] tabular-nums">{leadDays} Hari</strong>
+                  </span>
+                </>
+              )}
             </div>
           </>
         )}

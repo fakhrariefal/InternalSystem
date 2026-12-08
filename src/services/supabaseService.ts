@@ -579,6 +579,10 @@ function mapProductRow(row: Record<string, unknown>): Product {
       : {}),
     trackSerialOrExpiry: row.track_serial_or_expiry === true,
     isService: row.is_service === true,
+    stockPolicy:
+      row.is_service === true || row.stock_policy === 'NON_STOCK'
+        ? 'NON_STOCK'
+        : 'STOCKED',
     warehouseStocks:
       row.warehouse_stocks && typeof row.warehouse_stocks === 'object' && !Array.isArray(row.warehouse_stocks)
         ? (row.warehouse_stocks as Record<string, number>)
@@ -1536,6 +1540,9 @@ const CAMEL_TO_SNAKE_FIELD: Record<string, string> = {
   sourceProductId: 'source_product_id',
   descriptionHtml: 'description_html',
   galleryImages: 'gallery_images',
+  primarySupplierId: 'primary_supplier_id',
+  leadTimeDays: 'lead_time_days',
+  stockPolicy: 'stock_policy',
 };
 
 const NULLABLE_UUID_COLUMNS = new Set([
@@ -1610,7 +1617,8 @@ export const TABLE_ALLOWED_COLUMNS: Record<ErpTableName, ReadonlySet<string>> = 
     'sub_sub_category_id', 'sub_sub_category_name', 'brand', 'uom_code',
     'description', 'description_html', 'highlights', 'image_url', 'gallery_images',
     'variants', 'buy_price', 'sell_price', 'currency', 'min_stock',
-    'max_stock', 'track_serial_or_expiry', 'is_service', 'warehouse_stocks', 'active',
+    'max_stock', 'primary_supplier_id', 'moq', 'lead_time_days', 'stock_policy',
+    'track_serial_or_expiry', 'is_service', 'warehouse_stocks', 'active',
     'created_by', 'created_at', 'updated_at',
   ]),
   purchase_orders: new Set([
@@ -3259,7 +3267,12 @@ export async function saveSupabaseRecord(
     if (!row.updated_at && allowedCols.has('updated_at')) {
       row.updated_at = now;
     }
-    const { error } = await supabase.from(table).insert(row);
+    let { error } = await supabase.from(table).insert(row);
+    if (error && table === 'products' && String(error.message || '').includes('stock_policy')) {
+      const fallbackRow = { ...row };
+      delete fallbackRow.stock_policy;
+      ({ error } = await supabase.from(table).insert(fallbackRow));
+    }
     throwIfError(error, `${table}.insert`);
   } else {
     delete row.id;
@@ -3269,7 +3282,12 @@ export async function saveSupabaseRecord(
     if (allowedCols.has('updated_at')) {
       row.updated_at = now;
     }
-    const { error } = await supabase.from(table).update(row).eq('id', docId).eq('company_id', companyId);
+    let { error } = await supabase.from(table).update(row).eq('id', docId).eq('company_id', companyId);
+    if (error && table === 'products' && String(error.message || '').includes('stock_policy')) {
+      const fallbackRow = { ...row };
+      delete fallbackRow.stock_policy;
+      ({ error } = await supabase.from(table).update(fallbackRow).eq('id', docId).eq('company_id', companyId));
+    }
     throwIfError(error, `${table}.update`);
   }
 }

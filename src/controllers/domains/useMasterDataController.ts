@@ -27,7 +27,10 @@ import {
   type ProductImportRow,
   type SupplierImportRow,
 } from '../../models/erpUpgrades';
-import { evaluateStockAlertNotifications } from '../../models/notificationModel';
+import {
+  evaluateStockAlertNotifications,
+  removeProductStockAlertNotifications,
+} from '../../models/notificationModel';
 import { hasPermission } from '../../models/rbac';
 import { richHtmlToPlainText, sanitizeRichHtml } from '../../models/richTextSanitizer';
 import { createInitialSeedState } from '../../models/seedData';
@@ -897,6 +900,15 @@ export function useMasterDataController(deps: DomainControllerDeps) {
       const now = new Date().toISOString();
       const existing = state.products.find((p) => p.id === input.id);
       const isService = Boolean(input.isService);
+      const stockPolicy: Product['stockPolicy'] = isService
+        ? 'NON_STOCK'
+        : input.stockPolicy === 'NON_STOCK'
+          ? 'NON_STOCK'
+          : 'STOCKED';
+      const isNonStock = isService || stockPolicy === 'NON_STOCK';
+      const leadTimeDays = isService
+        ? 0
+        : Math.max(0, Math.round(Number(input.leadTimeDays ?? existing?.leadTimeDays ?? 7) || 0));
       const product: Product = {
         id: input.id || makeId('prd'),
         sku: sanitizeString(input.sku, BLUEPRINT_CONSTRAINTS.SKU_MAX_LENGTH),
@@ -929,8 +941,10 @@ export function useMasterDataController(deps: DomainControllerDeps) {
         buyPrice: Math.max(0, Number(input.buyPrice) || 0),
         sellPrice: Math.max(0, Number(input.sellPrice) || 0),
         currency: input.currency,
-        minStock: isService ? 0 : Math.max(0, Number(input.minStock) || 0),
-        maxStock: isService ? 0 : Math.max(Number(input.minStock) || 0, Number(input.maxStock) || 0),
+        minStock: isNonStock ? 0 : Math.max(0, Number(input.minStock) || 0),
+        maxStock: isNonStock ? 0 : Math.max(Number(input.minStock) || 0, Number(input.maxStock) || 0),
+        leadTimeDays,
+        stockPolicy,
         trackSerialOrExpiry: isService ? false : Boolean(input.trackSerialOrExpiry),
         isService,
         warehouseStocks: isService ? {} : input.warehouseStocks,
@@ -993,22 +1007,28 @@ export function useMasterDataController(deps: DomainControllerDeps) {
       const prevSnapshot = state.products;
       const prevCatalogSnapshot = state.catalogItems;
       const prevNotifSnapshot = state.notifications;
-      setState((prev) => ({
-        ...prev,
-        products: input.isNew
-          ? [product, ...prev.products]
-          : prev.products.map((p) => (p.id === product.id ? { ...p, ...product, createdAt: p.createdAt } : p)),
-        ...(syncedCatalogItem
-          ? {
-              catalogItems: prev.catalogItems.map((ci) =>
-                ci.id === syncedCatalogItem!.id ? syncedCatalogItem! : ci
-              ),
-            }
-          : {}),
-        ...(stockAlerts.length > 0
-          ? { notifications: [...stockAlerts, ...prev.notifications] }
-          : {}),
-      }));
+      setState((prev) => {
+        const cleanedNotifications = isNonStock
+          ? removeProductStockAlertNotifications(prev.notifications, product, existing)
+          : prev.notifications;
+        return {
+          ...prev,
+          products: input.isNew
+            ? [product, ...prev.products]
+            : prev.products.map((p) => (p.id === product.id ? { ...p, ...product, createdAt: p.createdAt } : p)),
+          ...(syncedCatalogItem
+            ? {
+                catalogItems: prev.catalogItems.map((ci) =>
+                  ci.id === syncedCatalogItem!.id ? syncedCatalogItem! : ci
+                ),
+              }
+            : {}),
+          notifications:
+            stockAlerts.length > 0
+              ? [...stockAlerts, ...cleanedNotifications]
+              : cleanedNotifications,
+        };
+      });
       if (syncedCatalogItem) {
         markPreviewCatalogCustomized();
       }
@@ -1065,6 +1085,8 @@ export function useMasterDataController(deps: DomainControllerDeps) {
               buyPrice: 'Harga Beli',
               sellPrice: 'Harga Jual',
               minStock: 'Stok Min',
+              stockPolicy: 'Kebijakan Stok',
+              leadTimeDays: 'Lead Time (Hari)',
               active: 'Status Aktif',
             }
           )
@@ -1072,7 +1094,7 @@ export function useMasterDataController(deps: DomainControllerDeps) {
       const changedFields = computeChangedFieldsDiff(
         input.isNew ? null : (existing as unknown as Record<string, unknown>),
         product as unknown as Record<string, unknown>,
-        ['sku', 'name', 'buyPrice', 'sellPrice', 'minStock', 'maxStock', 'active']
+        ['sku', 'name', 'buyPrice', 'sellPrice', 'minStock', 'maxStock', 'stockPolicy', 'leadTimeDays', 'active']
       );
       await recordAudit(
         'Master Data',
@@ -1605,6 +1627,7 @@ export function useMasterDataController(deps: DomainControllerDeps) {
             createdUoms.push(newUom);
           }
 
+          const rowNonStock = Boolean(row.isService) || row.stockPolicy === 'NON_STOCK';
           const product: Product = {
             id: makeId('prd'),
             sku: cleanSku,
@@ -1618,8 +1641,10 @@ export function useMasterDataController(deps: DomainControllerDeps) {
             buyPrice: Math.max(0, Number(row.buyPrice) || 0),
             sellPrice: Math.max(0, Number(row.sellPrice) || 0),
             currency: 'IDR',
-            minStock: row.isService ? 0 : Math.max(0, Number(row.minStock) || 0),
-            maxStock: row.isService ? 0 : Math.max(100, Number(row.minStock) * 5 || 100),
+            minStock: rowNonStock ? 0 : Math.max(0, Number(row.minStock) || 0),
+            maxStock: rowNonStock ? 0 : Math.max(100, Number(row.minStock) * 5 || 100),
+            leadTimeDays: row.isService ? 0 : Math.max(0, Number(row.leadTimeDays ?? 7) || 0),
+            stockPolicy: rowNonStock ? 'NON_STOCK' : 'STOCKED',
             trackSerialOrExpiry: false,
             isService: Boolean(row.isService),
             warehouseStocks: {},

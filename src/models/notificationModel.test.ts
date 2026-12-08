@@ -5,7 +5,9 @@ import {
   buildPoTransitionNotification,
   buildSoTransitionNotification,
   evaluateStockAlertNotifications,
+  removeProductStockAlertNotifications,
 } from './notificationModel';
+import { isLowStockProduct } from './erpLogic';
 import type { AppNotification, Product } from './types';
 
 function makeProduct(overrides: Partial<Product> = {}): Product {
@@ -263,4 +265,88 @@ test('evaluateStockAlertNotifications alerts when a single warehouse empties and
   assert.equal(lowAndWhEmpty.length, 2);
   assert.ok(lowAndWhEmpty.some((n) => n.title.startsWith('Stok Menipis:')));
   assert.ok(lowAndWhEmpty.some((n) => n.title.startsWith('Stok Gudang Habis (Gudang Sunter):')));
+});
+
+test('isLowStockProduct and evaluateStockAlertNotifications ignore NON_STOCK indent physical products', () => {
+  const indentZero = makeProduct({
+    id: 'prd_indent',
+    sku: 'IND-VALVE-99',
+    name: 'Valve Khusus Indent',
+    isService: false,
+    stockPolicy: 'NON_STOCK',
+    leadTimeDays: 14,
+    minStock: 10,
+    warehouseStocks: { wh_1: 0, wh_2: 0 },
+  });
+  const stockedZero = makeProduct({
+    id: 'prd_stocked',
+    sku: 'STK-VALVE-01',
+    name: 'Valve Wajib Stok',
+    isService: false,
+    stockPolicy: 'STOCKED',
+    minStock: 10,
+    warehouseStocks: { wh_1: 0, wh_2: 0 },
+  });
+
+  assert.equal(isLowStockProduct(indentZero), false);
+  assert.equal(isLowStockProduct(stockedZero), true);
+
+  const alerts = evaluateStockAlertNotifications({
+    subjects: [
+      {
+        beforeProduct: makeProduct({
+          id: 'prd_indent',
+          sku: 'IND-VALVE-99',
+          name: 'Valve Khusus Indent',
+          stockPolicy: 'NON_STOCK',
+          warehouseStocks: { wh_1: 2, wh_2: 0 },
+        }),
+        afterProduct: indentZero,
+        warehouseId: 'wh_1',
+        warehouseName: 'Gudang Utama',
+      },
+    ],
+    existingNotifications: [],
+    makeId: testMakeId,
+    nowIso: '2026-12-07T03:00:00.000Z',
+  });
+  assert.equal(alerts.length, 0);
+});
+
+test('removeProductStockAlertNotifications clears shortened seed alerts, SKU alerts, and keeps unrelated alerts', () => {
+  const notifications: AppNotification[] = [
+    {
+      id: 'ntf_01',
+      title: 'Stok Kritis: Lampu LED Highbay Philips 150W',
+      message: 'Total stok tersisa 10 UNIT (di bawah batas minimum 12 UNIT).',
+      severity: 'critical',
+      readBy: [],
+      createdAt: '2026-12-07T00:00:00.000Z',
+    },
+    {
+      id: 'ntf_02',
+      title: 'PO Menunggu Persetujuan Manager',
+      message: 'PO-2026-0089 menunggu approval.',
+      severity: 'warning',
+      readBy: [],
+      createdAt: '2026-12-07T00:00:00.000Z',
+    },
+    {
+      id: 'ntf_03',
+      title: 'Stok Menipis: Produk Lain',
+      message: 'Total stok SKU OTHER-001 tersisa 2 PCS.',
+      severity: 'warning',
+      readBy: [],
+      createdAt: '2026-12-07T00:00:00.000Z',
+    },
+  ];
+
+  const cleaned = removeProductStockAlertNotifications(notifications, {
+    sku: 'ELK-LED-008',
+    name: 'Lampu LED Highbay Philips 150W IP65',
+  });
+  assert.deepEqual(
+    cleaned.map((n) => n.id),
+    ['ntf_02', 'ntf_03']
+  );
 });

@@ -727,6 +727,8 @@ export interface ProductImportRow {
   sellPrice: number;
   minStock: number;
   isService: boolean;
+  stockPolicy?: 'STOCKED' | 'NON_STOCK';
+  leadTimeDays?: number;
 }
 
 export interface SupplierImportRow {
@@ -776,6 +778,10 @@ export function parseMasterImportCsv(
     const idxSell = headers.findIndex((h) => h.includes('sell') || h.includes('jual'));
     const idxMin = headers.findIndex((h) => h.includes('min') || h.includes('stok'));
     const idxSvc = headers.findIndex((h) => h.includes('service') || h.includes('jasa'));
+    const idxPolicy = headers.findIndex(
+      (h) => h.includes('policy') || h.includes('kebijakan') || h.includes('indent')
+    );
+    const idxLeadTime = headers.findIndex((h) => h.includes('lead') || h.includes('lt'));
 
     for (let i = 1; i < lines.length; i += 1) {
       const cols = splitCsvLine(lines[i], delimiter);
@@ -785,6 +791,16 @@ export function parseMasterImportCsv(
         errors.push(`Baris ${i + 1}: SKU dan Nama Produk wajib diisi.`);
         continue;
       }
+      const isService = ['true', '1', 'ya', 'yes', 'jasa'].includes(
+        ((idxSvc >= 0 ? cols[idxSvc] : '') || '').toLowerCase()
+      );
+      const policyRaw = ((idxPolicy >= 0 ? cols[idxPolicy] : '') || '').toLowerCase();
+      const isNonStockPolicy =
+        isService ||
+        ['non_stock', 'non-stock', 'nonstok', 'indent', 'tidak', 'no', 'by order', 'by_order'].some(
+          (tok) => policyRaw.includes(tok)
+        );
+      const parsedLead = idxLeadTime >= 0 ? parseNumericCell(cols[idxLeadTime]) : NaN;
       products.push({
         sku,
         name,
@@ -792,10 +808,14 @@ export function parseMasterImportCsv(
         uomCode: (idxUom >= 0 ? cols[idxUom] : '')?.trim().toUpperCase() || 'PCS',
         buyPrice: Math.max(0, parseNumericCell(idxBuy >= 0 ? cols[idxBuy] : '0')),
         sellPrice: Math.max(0, parseNumericCell(idxSell >= 0 ? cols[idxSell] : '0')),
-        minStock: Math.max(0, parseNumericCell(idxMin >= 0 ? cols[idxMin] : '0')),
-        isService: ['true', '1', 'ya', 'yes', 'jasa'].includes(
-          ((idxSvc >= 0 ? cols[idxSvc] : '') || '').toLowerCase()
-        ),
+        minStock: isNonStockPolicy
+          ? 0
+          : Math.max(0, parseNumericCell(idxMin >= 0 ? cols[idxMin] : '0')),
+        isService,
+        stockPolicy: isNonStockPolicy ? 'NON_STOCK' : 'STOCKED',
+        ...(Number.isFinite(parsedLead) && idxLeadTime >= 0
+          ? { leadTimeDays: Math.max(0, Math.round(parsedLead)) }
+          : {}),
       });
     }
     return { products, suppliers: [], errors };

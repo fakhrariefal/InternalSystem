@@ -24,6 +24,7 @@ import type {
   CatalogVariation,
   CurrencyCode,
   Product,
+  ProductStockPolicy,
   Uom,
   Warehouse,
 } from '../../../models/types';
@@ -70,6 +71,8 @@ export function ProductFormDrawer({
   const [pCurr, setPCurr] = useState<CurrencyCode>('IDR');
   const [pBuy, setPBuy] = useState('0');
   const [pSell, setPSell] = useState('0');
+  const [pStockPolicy, setPStockPolicy] = useState<ProductStockPolicy>('STOCKED');
+  const [pLeadTimeDays, setPLeadTimeDays] = useState('7');
   const [pMin, setPMin] = useState('10');
   const [pMax, setPMax] = useState('200');
   const [pDescHtml, setPDescHtml] = useState('');
@@ -106,8 +109,13 @@ export function ProductFormDrawer({
     setPCurr(prod?.currency || 'IDR');
     setPBuy(String(prod?.buyPrice ?? 0));
     setPSell(String(prod?.sellPrice ?? 0));
-    setPMin(String(prod?.isService ? 0 : (prod?.minStock ?? 10)));
-    setPMax(String(prod?.isService ? 0 : (prod?.maxStock ?? 200)));
+    const isSvc = Boolean(prod?.isService);
+    const nextPolicy: ProductStockPolicy =
+      isSvc || prod?.stockPolicy === 'NON_STOCK' ? 'NON_STOCK' : 'STOCKED';
+    setPStockPolicy(nextPolicy);
+    setPLeadTimeDays(String(isSvc ? 0 : (prod?.leadTimeDays ?? 7)));
+    setPMin(String(isSvc || nextPolicy === 'NON_STOCK' ? 0 : (prod?.minStock ?? 10)));
+    setPMax(String(isSvc || nextPolicy === 'NON_STOCK' ? 0 : (prod?.maxStock ?? 200)));
     setPDescHtml(
       prod?.descriptionHtml ||
         (prod?.description ? `<p>${prod.description}</p>` : '')
@@ -267,8 +275,10 @@ export function ProductFormDrawer({
                 currency: pCurr,
                 buyPrice: Number(pBuy),
                 sellPrice: Number(pSell),
-                minStock: pIsService ? 0 : Number(pMin),
-                maxStock: pIsService ? 0 : Number(pMax),
+                minStock: pIsService || pStockPolicy === 'NON_STOCK' ? 0 : Number(pMin),
+                maxStock: pIsService || pStockPolicy === 'NON_STOCK' ? 0 : Number(pMax),
+                stockPolicy: pIsService ? 'NON_STOCK' : pStockPolicy,
+                leadTimeDays: pIsService ? 0 : Math.max(0, Math.round(Number(pLeadTimeDays) || 0)),
                 isService: pIsService,
                 description: plainFromHtml,
                 descriptionHtml: pDescHtml,
@@ -298,22 +308,28 @@ export function ProductFormDrawer({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <button
                   type="button"
-                  onClick={() => setPIsService(false)}
+                  onClick={() => {
+                    setPIsService(false);
+                    if (pLeadTimeDays === '0' && !editingProduct?.leadTimeDays) {
+                      setPLeadTimeDays('7');
+                    }
+                  }}
                   className={`text-left rounded-xl border px-3.5 py-2.5 transition cursor-pointer ${
                     !pIsService
                       ? 'border-[#1B5E99] bg-[#EBF3FA]/70 ring-1 ring-[#1B5E99]/20'
                       : 'border-slate-200 bg-white hover:bg-slate-50'
                   }`}
                 >
-                  <div className="text-xs font-semibold text-[#0B1B3A]">Barang Stok (Inventory)</div>
+                  <div className="text-xs font-semibold text-[#0B1B3A]">Barang Fisik (Produk)</div>
                   <div className="text-[11px] text-slate-500 mt-0.5">
-                    Menambah &amp; mengurangi stok gudang + siap masuk E-Katalog
+                    Bisa wajib stok gudang atau tidak wajib stok (indent) + tampil di E-Katalog
                   </div>
                 </button>
                 <button
                   type="button"
                   onClick={() => {
                     setPIsService(true);
+                    setPStockPolicy('NON_STOCK');
                     setPMin('0');
                     setPMax('0');
                   }}
@@ -323,7 +339,7 @@ export function ProductFormDrawer({
                       : 'border-slate-200 bg-white hover:bg-slate-50'
                   }`}
                 >
-                  <div className="text-xs font-semibold text-[#0B1B3A]">Service / Non-Stok</div>
+                  <div className="text-xs font-semibold text-[#0B1B3A]">Service / Jasa</div>
                   <div className="text-[11px] text-slate-500 mt-0.5">
                     Ongkir, jasa packing, instalasi — masuk Beban Operasional
                   </div>
@@ -338,13 +354,14 @@ export function ProductFormDrawer({
                   const nextIsService = e.target.value === 'service';
                   setPIsService(nextIsService);
                   if (nextIsService) {
+                    setPStockPolicy('NON_STOCK');
                     setPMin('0');
                     setPMax('0');
                   }
                 }}
               >
-                <option value="stock">Barang Stok (Inventory — Memengaruhi Stok Gudang)</option>
-                <option value="service">Service / Non-Stok (Ongkir, Packing, Jasa — Tidak Masuk Stok)</option>
+                <option value="stock">Barang Fisik (Produk — Bisa Stok Gudang atau Indent)</option>
+                <option value="service">Service / Jasa (Ongkir, Packing, Jasa — Tidak Masuk Stok)</option>
               </NativeSelect>
             </div>
 
@@ -592,31 +609,115 @@ export function ProductFormDrawer({
                 />
               </div>
               {!pIsService && (
-                <div className="grid grid-cols-2 gap-3 lg:col-span-2">
+                <div className="sm:col-span-2 lg:col-span-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-3">
                   <div className="space-y-1.5">
-                    <Label htmlFor="prd-min">Stok Min</Label>
-                    <Input
-                      id="prd-min"
-                      type="text"
-                      inputMode="numeric"
-                      pattern="[0-9]*"
-                      value={pMin}
-                      onChange={(e) => setPMin(sanitizeDigits(e.target.value))}
-                      className="font-mono tabular-nums"
-                    />
+                    <Label htmlFor="prd-stock-policy" className="text-xs font-semibold text-[#0B1B3A]">
+                      Kebijakan Stok &amp; Lead Time Pengadaan
+                    </Label>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <button
+                        type="button"
+                        aria-pressed={pStockPolicy === 'STOCKED'}
+                        onClick={() => {
+                          setPStockPolicy('STOCKED');
+                          if (pMin === '0' && !editingProduct) setPMin('10');
+                          if (pMax === '0' && !editingProduct) setPMax('200');
+                        }}
+                        className={`text-left rounded-lg border px-3 py-2.5 transition cursor-pointer ${
+                          pStockPolicy === 'STOCKED'
+                            ? 'border-[#1B5E99] bg-white ring-1 ring-[#1B5E99]/25'
+                            : 'border-slate-200 bg-white/60 hover:bg-white'
+                        }`}
+                      >
+                        <div className="text-xs font-semibold text-[#0B1B3A]">Wajib Stok (Inventory Rutin)</div>
+                        <div className="text-[11px] text-slate-500 mt-0.5">
+                          Menjaga stok minimum gudang &amp; memicu notifikasi stok kritis jika kurang
+                        </div>
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={pStockPolicy === 'NON_STOCK'}
+                        onClick={() => {
+                          setPStockPolicy('NON_STOCK');
+                          setPMin('0');
+                          setPMax('0');
+                          if (!pLeadTimeDays || pLeadTimeDays === '0') setPLeadTimeDays('7');
+                        }}
+                        className={`text-left rounded-lg border px-3 py-2.5 transition cursor-pointer ${
+                          pStockPolicy === 'NON_STOCK'
+                            ? 'border-[#1B5E99] bg-white ring-1 ring-[#1B5E99]/25'
+                            : 'border-slate-200 bg-white/60 hover:bg-white'
+                        }`}
+                      >
+                        <div className="text-xs font-semibold text-[#0B1B3A]">Tidak Wajib Stok (Indent / By Order)</div>
+                        <div className="text-[11px] text-slate-500 mt-0.5">
+                          Tanpa notif stok kritis; pengadaan mengikuti lead time saat ada order
+                        </div>
+                      </button>
+                    </div>
                   </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="prd-max">Stok Maks</Label>
-                    <Input
-                      id="prd-max"
-                      type="text"
-                      inputMode="numeric"
-                      pattern="[0-9]*"
-                      value={pMax}
-                      onChange={(e) => setPMax(sanitizeDigits(e.target.value))}
-                      className="font-mono tabular-nums"
-                    />
-                  </div>
+
+                  {pStockPolicy === 'STOCKED' ? (
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div className="space-y-1.5">
+                        <Label htmlFor="prd-min">Stok Min</Label>
+                        <Input
+                          id="prd-min"
+                          type="text"
+                          inputMode="numeric"
+                          pattern="[0-9]*"
+                          value={pMin}
+                          onChange={(e) => setPMin(sanitizeDigits(e.target.value))}
+                          className="font-mono tabular-nums bg-white"
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="prd-max">Stok Maks</Label>
+                        <Input
+                          id="prd-max"
+                          type="text"
+                          inputMode="numeric"
+                          pattern="[0-9]*"
+                          value={pMax}
+                          onChange={(e) => setPMax(sanitizeDigits(e.target.value))}
+                          className="font-mono tabular-nums bg-white"
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="prd-leadtime">Lead Time Pengadaan (Hari)</Label>
+                        <Input
+                          id="prd-leadtime"
+                          type="text"
+                          inputMode="numeric"
+                          pattern="[0-9]*"
+                          value={pLeadTimeDays}
+                          onChange={(e) => setPLeadTimeDays(sanitizeDigits(e.target.value))}
+                          className="font-mono tabular-nums bg-white"
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+                      <div className="space-y-1.5">
+                        <Label htmlFor="prd-leadtime">Lead Time Pengadaan (Hari) *</Label>
+                        <Input
+                          id="prd-leadtime"
+                          type="text"
+                          inputMode="numeric"
+                          pattern="[0-9]*"
+                          required
+                          value={pLeadTimeDays}
+                          onChange={(e) => setPLeadTimeDays(sanitizeDigits(e.target.value))}
+                          className="font-mono tabular-nums bg-white"
+                        />
+                      </div>
+                      <div className="sm:col-span-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-[11px] text-slate-600 leading-relaxed">
+                        Barang ini tidak wajib stok di gudang (stok boleh 0). Notifikasi{' '}
+                        <strong className="text-[#0B1B3A]">Stok Kritis / Menipis</strong> dinonaktifkan pada dashboard &amp; laporan, dan estimasi pengadaan tercatat{' '}
+                        <strong className="text-[#0B1B3A] tabular-nums">{pLeadTimeDays || '0'} hari</strong>.
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </div>

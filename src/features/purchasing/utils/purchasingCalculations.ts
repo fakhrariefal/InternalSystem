@@ -661,8 +661,9 @@ export function calculateMrpRecommendations(params: {
 
     const openPoQty = poInfo?.qty || 0;
     const openSoQty = soInfo?.qty || 0;
-    const minSafetyStock = Math.max(0, Number(prod.minStock) || 0);
-    const maxStock = Math.max(0, Number(prod.maxStock) || 0);
+    const isStockRequired = prod.stockPolicy !== 'NON_STOCK';
+    const minSafetyStock = isStockRequired ? Math.max(0, Number(prod.minStock) || 0) : 0;
+    const maxStock = isStockRequired ? Math.max(0, Number(prod.maxStock) || 0) : 0;
 
     // SAP Business One Formula:
     // Projected Available Stock = (Current On-Hand Stock + Open Purchase Orders) - (Open Sales Orders + Minimum Safety Stock)
@@ -703,7 +704,10 @@ export function calculateMrpRecommendations(params: {
       urgencyStatus = 'URGENT_OVERDUE';
     } else if (projectedAvailableStock < 0) {
       urgencyStatus = 'SHORTAGE';
-    } else if (projectedAvailableStock <= Math.max(2, Math.round(minSafetyStock * 0.2 * 100) / 100)) {
+    } else if (
+      isStockRequired &&
+      projectedAvailableStock <= Math.max(2, Math.round(minSafetyStock * 0.2 * 100) / 100)
+    ) {
       urgencyStatus = 'WARNING';
     }
 
