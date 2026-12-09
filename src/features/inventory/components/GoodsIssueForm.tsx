@@ -12,6 +12,7 @@ import {
 } from '../../../components/ui/primitives';
 import type { Product, Warehouse } from '../../../models/types';
 import { sanitizeDigits } from './inventoryShared';
+import { SearchableProductSelect } from './SearchableProductSelect';
 
 export interface GoodsIssueFormProps {
   canInventory: boolean;
@@ -81,17 +82,14 @@ export function GoodsIssueForm({
           >
             <div className="space-y-1">
               <Label htmlFor="gi-prod">Produk</Label>
-              <NativeSelect
+              <SearchableProductSelect
                 id="gi-prod"
+                products={stockProducts}
                 value={giProdId}
-                onChange={(e) => setGiProdId(e.target.value)}
-              >
-                {stockProducts.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.sku} — {p.name}
-                  </option>
-                ))}
-              </NativeSelect>
+                warehouseId={giWhId}
+                onChange={(productId) => setGiProdId(productId)}
+                ariaLabel="Pilih produk Goods Issue"
+              />
             </div>
             <div className="space-y-1">
               <Label htmlFor="gi-wh">Gudang Sumber</Label>

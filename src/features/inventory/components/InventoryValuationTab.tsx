@@ -24,6 +24,7 @@ import type {
   Warehouse,
 } from '../../../models/types';
 import { exportTableToCsv, exportTableToExcel } from '../../../services/exportService';
+import { SearchableProductSelect } from './SearchableProductSelect';
 
 type ProductValuationSummary = ReturnType<typeof computeProductValuationSummary>[number];
 type ProductStockCard = ReturnType<typeof buildProductStockCard>;
@@ -152,17 +153,14 @@ export function InventoryValuationTab({
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
             <div className="md:col-span-3 space-y-1">
               <Label htmlFor="val-prod-select">Produk Fisik</Label>
-              <NativeSelect
+              <SearchableProductSelect
                 id="val-prod-select"
+                products={stockProducts}
                 value={selectedValProduct?.id || ''}
-                onChange={(e) => setValuationProdId(e.target.value)}
-              >
-                {stockProducts.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.sku} — {p.name}
-                  </option>
-                ))}
-              </NativeSelect>
+                warehouseId={valuationWhId}
+                onChange={(productId) => setValuationProdId(productId)}
+                ariaLabel="Pilih produk untuk Kartu Stok dan HPP"
+              />
             </div>
             <div className="md:col-span-3 space-y-1">
               <Label htmlFor="val-wh-select">Filter Gudang</Label>

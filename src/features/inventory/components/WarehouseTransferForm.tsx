@@ -12,6 +12,7 @@ import {
 } from '../../../components/ui/primitives';
 import type { Product, Warehouse } from '../../../models/types';
 import { sanitizeDigits } from './inventoryShared';
+import { SearchableProductSelect } from './SearchableProductSelect';
 
 export interface WarehouseTransferFormProps {
   canInventory: boolean;
@@ -79,17 +80,14 @@ export function WarehouseTransferForm({
           >
             <div className="md:col-span-2 space-y-1">
               <Label htmlFor="tr-prod">Produk</Label>
-              <NativeSelect
+              <SearchableProductSelect
                 id="tr-prod"
+                products={stockProducts}
                 value={trProdId}
-                onChange={(e) => setTrProdId(e.target.value)}
-              >
-                {stockProducts.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.sku} — {p.name}
-                  </option>
-                ))}
-              </NativeSelect>
+                warehouseId={trFromWh}
+                onChange={(productId) => setTrProdId(productId)}
+                ariaLabel="Pilih produk Transfer Gudang"
+              />
             </div>
             <div className="space-y-1">
               <Label htmlFor="tr-from">Dari Gudang</Label>

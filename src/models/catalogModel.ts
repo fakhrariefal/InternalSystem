@@ -649,6 +649,135 @@ export function formatCatalogMetaLine(
     .join(' · ');
 }
 
+export interface CatalogSelectionEntry {
+  itemId: string;
+  qty: number;
+  variantLabel?: string;
+}
+
+export interface CustomRfqItem {
+  id: string;
+  name: string;
+  qty: number;
+  unitLabel: string;
+  notes?: string;
+}
+
+export function sanitizeCatalogQty(raw: unknown, fallback: number = 1): number {
+  const num = typeof raw === 'number' ? raw : Number(String(raw ?? '').replace(/[^\d]/g, ''));
+  if (!Number.isFinite(num) || num < 1) return Math.max(1, Math.floor(fallback));
+  return Math.min(999999, Math.floor(num));
+}
+
+export function upsertCatalogSelectionEntry(
+  entries: CatalogSelectionEntry[],
+  itemId: string,
+  options: { qty?: number; variantLabel?: string } = {}
+): CatalogSelectionEntry[] {
+  const cleanId = (itemId || '').trim();
+  if (!cleanId) return entries;
+  const idx = entries.findIndex((e) => e.itemId === cleanId);
+  if (idx === -1) {
+    return [
+      ...entries,
+      {
+        itemId: cleanId,
+        qty: sanitizeCatalogQty(options.qty, 1),
+        ...(options.variantLabel?.trim() ? { variantLabel: options.variantLabel.trim() } : {}),
+      },
+    ];
+  }
+  return entries.map((e, i) =>
+    i === idx
+      ? {
+          ...e,
+          qty: options.qty !== undefined ? sanitizeCatalogQty(options.qty, e.qty) : e.qty,
+          ...(options.variantLabel !== undefined
+            ? options.variantLabel.trim()
+              ? { variantLabel: options.variantLabel.trim() }
+              : { variantLabel: undefined }
+            : {}),
+        }
+      : e
+  );
+}
+
+export function toggleCatalogSelectionEntry(
+  entries: CatalogSelectionEntry[],
+  itemId: string,
+  options: { defaultQty?: number; variantLabel?: string } = {}
+): CatalogSelectionEntry[] {
+  const cleanId = (itemId || '').trim();
+  if (!cleanId) return entries;
+  if (entries.some((e) => e.itemId === cleanId)) {
+    return entries.filter((e) => e.itemId !== cleanId);
+  }
+  return upsertCatalogSelectionEntry(entries, cleanId, {
+    qty: options.defaultQty ?? 1,
+    variantLabel: options.variantLabel,
+  });
+}
+
+export function setCatalogSelectionEntryQty(
+  entries: CatalogSelectionEntry[],
+  itemId: string,
+  qty: number
+): CatalogSelectionEntry[] {
+  const cleanId = (itemId || '').trim();
+  if (!cleanId) return entries;
+  const nextQty = sanitizeCatalogQty(qty, 1);
+  return entries.map((e) => (e.itemId === cleanId ? { ...e, qty: nextQty } : e));
+}
+
+export function toggleCatalogCategorySelectionEntries(
+  entries: CatalogSelectionEntry[],
+  categoryItems: Array<Pick<CatalogItem, 'id'>>
+): CatalogSelectionEntry[] {
+  if (categoryItems.length === 0) return entries;
+  const currentMap = new Map(entries.map((e) => [e.itemId, e]));
+  const categoryIds = categoryItems.map((item) => item.id);
+  const allSelected = categoryIds.every((id) => currentMap.has(id));
+
+  if (allSelected) {
+    const removeSet = new Set(categoryIds);
+    return entries.filter((e) => !removeSet.has(e.itemId));
+  }
+
+  const next = [...entries];
+  for (const id of categoryIds) {
+    if (!currentMap.has(id)) {
+      const added: CatalogSelectionEntry = { itemId: id, qty: 1 };
+      next.push(added);
+      currentMap.set(id, added);
+    }
+  }
+  return next;
+}
+
+export function getTotalSelectionUnits(
+  entries: readonly Pick<CatalogSelectionEntry, 'qty'>[],
+  customItems: readonly Pick<CustomRfqItem, 'qty'>[] = []
+): number {
+  let total = 0;
+  for (const entry of entries) total += sanitizeCatalogQty(entry.qty, 1);
+  for (const custom of customItems) total += sanitizeCatalogQty(custom.qty, 1);
+  return total;
+}
+
+export function validateCustomRfqItemInput(input: {
+  name: string;
+  qty: unknown;
+}): string | null {
+  if ((input.name || '').trim().length < 2) {
+    return 'Nama atau spesifikasi barang minimal 2 karakter.';
+  }
+  const num = Number(input.qty);
+  if (!Number.isFinite(num) || num < 1) {
+    return 'Qty harus minimal 1.';
+  }
+  return null;
+}
+
 export function toggleCatalogSelectionId(
   selectedIds: string[],
   itemId: string
@@ -781,25 +910,57 @@ export function buildBulkRfqWhatsappMessage(params: {
     brand?: string;
     sku?: string;
     unitLabel?: string;
+    qty?: number;
+    variantLabel?: string;
+  }>;
+  customItems?: Array<{
+    name: string;
+    qty: number;
+    unitLabel?: string;
+    notes?: string;
   }>;
 }): string {
-  const { refCode, recipientCompany, sender, items } = params;
+  const { refCode, recipientCompany, sender, items, customItems = [] } = params;
+  const totalCount = items.length + customItems.length;
   const lines = [
     `Halo Tim Sales ${recipientCompany},`,
-    `Saya ingin meminta penawaran resmi (${refCode}) untuk ${items.length} produk berikut:`,
+    `Saya ingin meminta penawaran resmi (${refCode}) untuk ${totalCount} produk berikut:`,
     '',
-    '*Daftar Produk Dipilih:*',
-    ...items.map((item, idx) => {
-      const meta = [item.brand, item.sku, item.unitLabel].filter(Boolean).join(' · ');
-      return `${idx + 1}. ${item.name}${meta ? ` (${meta})` : ''}`;
-    }),
+  ];
+
+  if (items.length > 0) {
+    lines.push('*Daftar Produk Dipilih:*');
+    items.forEach((item, idx) => {
+      const meta = [item.brand, item.sku, item.variantLabel, !item.qty ? item.unitLabel : '']
+        .filter(Boolean)
+        .join(' · ');
+      const qtyPart =
+        item.qty && item.qty > 0
+          ? ` — Qty: ${item.qty}${item.unitLabel ? ` ${item.unitLabel}` : ''}`
+          : '';
+      lines.push(`${idx + 1}. ${item.name}${meta ? ` (${meta})` : ''}${qtyPart}`);
+    });
+  }
+
+  if (customItems.length > 0) {
+    if (items.length > 0) lines.push('');
+    lines.push('*Barang Tambahan / Di Luar Katalog:*');
+    customItems.forEach((custom, idx) => {
+      const unitPart = (custom.unitLabel || '').trim();
+      const qtyPart = ` — Qty: ${sanitizeCatalogQty(custom.qty, 1)}${unitPart ? ` ${unitPart}` : ''}`;
+      const notePart = (custom.notes || '').trim() ? ` (${custom.notes!.trim()})` : '';
+      lines.push(`${idx + 1}. ${custom.name}${qtyPart}${notePart}`);
+    });
+  }
+
+  lines.push(
     '',
     '*Data Pengirim:*',
     `- Nama: ${sender.name}`,
     `- Perusahaan: ${sender.companyName}`,
     `- WhatsApp: ${sender.whatsapp}`,
-    `- Email: ${sender.email}`,
-  ];
+    `- Email: ${sender.email}`
+  );
 
   const cleanNotes = (sender.notes || '').trim();
   if (cleanNotes) {
@@ -817,5 +978,3 @@ export function buildBulkRfqWhatsappUrl(
   const waPhone = normalizeWhatsappPhoneForWaMe(targetPhone);
   return `https://wa.me/${waPhone}?text=${encodeURIComponent(message)}`;
 }
-
-

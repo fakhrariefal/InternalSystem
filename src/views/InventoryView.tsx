@@ -28,6 +28,13 @@ import { RealTimeStockTable } from '../features/inventory/components/RealTimeSto
 import { StockMovementTable } from '../features/inventory/components/StockMovementTable';
 import { StockOpnameForm } from '../features/inventory/components/StockOpnameForm';
 import { WarehouseTransferForm } from '../features/inventory/components/WarehouseTransferForm';
+import {
+  computeStockQuickCounts,
+  extractInventoryFilterOptions,
+  filterAndSortStockProducts,
+  type StockAvailabilityFilter,
+  type StockSortOption,
+} from '../features/inventory/utils/inventoryStockFilters';
 import { useBulkSelection } from '../hooks/useBulkSelection';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useServerPaginatedCollection } from '../hooks/useServerPaginatedCollection';
@@ -90,7 +97,12 @@ export function InventoryView({ erp }: { erp: ErpController }) {
 
   // Filter warehouse, SKU search, period & pagination
   const [selectedWh, setSelectedWh] = useState<string>('ALL');
+  const [onlyInSelectedWh, setOnlyInSelectedWh] = useState<boolean>(false);
   const [skuSearch, setSkuSearch] = useState('');
+  const [availabilityFilter, setAvailabilityFilter] = useState<StockAvailabilityFilter>('ALL');
+  const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
+  const [selectedBrand, setSelectedBrand] = useState<string>('ALL');
+  const [sortBy, setSortBy] = useState<StockSortOption>('DEFAULT');
   const [scannerOpen, setScannerOpen] = useState(false);
   const [scannerMode, setScannerMode] = useState<'lookup' | 'gr' | 'gi' | 'opname'>('lookup');
   const [movPeriod, setMovPeriod] = useState<TablePeriodPreset>('all');
@@ -277,16 +289,77 @@ export function InventoryView({ erp }: { erp: ErpController }) {
 
   const debouncedSkuSearch = useDebouncedValue(skuSearch, 300);
 
-  const filteredStockProducts = useMemo(() => {
-    const q = debouncedSkuSearch.trim().toLowerCase();
-    if (!q) return stockProducts;
-    return stockProducts.filter(
-      (p) =>
-        p.sku.toLowerCase().includes(q) ||
-        p.name.toLowerCase().includes(q) ||
-        (p.categoryName || '').toLowerCase().includes(q)
-    );
-  }, [debouncedSkuSearch, stockProducts]);
+  const { categories: categoryOptions, brands: brandOptions } = useMemo(
+    () => extractInventoryFilterOptions(stockProducts),
+    [stockProducts]
+  );
+
+  const quickCounts = useMemo(
+    () =>
+      computeStockQuickCounts({
+        products: stockProducts,
+        selectedWh,
+        reservedMap,
+        warehouseReservedMap,
+        usdToIdrRate: state.settings.defaultExchangeRateUsdIdr,
+      }),
+    [
+      reservedMap,
+      selectedWh,
+      state.settings.defaultExchangeRateUsdIdr,
+      stockProducts,
+      warehouseReservedMap,
+    ]
+  );
+
+  const filteredStockProducts = useMemo(
+    () =>
+      filterAndSortStockProducts({
+        products: stockProducts,
+        search: debouncedSkuSearch,
+        selectedWh,
+        onlyInSelectedWh,
+        availability: availabilityFilter,
+        category: selectedCategory,
+        brand: selectedBrand,
+        sortBy,
+        reservedMap,
+        warehouseReservedMap,
+        usdToIdrRate: state.settings.defaultExchangeRateUsdIdr,
+      }),
+    [
+      availabilityFilter,
+      debouncedSkuSearch,
+      onlyInSelectedWh,
+      reservedMap,
+      selectedBrand,
+      selectedCategory,
+      selectedWh,
+      sortBy,
+      state.settings.defaultExchangeRateUsdIdr,
+      stockProducts,
+      warehouseReservedMap,
+    ]
+  );
+
+  const hasActiveStockFilters =
+    Boolean(skuSearch.trim()) ||
+    selectedWh !== 'ALL' ||
+    onlyInSelectedWh ||
+    availabilityFilter !== 'ALL' ||
+    selectedCategory !== 'ALL' ||
+    selectedBrand !== 'ALL' ||
+    sortBy !== 'DEFAULT';
+
+  const resetStockFilters = () => {
+    setSkuSearch('');
+    setSelectedWh('ALL');
+    setOnlyInSelectedWh(false);
+    setAvailabilityFilter('ALL');
+    setSelectedCategory('ALL');
+    setSelectedBrand('ALL');
+    setSortBy('DEFAULT');
+  };
 
   const pagedStock = useMemo(
     () => paginateItems(filteredStockProducts, stockPage, stockPageSize),
@@ -320,7 +393,21 @@ export function InventoryView({ erp }: { erp: ErpController }) {
 
   useEffect(() => {
     setStockPage(1);
-  }, [skuSearch, selectedWh]);
+  }, [
+    availabilityFilter,
+    onlyInSelectedWh,
+    selectedBrand,
+    selectedCategory,
+    selectedWh,
+    skuSearch,
+    sortBy,
+  ]);
+
+  useEffect(() => {
+    if (selectedWh === 'ALL' && onlyInSelectedWh) {
+      setOnlyInSelectedWh(false);
+    }
+  }, [onlyInSelectedWh, selectedWh]);
 
   useEffect(() => {
     setMovPage(1);
@@ -765,8 +852,23 @@ export function InventoryView({ erp }: { erp: ErpController }) {
             visibleWarehouses={visibleWarehouses}
             selectedWh={selectedWh}
             setSelectedWh={setSelectedWh}
+            onlyInSelectedWh={onlyInSelectedWh}
+            setOnlyInSelectedWh={setOnlyInSelectedWh}
             skuSearch={skuSearch}
             setSkuSearch={setSkuSearch}
+            availabilityFilter={availabilityFilter}
+            setAvailabilityFilter={setAvailabilityFilter}
+            selectedCategory={selectedCategory}
+            setSelectedCategory={setSelectedCategory}
+            selectedBrand={selectedBrand}
+            setSelectedBrand={setSelectedBrand}
+            sortBy={sortBy}
+            setSortBy={setSortBy}
+            categoryOptions={categoryOptions}
+            brandOptions={brandOptions}
+            quickCounts={quickCounts}
+            hasActiveFilters={hasActiveStockFilters}
+            onResetFilters={resetStockFilters}
             reservedMap={reservedMap}
             warehouseReservedMap={warehouseReservedMap}
             settings={state.settings}

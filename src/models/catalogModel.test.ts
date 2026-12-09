@@ -17,16 +17,23 @@ import {
   getCategoryPathLabels,
   getEffectiveCatalogBrands,
   getItemGalleryImages,
+  getTotalSelectionUnits,
   groupCatalogByCategories,
   isCatalogItemOutOfSyncWithProduct,
   isPublicCatalogLocation,
   normalizeWhatsappPhoneForWaMe,
   resolveUnifiedProductCategoryFields,
+  sanitizeCatalogQty,
+  setCatalogSelectionEntryQty,
   toggleCatalogCategorySelection,
+  toggleCatalogCategorySelectionEntries,
+  toggleCatalogSelectionEntry,
   toggleCatalogSelectionId,
+  upsertCatalogSelectionEntry,
   validateBulkRfqForm,
   validateCatalogCategoryInput,
   validateCatalogItemInput,
+  validateCustomRfqItemInput,
 } from './catalogModel';
 import {
   richHtmlToPlainText,
@@ -609,6 +616,71 @@ test('validateBulkRfqForm, normalizeWhatsappPhoneForWaMe, and WhatsApp message b
   assert.ok(waUrl.includes(encodeURIComponent('Budi Santoso')));
 });
 
+test('per-item qty selection entries, category toggle, custom item validation, and qty WhatsApp output work accurately', () => {
+  assert.equal(sanitizeCatalogQty('abc'), 1);
+  assert.equal(sanitizeCatalogQty(0), 1);
+  assert.equal(sanitizeCatalogQty('25'), 25);
 
+  let entries = upsertCatalogSelectionEntry([], 'item-1', {
+    qty: 10,
+    variantLabel: 'Warna: Kuning',
+  });
+  entries = toggleCatalogSelectionEntry(entries, 'item-2', { defaultQty: 5 });
+  assert.equal(entries.length, 2);
+  assert.equal(entries[0].qty, 10);
+  assert.equal(entries[1].qty, 5);
 
+  entries = setCatalogSelectionEntryQty(entries, 'item-1', 40);
+  assert.equal(entries[0].qty, 40);
 
+  entries = toggleCatalogCategorySelectionEntries(entries, [
+    { id: 'item-1' },
+    { id: 'item-3' },
+  ]);
+  assert.equal(entries.length, 3);
+  assert.equal(entries[0].qty, 40);
+  assert.equal(entries[2].qty, 1);
+
+  assert.equal(
+    getTotalSelectionUnits(entries, [{ qty: 12 }]),
+    40 + 5 + 1 + 12
+  );
+
+  assert.ok(validateCustomRfqItemInput({ name: 'A', qty: 5 }));
+  assert.ok(validateCustomRfqItemInput({ name: 'Pompa Grundfos', qty: 0 }));
+  assert.equal(validateCustomRfqItemInput({ name: 'Pompa Grundfos 3HP', qty: 2 }), null);
+
+  const qtyMsg = buildBulkRfqWhatsappMessage({
+    refCode: 'RFQ-20261209-999',
+    recipientCompany: 'PT Domestiq Hub Indonesia',
+    sender: {
+      name: 'Andi Wijaya',
+      companyName: 'PT Maju Karya',
+      whatsapp: '081299988877',
+      email: 'andi@majukarya.co.id',
+    },
+    items: [
+      {
+        name: 'Helm V-Gard',
+        brand: 'MSA Safety',
+        sku: 'PPE-01',
+        unitLabel: 'PCS',
+        qty: 40,
+        variantLabel: 'Warna: Kuning',
+      },
+    ],
+    customItems: [
+      {
+        name: 'Pompa Grundfos CR 5-8',
+        qty: 2,
+        unitLabel: 'UNIT',
+        notes: '3 Phase',
+      },
+    ],
+  });
+
+  assert.ok(qtyMsg.includes('untuk 2 produk berikut'));
+  assert.ok(qtyMsg.includes('1. Helm V-Gard (MSA Safety · PPE-01 · Warna: Kuning) — Qty: 40 PCS'));
+  assert.ok(qtyMsg.includes('*Barang Tambahan / Di Luar Katalog:*'));
+  assert.ok(qtyMsg.includes('1. Pompa Grundfos CR 5-8 — Qty: 2 UNIT (3 Phase)'));
+});
