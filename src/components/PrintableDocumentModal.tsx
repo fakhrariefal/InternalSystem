@@ -9,7 +9,9 @@ import {
   type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { resolveCompanyLogoSrc, type PdfHeaderStyle } from '../models/pdfHelpers';
 import type { PrintableDocumentData } from '../models/printDocumentModel';
+import { exportPrintableDocumentToPdf } from '../services/pdfEngine';
 import { Button } from './ui/primitives';
 
 interface PrintPreviewRequest {
@@ -34,8 +36,16 @@ export function usePrintDocument(): PrintDocumentContextValue {
   return useContext(PrintDocumentContext);
 }
 
-export function PrintableDocumentSheet({ data }: { data: PrintableDocumentData }) {
+export function PrintableDocumentSheet({
+  data,
+  headerStyle = 'clean',
+}: {
+  data: PrintableDocumentData;
+  headerStyle?: PdfHeaderStyle;
+}) {
   const [qrUrl, setQrUrl] = useState<string | null>(null);
+  const effectiveHeaderStyle: PdfHeaderStyle = data.headerStyle || headerStyle;
+  const logoSrc = resolveCompanyLogoSrc(data.company.logoUrl);
 
   useEffect(() => {
     let active = true;
@@ -65,25 +75,59 @@ export function PrintableDocumentSheet({ data }: { data: PrintableDocumentData }
   });
 
   const sigCols = Math.max(1, Math.min(3, data.signatures.length || 1));
+  const chartMaxVal = data.chartBars
+    ? Math.max(
+        1,
+        ...data.chartBars.items.flatMap((it) => [
+          Math.abs(it.primaryValue),
+          Math.abs(it.secondaryValue || 0),
+        ])
+      )
+    : 1;
 
   return (
     <article
-      className={`print-doc-sheet ${data.orientation === 'landscape' ? 'print-doc-sheet--landscape' : ''}`}
+      className={`print-doc-sheet ${
+        data.orientation === 'landscape' ? 'print-doc-sheet--landscape' : ''
+      } ${effectiveHeaderStyle === 'clean' ? 'print-doc-sheet--clean' : 'print-doc-sheet--classic'}`}
       data-doc-type={data.docType}
       data-doc-number={data.documentNumber}
+      data-header-style={effectiveHeaderStyle}
       aria-label={`Dokumen cetak ${data.documentNumber}`}
     >
-      {/* Unified Corporate Banner */}
-      <header className="print-doc-banner">
-        <div>
-          <div className="print-doc-brand-name">
-            {data.company.companyName || 'PT Domestiq Hub Indonesia'}
+      {data.statusWatermark && (
+        <div
+          className={`print-doc-watermark print-doc-watermark--${data.statusWatermark.tone}`}
+          aria-hidden="true"
+        >
+          {data.statusWatermark.label}
+        </div>
+      )}
+
+      {/* Unified Corporate Header (Clean White Letterhead vs Classic Navy Banner) */}
+      <header
+        className={`print-doc-banner ${
+          effectiveHeaderStyle === 'clean' ? 'print-doc-banner--clean' : ''
+        }`}
+      >
+        <div className="print-doc-banner-brand">
+          <div className="print-doc-logo-frame">
+            <img
+              src={logoSrc}
+              alt={data.company.companyName || 'Logo Perusahaan'}
+              className="print-doc-logo-img"
+            />
           </div>
-          <div className="print-doc-brand-meta">
-            <div>{data.company.address || 'Jakarta, Indonesia'}</div>
-            <div>
-              NPWP: {data.company.npwp || '-'} &nbsp;|&nbsp; Telp: {data.company.phone || '-'} &nbsp;|&nbsp; Email:{' '}
-              {data.company.email || '-'}
+          <div className="min-w-0">
+            <div className="print-doc-brand-name">
+              {data.company.companyName || 'PT Domestiq Hub Indonesia'}
+            </div>
+            <div className="print-doc-brand-meta">
+              <div>{data.company.address || 'Jakarta, Indonesia'}</div>
+              <div>
+                NPWP: {data.company.npwp || '-'} &nbsp;|&nbsp; Telp: {data.company.phone || '-'} &nbsp;|&nbsp; Email:{' '}
+                {data.company.email || '-'}
+              </div>
             </div>
           </div>
         </div>
@@ -120,15 +164,69 @@ export function PrintableDocumentSheet({ data }: { data: PrintableDocumentData }
         </div>
       </section>
 
+      {data.summaryBadge && (
+        <section
+          className={`print-doc-summary-badge print-doc-summary-badge--${data.summaryBadge.tone}`}
+        >
+          {data.summaryBadge.label}
+        </section>
+      )}
+
       {data.openingText && (
         <section className="print-doc-opening" data-testid="print-opening-text">
           {data.openingText}
         </section>
       )}
 
+      {/* Optional Vector Bar Chart for Executive & Performance Reports */}
+      {data.chartBars && data.chartBars.items.length > 0 && (
+        <section className="print-doc-chart-box" aria-label={data.chartBars.title}>
+          <div className="print-doc-chart-header">
+            <span className="print-doc-chart-title">{data.chartBars.title}</span>
+            {data.chartBars.unitLabel && (
+              <span className="print-doc-chart-legend">{data.chartBars.unitLabel}</span>
+            )}
+          </div>
+          <div className="print-doc-chart-list">
+            {data.chartBars.items.map((item, idx) => {
+              const pPct = Math.max(2, Math.min(100, (Math.abs(item.primaryValue) / chartMaxVal) * 100));
+              const sPct =
+                item.secondaryValue !== undefined
+                  ? Math.max(2, Math.min(100, (Math.abs(item.secondaryValue) / chartMaxVal) * 100))
+                  : null;
+              return (
+                <div key={`bar_${idx}_${item.label}`} className="print-doc-chart-row">
+                  <div className="print-doc-chart-label">{item.label}</div>
+                  <div className="print-doc-chart-tracks">
+                    <div className="print-doc-chart-track">
+                      <div className="print-doc-chart-fill-primary" style={{ width: `${pPct}%` }} />
+                    </div>
+                    {sPct !== null && (
+                      <div className="print-doc-chart-track print-doc-chart-track--sm">
+                        <div className="print-doc-chart-fill-secondary" style={{ width: `${sPct}%` }} />
+                      </div>
+                    )}
+                  </div>
+                  <div className="print-doc-chart-vals">
+                    <div className="print-doc-chart-val-main">{item.primaryLabel}</div>
+                    {item.secondaryLabel && (
+                      <div className="print-doc-chart-val-sub">{item.secondaryLabel}</div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {/* Main Line Items / Attributes Table */}
       <section className="print-doc-table-wrap">
-        <table className={`print-doc-table ${data.columns.length <= 2 ? 'print-doc-table--compact' : ''}`}>
+        <table
+          className={`print-doc-table ${data.columns.length <= 2 ? 'print-doc-table--compact' : ''} ${
+            data.rowKinds ? 'print-doc-table--structured' : ''
+          }`}
+        >
           <thead>
             <tr>
               {data.columns.map((col, idx) => (
@@ -143,30 +241,50 @@ export function PrintableDocumentSheet({ data }: { data: PrintableDocumentData }
             </tr>
           </thead>
           <tbody>
-            {data.rows.map((row, rIdx) => (
-              <tr key={`tr_${rIdx}`}>
-                {row.map((cell, cIdx) => {
-                  const col = data.columns[cIdx];
-                  return (
-                    <td
-                      key={`td_${rIdx}_${cIdx}`}
-                      style={{
-                        textAlign: col?.align || 'left',
-                        fontWeight: col?.bold ? 700 : 400,
-                        fontFamily: col?.mono ? 'var(--font-mono)' : undefined,
-                        fontVariantNumeric: col?.mono ? 'tabular-nums' : undefined,
-                        whiteSpace: col?.mono ? 'nowrap' : undefined,
-                      }}
-                    >
-                      {cell}
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
+            {data.rows.map((row, rIdx) => {
+              const kind = data.rowKinds?.[rIdx];
+              const rowClass =
+                kind === 'section'
+                  ? 'print-doc-row--section'
+                  : kind === 'subtotal'
+                  ? 'print-doc-row--subtotal'
+                  : kind === 'grand'
+                  ? 'print-doc-row--grand'
+                  : '';
+              return (
+                <tr key={`tr_${rIdx}`} className={rowClass}>
+                  {row.map((cell, cIdx) => {
+                    const col = data.columns[cIdx];
+                    return (
+                      <td
+                        key={`td_${rIdx}_${cIdx}`}
+                        style={{
+                          textAlign: col?.align || 'left',
+                          fontWeight:
+                            kind === 'section' || kind === 'subtotal' || kind === 'grand' || col?.bold
+                              ? 700
+                              : 400,
+                          fontFamily: col?.mono ? 'var(--font-mono)' : undefined,
+                          fontVariantNumeric: col?.mono ? 'tabular-nums' : undefined,
+                          whiteSpace: col?.mono ? 'nowrap' : undefined,
+                        }}
+                      >
+                        {cell}
+                      </td>
+                    );
+                  })}
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </section>
+
+      {data.terbilangText && (
+        <section className="print-doc-terbilang">
+          <strong>Terbilang:</strong> # {data.terbilangText} #
+        </section>
+      )}
 
       {/* Summary / Terms & Conditions / Bank Transfer / Notes Section */}
       {(data.termsSection || data.bankInfo || data.notesText || (data.totals && data.totals.length > 0)) && (
@@ -262,6 +380,70 @@ export function PrintableDocumentSheet({ data }: { data: PrintableDocumentData }
         </section>
       )}
 
+      {/* Invoice Payment / Installment History */}
+      {data.paymentHistory && data.paymentHistory.rows.length > 0 && (
+        <section className="print-doc-payment-history">
+          <div className="print-doc-notes-title">{data.paymentHistory.heading}</div>
+          <table className="print-doc-table print-doc-table--compact">
+            <thead>
+              <tr>
+                <th>Tanggal</th>
+                <th>Metode Bayar</th>
+                <th>Ref / Bukti</th>
+                <th>Dicatat Oleh</th>
+                <th style={{ textAlign: 'right' }}>Nominal</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.paymentHistory.rows.map((pRow, idx) => (
+                <tr key={`ph_${idx}`}>
+                  <td style={{ fontFamily: 'var(--font-mono)', whiteSpace: 'nowrap' }}>{pRow.date}</td>
+                  <td>{pRow.method}</td>
+                  <td>{pRow.reference}</td>
+                  <td>{pRow.recorder || '-'}</td>
+                  <td
+                    style={{
+                      textAlign: 'right',
+                      fontWeight: 700,
+                      fontFamily: 'var(--font-mono)',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {pRow.amount}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+
+      {/* Surat Jalan Visual e-POD Attachment */}
+      {data.epodAttachment && (
+        <section className="print-doc-epod-box">
+          <img
+            src={data.epodAttachment.imageUrl}
+            alt={data.epodAttachment.fileName || 'Bukti Serah Terima e-POD'}
+            className="print-doc-epod-img"
+          />
+          <div className="min-w-0 flex-1 space-y-1 text-[10.5px]">
+            <div className="font-bold text-[#065F46] tracking-wide">
+              LAMPIRAN BUKTI FOTO SERAH TERIMA (e-POD)
+            </div>
+            <div>
+              <strong>Penerima:</strong> {data.epodAttachment.receiverName || '-'}
+            </div>
+            <div>
+              <strong>Waktu Unggah:</strong>{' '}
+              {(data.epodAttachment.timestamp || '').slice(0, 16).replace('T', ' ') || '-'}
+            </div>
+            <div className="text-slate-500">
+              Berkas: {data.epodAttachment.fileName || 'Foto Bukti Pengiriman'}
+            </div>
+          </div>
+        </section>
+      )}
+
       {/* Optional Verified Status Banner */}
       {data.statusBanner && (
         <section
@@ -329,10 +511,14 @@ export function PrintableDocumentSheet({ data }: { data: PrintableDocumentData }
 
 export function PrintDocumentProvider({ children }: { children: ReactNode }) {
   const [request, setRequest] = useState<PrintPreviewRequest | null>(null);
+  const [headerStyle, setHeaderStyle] = useState<PdfHeaderStyle>('clean');
   const [downloadingPdf, setDownloadingPdf] = useState(false);
 
   const openPrintPreview = useCallback(
     (data: PrintableDocumentData, onDownloadPdf?: () => Promise<void> | void) => {
+      if (data.headerStyle) {
+        setHeaderStyle(data.headerStyle);
+      }
       setRequest({ data, onDownloadPdf });
     },
     []
@@ -361,6 +547,19 @@ export function PrintDocumentProvider({ children }: { children: ReactNode }) {
     };
   }, [closePrintPreview, request]);
 
+  const handleDownloadUnifiedPdf = async () => {
+    if (!request) return;
+    setDownloadingPdf(true);
+    try {
+      await exportPrintableDocumentToPdf(
+        { ...request.data, headerStyle },
+        headerStyle
+      );
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
+
   return (
     <PrintDocumentContext.Provider value={{ openPrintPreview, closePrintPreview }}>
       {children}
@@ -374,6 +573,10 @@ export function PrintDocumentProvider({ children }: { children: ReactNode }) {
             aria-label={`Pratinjau Cetak ${request.data.documentNumber}`}
             onPointerDown={(e) => e.stopPropagation()}
           >
+            <style>{`@media print { @page { size: A4 ${
+              request.data.orientation === 'landscape' ? 'landscape' : 'portrait'
+            }; margin: 10mm 12mm; } }`}</style>
+
             <div
               className={`print-doc-toolbar no-print ${
                 request.data.orientation === 'landscape' ? 'print-doc-toolbar--landscape' : ''
@@ -384,10 +587,39 @@ export function PrintDocumentProvider({ children }: { children: ReactNode }) {
                   Pratinjau Cetak Dokumen — {request.data.documentNumber}
                 </div>
                 <div className="text-[11px] text-slate-300">
-                  Tata letak A4 {request.data.orientation === 'landscape' ? 'Landscape' : 'Portrait'} · Periksa isi dokumen sebelum cetak atau unduh PDF
+                  Tata letak A4 {request.data.orientation === 'landscape' ? 'Landscape' : 'Portrait'} · Font Unicode &amp; kop surat tersinkronisasi antara Print A4 dan PDF
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
+                <div
+                  className="inline-flex rounded-lg border border-white/20 bg-white/10 p-0.5 text-[11px]"
+                  role="group"
+                  aria-label="Pilih gaya kop surat"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setHeaderStyle('clean')}
+                    className={`rounded-md px-2.5 py-1 font-medium transition-colors whitespace-nowrap ${
+                      headerStyle === 'clean'
+                        ? 'bg-white text-[#0B1B3A] shadow-xs'
+                        : 'text-slate-200 hover:text-white'
+                    }`}
+                  >
+                    Kop Bersih
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setHeaderStyle('classic')}
+                    className={`rounded-md px-2.5 py-1 font-medium transition-colors whitespace-nowrap ${
+                      headerStyle === 'classic'
+                        ? 'bg-[#D9AA32] text-[#0B1B3A] shadow-xs'
+                        : 'text-slate-200 hover:text-white'
+                    }`}
+                  >
+                    Kop Klasik Navy
+                  </button>
+                </div>
+
                 <Button
                   type="button"
                   variant="gold"
@@ -397,26 +629,16 @@ export function PrintDocumentProvider({ children }: { children: ReactNode }) {
                   <Printer className="h-3.5 w-3.5" />
                   Cetak / Print A4
                 </Button>
-                {request.onDownloadPdf && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={downloadingPdf}
-                    onClick={async () => {
-                      if (!request.onDownloadPdf) return;
-                      setDownloadingPdf(true);
-                      try {
-                        await request.onDownloadPdf();
-                      } finally {
-                        setDownloadingPdf(false);
-                      }
-                    }}
-                  >
-                    <FileDown className="h-3.5 w-3.5 text-[#1B5E99]" />
-                    {downloadingPdf ? 'Mengunduh...' : 'Unduh PDF'}
-                  </Button>
-                )}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={downloadingPdf}
+                  onClick={handleDownloadUnifiedPdf}
+                >
+                  <FileDown className="h-3.5 w-3.5 text-[#1B5E99]" />
+                  {downloadingPdf ? 'Menyiapkan PDF...' : 'Unduh PDF'}
+                </Button>
                 <Button
                   type="button"
                   variant="ghost"
@@ -430,7 +652,7 @@ export function PrintDocumentProvider({ children }: { children: ReactNode }) {
               </div>
             </div>
 
-            <PrintableDocumentSheet data={request.data} />
+            <PrintableDocumentSheet data={request.data} headerStyle={headerStyle} />
           </div>,
           document.body
         )}

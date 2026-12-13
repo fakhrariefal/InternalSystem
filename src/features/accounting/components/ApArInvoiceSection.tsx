@@ -401,6 +401,12 @@ export function ApArInvoiceSection({
                   (s) => s.id === inv.referenceOrderId || s.soNumber === inv.referenceOrderNumber
                 )
               : undefined;
+          const linkedPo =
+            inv.ledgerType === 'AP'
+              ? purchaseOrders.find(
+                  (p) => p.id === inv.referenceOrderId || p.poNumber === inv.referenceOrderNumber
+                )
+              : undefined;
           return (
             <Card
               key={`m_inv_${inv.id}`}
@@ -496,7 +502,8 @@ export function ApArInvoiceSection({
                           companySettings,
                           linkedCustomer,
                           linkedSo,
-                          linkedSupplier
+                          linkedSupplier,
+                          linkedPo
                         ),
                         () =>
                           exportSalesInvoicePdf(
@@ -504,7 +511,8 @@ export function ApArInvoiceSection({
                             companySettings,
                             linkedCustomer,
                             linkedSo,
-                            linkedSupplier
+                            linkedSupplier,
+                            linkedPo
                           )
                       )
                     }
@@ -632,6 +640,12 @@ export function ApArInvoiceSection({
                           (s) => s.id === inv.referenceOrderId || s.soNumber === inv.referenceOrderNumber
                         )
                       : undefined;
+                  const linkedPo =
+                    inv.ledgerType === 'AP'
+                      ? purchaseOrders.find(
+                          (p) => p.id === inv.referenceOrderId || p.poNumber === inv.referenceOrderNumber
+                        )
+                      : undefined;
                   return (
                     <tr
                       key={inv.id}
@@ -723,7 +737,8 @@ export function ApArInvoiceSection({
                                   companySettings,
                                   linkedCustomer,
                                   linkedSo,
-                                  linkedSupplier
+                                  linkedSupplier,
+                                  linkedPo
                                 ),
                                 () =>
                                   exportSalesInvoicePdf(
@@ -731,7 +746,8 @@ export function ApArInvoiceSection({
                                     companySettings,
                                     linkedCustomer,
                                     linkedSo,
-                                    linkedSupplier
+                                    linkedSupplier,
+                                    linkedPo
                                   )
                               )
                             }

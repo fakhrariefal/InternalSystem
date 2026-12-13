@@ -56,9 +56,13 @@ import {
   type CustomRfqItem,
   type PublicCatalogSnapshot,
 } from '../models/catalogModel';
+import type { PdfHeaderStyle } from '../models/pdfHelpers';
 import type { CatalogItem } from '../models/types';
 import { fetchPublicCatalogSnapshot } from '../services/supabaseService';
-import { exportCatalogBrochurePdf } from '../utils/catalogPdfExport';
+import {
+  exportCatalogBrochurePdf,
+  type CatalogPdfLayoutMode,
+} from '../utils/catalogPdfExport';
 
 interface PublicCatalogViewProps {
   initialSnapshot?: PublicCatalogSnapshot | null;
@@ -93,6 +97,8 @@ export function PublicCatalogView({
   const [rfqModalOpen, setRfqModalOpen] = useState(false);
   const [openCustomInRfq, setOpenCustomInRfq] = useState(false);
   const [exportingPdf, setExportingPdf] = useState(false);
+  const [pdfLayoutMode, setPdfLayoutMode] = useState<CatalogPdfLayoutMode>('grid');
+  const [pdfHeaderStyle, setPdfHeaderStyle] = useState<PdfHeaderStyle>('clean');
   const [copiedContact, setCopiedContact] = useState(false);
 
   // Unified Request Quote Form State (5 minimal fields + real-time validation)
@@ -633,6 +639,7 @@ export function PublicCatalogView({
       await exportCatalogBrochurePdf({
         company,
         groups: targetGroups,
+        categories: snapshot?.categories || [],
         publicUrl,
         fileName,
         hidePrices: true,
@@ -642,6 +649,8 @@ export function PublicCatalogView({
           mode === 'selected'
             ? 'KATALOG PRODUK PILIHAN KHUSUS'
             : 'KATALOG PRODUK & SOLUSI BISNIS TERLENGKAP',
+        layoutMode: pdfLayoutMode,
+        headerStyle: pdfHeaderStyle,
       });
       toast.success(
         mode === 'selected'
@@ -1467,6 +1476,10 @@ export function PublicCatalogView({
         onRemoveCustomItem={handleRemoveCustomItem}
         onOpenRfqModal={(focusCustom) => openRfqModal({ openCustom: focusCustom })}
         onDownloadPdf={(mode) => void handleDownloadPdf(mode)}
+        pdfLayoutMode={pdfLayoutMode}
+        onChangePdfLayoutMode={setPdfLayoutMode}
+        pdfHeaderStyle={pdfHeaderStyle}
+        onChangePdfHeaderStyle={setPdfHeaderStyle}
       />
 
       <CatalogProductDetailModal

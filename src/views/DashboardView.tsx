@@ -62,7 +62,7 @@ import {
   type AgingBucket,
   type ExecutivePeriodFilter,
 } from '../models/erpLogic';
-import { buildTableReportPrintDoc } from '../models/printDocumentModel';
+import { buildExecutiveBoardPrintDoc } from '../models/printDocumentModel';
 import { computeTrendDeltaPercent } from '../models/erpUpgrades';
 import { canAccessModule, hasPermission } from '../models/rbac';
 import type { AppModule } from '../models/types';
@@ -552,52 +552,8 @@ export function DashboardView({ erp }: { erp: ErpController }) {
       topCustomers: contributions.topCustomers,
     };
 
-    const rows: string[][] = [
-      [tr('Pendapatan Usaha (Revenue)', 'Operating Revenue'), formatCurrency(incomeStatement.totalRevenueIdr), `${grossMarginPct.toFixed(1)}% Gross Margin`],
-      [tr('Laba Kotor (Gross Profit)', 'Gross Profit'), formatCurrency(incomeStatement.grossProfitIdr), tr('HPP / COGS: ', 'COGS: ') + formatCurrency(incomeStatement.totalCogsIdr)],
-      [tr('Laba Bersih (Net Income)', 'Net Income'), formatCurrency(incomeStatement.netIncomeIdr), `${netMarginPct.toFixed(1)}% Net Margin`],
-      [tr('Total Aset / Ekuitas', 'Total Assets / Equity'), formatCurrency(balanceSheet.totalAssetsIdr), `${tr('Ekuitas', 'Equity')}: ${formatCurrency(balanceSheet.totalEquityIdr)}`],
-      [tr('Kas & Bank / Nilai Stok', 'Cash & Bank / Inventory'), formatCurrency(cashAndBankIdr), `${tr('Stok', 'Stock')}: ${formatCurrency(totalStockValueIdr)}`],
-      [tr('Piutang (AR) / Hutang (AP)', 'AR / AP Position'), formatCurrency(totalArIdr), `AP: ${formatCurrency(totalApIdr)}`],
-      [tr('Modal Kerja Bersih', 'Net Working Capital'), formatCurrency(netWorkingCapitalIdr), tr('Likuiditas Jangka Pendek', 'Short-Term Liquidity')],
-      ...contributions.topCustomers.slice(0, 5).map((c, idx) => [
-        `${tr('Top Customer', 'Top Customer')} #${idx + 1}: ${c.name}`,
-        formatCurrency(c.amountIdr),
-        `${c.count} SO (${c.sharePercent.toFixed(1)}%)`,
-      ]),
-    ];
-
     openPrintPreview(
-      buildTableReportPrintDoc({
-        documentTitle: tr('BRIEFING EKSEKUTIF & PEMEGANG SAHAM', 'EXECUTIVE & SHAREHOLDER BRIEFING'),
-        documentNumber: `EXEC-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}`,
-        filenameBase: 'Executive_Board_Briefing',
-        subtitle: periodLabel,
-        company: state.settings,
-        orientation: 'portrait',
-        leftMeta: [
-          { label: tr('Periode Analisis', 'Analysis Period'), value: periodLabel },
-          { label: tr('Status Neraca', 'Balance Sheet'), value: balanceSheet.isBalanced ? tr('Seimbang (Terverifikasi)', 'Balanced') : tr('Perlu Review', 'Review Needed') },
-          { label: tr('Kurs Referensi', 'FX Reference'), value: `1 USD = ${formatCurrency(rate)}` },
-        ],
-        rightMeta: [
-          { label: tr('Perusahaan', 'Company'), value: state.settings.companyName || 'PT Domestiq Hub Indonesia' },
-          { label: tr('Disusun Untuk', 'Prepared For'), value: currentUser?.displayName || 'Board & Shareholders' },
-          { label: 'Role', value: currentUser?.role || 'Direktur' },
-        ],
-        columns: [
-          { header: tr('Indikator / Kontributor Utama', 'Key Metric / Top Contributor'), align: 'left', bold: true },
-          { header: tr('Nilai (IDR)', 'Amount (IDR)'), align: 'right', mono: true },
-          { header: tr('Keterangan / Rasio', 'Notes / Ratio'), align: 'left' },
-        ],
-        rows,
-        notesTitle: tr('Ringkasan Narasi Eksekutif', 'Executive Narrative'),
-        notesText: tr(
-          `Pendapatan usaha periode ${periodLabel.toLowerCase()} tercatat ${formatCurrency(incomeStatement.totalRevenueIdr)} dengan margin kotor ${grossMarginPct.toFixed(1)}% dan laba bersih ${formatCurrency(incomeStatement.netIncomeIdr)}. Posisi kas & bank ${formatCurrency(cashAndBankIdr)} dan modal kerja bersih ${formatCurrency(netWorkingCapitalIdr)}.`,
-          `For ${periodLabel.toLowerCase()}, operating revenue reached ${formatCurrency(incomeStatement.totalRevenueIdr)} with ${grossMarginPct.toFixed(1)}% gross margin and ${formatCurrency(incomeStatement.netIncomeIdr)} net income.`
-        ),
-        signerName: currentUser?.displayName || state.settings.companyName,
-      }),
+      buildExecutiveBoardPrintDoc(briefingParams),
       () => exportExecutiveBoardPdf(briefingParams)
     );
   };

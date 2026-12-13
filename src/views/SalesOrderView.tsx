@@ -875,6 +875,8 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
             }
             customers={state.customers}
             warehouses={state.warehouses}
+            products={state.products}
+            batches={state.inventoryBatches}
             settings={state.settings}
             onSoPageChange={setSoPage}
             onSoPageSizeChange={setSoPageSize}
@@ -1073,6 +1075,7 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
         products={state.products}
         customers={state.customers}
         warehouses={state.warehouses}
+        batches={state.inventoryBatches}
         settings={state.settings}
         canCreate={canCreate}
         canDeliver={canDeliver}

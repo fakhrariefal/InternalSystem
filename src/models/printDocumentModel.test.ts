@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  computeBalanceSheet,
+  computeIncomeStatement,
+} from './erpLogic';
+import {
+  buildBalanceSheetPrintDoc,
   buildBuyerRegistrationPrintDoc,
+  buildIncomeStatementPrintDoc,
   buildPaymentReceiptPrintDoc,
   buildPurchaseOrderPrintDoc,
   buildSalesInvoicePrintDoc,
@@ -68,9 +74,13 @@ test('Unified print model generates aligned metadata, totals, full notes, and bo
   assert.equal(arDoc.qrVerification.code, arInv.invoiceNumber);
 
   const apSupplier = seed.suppliers.find((s) => s.id === apInv.counterpartyId);
-  const apDoc = buildSalesInvoicePrintDoc(apInv, seed.settings, undefined, undefined, apSupplier);
+  const apPo = seed.purchaseOrders.find((p) => p.poNumber === apInv.referenceOrderNumber) || po;
+  const apDoc = buildSalesInvoicePrintDoc(apInv, seed.settings, undefined, undefined, apSupplier, apPo);
   assert.equal(apDoc.docType, 'INVOICE');
   assert.ok(apDoc.documentTitle.includes('AP INVOICE'));
+  assert.equal(apDoc.rows.length, apPo.items.length);
+  assert.equal(apDoc.rows[0]?.[1], apPo.items[0]?.sku);
+  assert.ok(apDoc.terbilangText?.includes('Rupiah'));
   assert.equal(apDoc.qrVerification.code, apInv.invoiceNumber);
 });
 
@@ -91,12 +101,30 @@ test('Unified print model generates SO, Surat Jalan, Kwitansi, and Verified Part
   assert.ok(soDoc.termsSection.metaRows.some((r) => r.label === 'Payment Term'));
   assert.ok(soDoc.termsSection.metaRows.some((r) => r.label === 'Incoterms'));
 
-  const sjDoc = buildSuratJalanPrintDoc(so, seed.settings, customer, wh);
+  const weightedProducts = seed.products.map((p, idx) =>
+    idx === 0 ? { ...p, unitWeightKg: 12.5 } : p
+  );
+  const sjDoc = buildSuratJalanPrintDoc(
+    {
+      ...so,
+      podReceiverName: 'Budi Santoso',
+      podImageUrl: 'data:image/png;base64,AAAA',
+    },
+    seed.settings,
+    customer,
+    wh,
+    undefined,
+    weightedProducts,
+    seed.inventoryBatches
+  );
   assert.equal(sjDoc.docType, 'SURAT_JALAN');
   assert.ok(sjDoc.documentNumber.startsWith('SJ-'));
+  assert.ok(sjDoc.columns.some((c) => c.header.includes('Batch')));
+  assert.ok(sjDoc.epodAttachment?.imageUrl.startsWith('data:image/png'));
 
   const kwtDoc = buildPaymentReceiptPrintDoc(paidInv, firstPayment, seed.settings);
   assert.equal(kwtDoc.docType, 'KWITANSI');
+  assert.equal(kwtDoc.statusWatermark?.label, 'LUNAS');
   assert.ok(kwtDoc.statusBanner);
 
   const supReg = buildSupplierRegistrationPrintDoc(
@@ -160,7 +188,6 @@ test('Vendor RFQ & Sales Quotation print docs render openingText and hide intern
   assert.equal(rfqDoc.totals, undefined);
   assert.ok(rfqDoc.termsSection);
   assert.ok(rfqDoc.qrVerification.payload.startsWith('DHI-RFQ|'));
-  // Ensure internal buyPrice / unitPrice is never leaked into Vendor RFQ columns or rows
   assert.equal(rfqDoc.columns.some((c) => c.header.toLowerCase().includes('harga')), false);
   assert.equal(rfqDoc.rows.flat().some((cell) => cell.includes('1.250.000')), false);
 
@@ -171,4 +198,38 @@ test('Vendor RFQ & Sales Quotation print docs render openingText and hide intern
     wh
   );
   assert.ok(rfqFallbackDoc.openingText?.includes('Dengan hormat'));
+});
+
+test('Print document model builds PKP labels, discounts, payment history, watermarks, and financial reports', () => {
+  const seed = createInitialSeedState();
+  const pkpSettings = { ...seed.settings, isPkp: true, taxRatePercent: 11 };
+  const po = {
+    ...seed.purchaseOrders[0],
+    status: 'Draft' as const,
+    items: seed.purchaseOrders[0].items.map((it, idx) =>
+      idx === 0 ? { ...it, discountPercent: 10 } : it
+    ),
+  };
+  const poDoc = buildPurchaseOrderPrintDoc(po, pkpSettings, seed.suppliers[0], seed.warehouses[0]);
+  assert.equal(poDoc.statusWatermark?.label, 'DRAFT');
+  assert.ok(poDoc.rows[0]?.[2]?.includes('Disc 10%'));
+  assert.ok(poDoc.totals?.[1]?.label.includes('PPN (11%)'));
+
+  const paidInv = seed.invoices.find((i) => (i.payments || []).length > 0);
+  assert.ok(paidInv);
+  const invDoc = buildSalesInvoicePrintDoc(paidInv, pkpSettings);
+  assert.ok(invDoc.paymentHistory);
+  assert.equal(invDoc.paymentHistory.rows.length, paidInv.payments?.length);
+
+  const inc = computeIncomeStatement(seed.chartOfAccounts, seed.journalEntries);
+  const incDoc = buildIncomeStatementPrintDoc(inc, pkpSettings, 'Q4 2026');
+  assert.equal(incDoc.columns.length, 4);
+  assert.equal(incDoc.rowKinds?.length, incDoc.rows.length);
+  assert.ok(incDoc.summaryBadge);
+
+  const bs = computeBalanceSheet(seed.chartOfAccounts, seed.journalEntries);
+  const bsDoc = buildBalanceSheetPrintDoc(bs, pkpSettings, '31 Des 2026');
+  assert.equal(bsDoc.columns.length, 4);
+  assert.equal(bsDoc.rowKinds?.length, bsDoc.rows.length);
+  assert.ok(bsDoc.summaryBadge);
 });

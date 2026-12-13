@@ -9,11 +9,12 @@ import {
 } from './supabaseService';
 
 function parseSchemaTables(sql: string): Record<string, string[]> {
+  const normalizedSql = sql.replace(/\r\n/g, '\n');
   const tables: Record<string, string[]> = {};
   const tableRegex = /CREATE TABLE IF NOT EXISTS public\.([a-z0-9_]+)\s*\(([\s\S]*?)\n\);/gi;
   let match: RegExpExecArray | null;
 
-  while ((match = tableRegex.exec(sql)) !== null) {
+  while ((match = tableRegex.exec(normalizedSql)) !== null) {
     const tableName = match[1];
     const body = match[2];
     const cols: string[] = [];

@@ -980,6 +980,8 @@ export function InventoryView({ erp }: { erp: ErpController }) {
             salesOrders={state.salesOrders}
             customers={state.customers}
             warehouses={state.warehouses}
+            products={state.products}
+            batches={state.inventoryBatches}
             settings={state.settings}
             canDeleteBatch={canDeleteBatch}
             onMovPageChange={setMovPage}

@@ -16,6 +16,8 @@ import {
 import type {
   CompanySettings,
   Customer,
+  InventoryBatch,
+  Product,
   SalesOrder,
   StockMovement,
   Warehouse,
@@ -32,6 +34,8 @@ export interface StockMovementTableProps {
   salesOrders: SalesOrder[];
   customers: Customer[];
   warehouses: Warehouse[];
+  products?: Product[];
+  batches?: InventoryBatch[];
   settings: CompanySettings;
   canDeleteBatch: boolean;
   onMovPageChange: (page: number) => void;
@@ -52,6 +56,8 @@ export function StockMovementTable({
   salesOrders,
   customers,
   warehouses,
+  products = [],
+  batches = [],
   settings,
   canDeleteBatch,
   onMovPageChange,
@@ -191,10 +197,10 @@ export function StockMovementTable({
                         onClick={() => {
                           const cust = customers.find((c) => c.id === linkedSo.customerId);
                           const wh = warehouses.find((w) => w.id === m.warehouseId);
-                          onOpenPrintPreview(
-                            buildSuratJalanPrintDoc(linkedSo, settings, cust, wh, m),
-                            () => exportSuratJalanPdf(linkedSo, settings, cust, wh, m)
-                          );
+                            onOpenPrintPreview(
+                              buildSuratJalanPrintDoc(linkedSo, settings, cust, wh, m, products, batches),
+                              () => exportSuratJalanPdf(linkedSo, settings, cust, wh, m, products, batches)
+                            );
                         }}
                       >
                         <Printer className="h-3.5 w-3.5 text-[#0B1B3A]" />
@@ -342,8 +348,8 @@ export function StockMovementTable({
                             const cust = customers.find((c) => c.id === linkedSo.customerId);
                             const wh = warehouses.find((w) => w.id === m.warehouseId);
                             onOpenPrintPreview(
-                              buildSuratJalanPrintDoc(linkedSo, settings, cust, wh, m),
-                              () => exportSuratJalanPdf(linkedSo, settings, cust, wh, m)
+                              buildSuratJalanPrintDoc(linkedSo, settings, cust, wh, m, products, batches),
+                              () => exportSuratJalanPdf(linkedSo, settings, cust, wh, m, products, batches)
                             );
                           }}
                         >

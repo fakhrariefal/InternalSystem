@@ -47,10 +47,14 @@ import {
   groupCatalogByCategories,
   isCatalogItemOutOfSyncWithProduct,
 } from '../models/catalogModel';
+import type { PdfHeaderStyle } from '../models/pdfHelpers';
 import { hasPermission } from '../models/rbac';
 import { richHtmlToPlainText, sanitizeRichHtml } from '../models/richTextSanitizer';
 import type { CatalogItem, Product } from '../models/types';
-import { exportCatalogBrochurePdf } from '../utils/catalogPdfExport';
+import {
+  exportCatalogBrochurePdf,
+  type CatalogPdfLayoutMode,
+} from '../utils/catalogPdfExport';
 
 interface CatalogViewProps {
   erp: ErpController;
@@ -76,6 +80,8 @@ export function CatalogView({
   const [copiedLink, setCopiedLink] = useState(false);
   const [exportingPdf, setExportingPdf] = useState(false);
   const [brochurePreviewOpen, setBrochurePreviewOpen] = useState(false);
+  const [pdfLayoutMode, setPdfLayoutMode] = useState<CatalogPdfLayoutMode>('grid');
+  const [pdfHeaderStyle, setPdfHeaderStyle] = useState<PdfHeaderStyle>('clean');
   const [syncingAll, setSyncingAll] = useState(false);
 
   // Master Data Product Picker modal state
@@ -269,8 +275,11 @@ export function CatalogView({
       await exportCatalogBrochurePdf({
         company: companyProfile,
         groups: exportGroups,
+        categories: state.catalogCategories,
         publicUrl,
         hidePrices: true,
+        layoutMode: pdfLayoutMode,
+        headerStyle: pdfHeaderStyle,
       });
       toast.success('Brosur E-Katalog PDF PT Domestiq Hub Indonesia berhasil diunduh.');
     } catch (err) {
@@ -367,6 +376,15 @@ export function CatalogView({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              <NativeSelect
+                value={pdfLayoutMode}
+                onChange={(e) => setPdfLayoutMode(e.target.value as CatalogPdfLayoutMode)}
+                aria-label="Pilih mode tata letak PDF brosur"
+                className="w-auto min-w-[145px] h-9 min-h-[36px] md:min-h-[36px] text-xs font-semibold bg-white"
+              >
+                <option value="grid">Mode: Brosur Grid</option>
+                <option value="spec_sheet">Mode: Spec Sheet Teknis</option>
+              </NativeSelect>
               <Button
                 type="button"
                 variant="outline"
@@ -1311,8 +1329,13 @@ export function CatalogView({
         onClose={() => setBrochurePreviewOpen(false)}
         company={companyProfile}
         groups={publishedGroups}
+        categories={state.catalogCategories}
         publicUrl={publicUrl}
         exporting={exportingPdf}
+        layoutMode={pdfLayoutMode}
+        onChangeLayoutMode={setPdfLayoutMode}
+        headerStyle={pdfHeaderStyle}
+        onChangeHeaderStyle={setPdfHeaderStyle}
         onExportPdf={() => void handleExportPdf('all')}
       />
     </div>

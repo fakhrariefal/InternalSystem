@@ -29,6 +29,7 @@ import type {
   AccountingInvoice,
   CompanySettings,
   Customer,
+  InventoryBatch,
   Product,
   SalesOrder,
   SoStatus,
@@ -48,6 +49,7 @@ export interface SalesOrderDetailDrawerProps {
   selectedSoCustomer?: Customer;
   selectedSoInvoice?: AccountingInvoice;
   products: Product[];
+  batches?: InventoryBatch[];
   customers: Customer[];
   warehouses: Warehouse[];
   settings: CompanySettings;
@@ -82,6 +84,7 @@ export function SalesOrderDetailDrawer({
   selectedSoCustomer,
   selectedSoInvoice,
   products,
+  batches = [],
   customers,
   warehouses,
   settings,
@@ -500,8 +503,8 @@ export function SalesOrderDetailDrawer({
                       const cust = customers.find((c) => c.id === selectedSo.customerId);
                       const wh = warehouses.find((w) => w.id === selectedSo.warehouseId);
                       onOpenPrintPreview(
-                        buildSuratJalanPrintDoc(selectedSo, settings, cust, wh),
-                        () => exportSuratJalanPdf(selectedSo, settings, cust, wh)
+                        buildSuratJalanPrintDoc(selectedSo, settings, cust, wh, undefined, products, batches),
+                        () => exportSuratJalanPdf(selectedSo, settings, cust, wh, undefined, products, batches)
                       );
                     }}
                   >

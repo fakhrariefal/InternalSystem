@@ -18,9 +18,13 @@ import {
   type MonthlyPerformanceSummary,
 } from '../../../models/erpLogic';
 import {
+  buildBalanceSheetPrintDoc,
+  buildIncomeStatementPrintDoc,
+  buildMonthlyPerformancePrintDoc,
   buildTableReportPrintDoc,
   type PrintableDocumentData,
 } from '../../../models/printDocumentModel';
+import { exportBalanceSheetPdf } from '../../../services/exportService';
 import type { CompanySettings } from '../../../models/types';
 import { getCategoryTone } from './accountingShared';
 
@@ -312,38 +316,7 @@ export function FinancialStatementsSection({
                 size="sm"
                 onClick={() =>
                   onOpenPrintPreview(
-                    buildTableReportPrintDoc({
-                      documentTitle: 'LAPORAN LABA RUGI (INCOME STATEMENT)',
-                      documentNumber: `LR-${new Date().toISOString().slice(0, 7).replace('-', '')}`,
-                      filenameBase: 'DomestiqHub_Laporan_Laba_Rugi',
-                      subtitle: `Periode: ${incomePeriodLabel}`,
-                      company: companySettings,
-                      orientation: 'portrait',
-                      columns: [
-                        { header: 'Bagian', align: 'left' },
-                        { header: 'Kode', align: 'left', mono: true },
-                        { header: 'Pos Akun / Keterangan', align: 'left' },
-                        { header: 'Nominal (IDR)', align: 'right', mono: true, bold: true },
-                      ],
-                      rows: [
-                        ...incomeStatement.revenues.map((r) => ['Pendapatan Usaha', r.code, r.name, formatCurrency(r.amountIdr)]),
-                        ['Subtotal', '-', 'Total Pendapatan Usaha', formatCurrency(incomeStatement.totalRevenueIdr)],
-                        ...incomeStatement.cogs.map((r) => ['HPP', r.code, r.name, formatCurrency(r.amountIdr)]),
-                        ['Subtotal', '-', 'Laba Kotor (Gross Profit)', formatCurrency(incomeStatement.grossProfitIdr)],
-                        ...incomeStatement.expenses.map((r) => ['Beban Operasional', r.code, r.name, formatCurrency(r.amountIdr)]),
-                        ['Subtotal', '-', 'Total Beban Operasional', formatCurrency(incomeStatement.totalExpensesIdr)],
-                      ],
-                      totals: [
-                        { label: 'Total Pendapatan', value: formatCurrency(incomeStatement.totalRevenueIdr) },
-                        { label: 'Laba Kotor', value: formatCurrency(incomeStatement.grossProfitIdr) },
-                        {
-                          label: 'Laba Bersih Periode Berjalan',
-                          value: formatCurrency(incomeStatement.netIncomeIdr),
-                          isGrandTotal: true,
-                          tone: incomeStatement.netIncomeIdr >= 0 ? 'success' : 'accent',
-                        },
-                      ],
-                    }),
+                    buildIncomeStatementPrintDoc(incomeStatement, companySettings, incomePeriodLabel),
                     onExportIncomeStatementPdf
                   )
                 }
@@ -443,10 +416,28 @@ export function FinancialStatementsSection({
         <Card>
           <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 space-y-0">
             <CardTitle>Neraca / Posisi Keuangan (Balance Sheet)</CardTitle>
-            <StatusLabel
-              status={balanceSheet.isBalanced ? 'Aset = Kewajiban + Ekuitas' : 'Tidak Seimbang'}
-              tone={balanceSheet.isBalanced ? 'success' : 'danger'}
-            />
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusLabel
+                status={balanceSheet.isBalanced ? 'Aset = Kewajiban + Ekuitas' : 'Tidak Seimbang'}
+                tone={balanceSheet.isBalanced ? 'success' : 'danger'}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  const bsPeriod = ledgerEndDate || new Date().toISOString().slice(0, 10);
+                  onOpenPrintPreview(
+                    buildBalanceSheetPrintDoc(balanceSheet, companySettings, bsPeriod),
+                    () => exportBalanceSheetPdf(balanceSheet, companySettings, bsPeriod)
+                  );
+                }}
+                aria-label="Cetak Preview Neraca"
+              >
+                <Printer className="h-3.5 w-3.5 text-[#0B1B3A]" />
+                Cetak Preview
+              </Button>
+            </div>
           </CardHeader>
           <CardContent className="space-y-4 text-xs">
             <div>
@@ -558,45 +549,7 @@ export function FinancialStatementsSection({
               size="sm"
               onClick={() =>
                 onOpenPrintPreview(
-                  buildTableReportPrintDoc({
-                    documentTitle: 'LAPORAN PERFORMA BULANAN (MONTHLY PERFORMANCE)',
-                    documentNumber: `PERF-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}`,
-                    filenameBase: 'DomestiqHub_Performa_Bulanan',
-                    subtitle: `Akumulasi ${monthlyPerformance.months.length} bulan`,
-                    company: companySettings,
-                    orientation: 'landscape',
-                    columns: [
-                      { header: 'Bulan', align: 'left', bold: true },
-                      { header: 'Omzet (IDR)', align: 'right', mono: true },
-                      { header: 'HPP (IDR)', align: 'right', mono: true },
-                      { header: 'Laba Kotor', align: 'right', mono: true },
-                      { header: 'Margin %', align: 'right', mono: true },
-                      { header: 'Beban OpEx', align: 'right', mono: true },
-                      { header: 'Laba Bersih', align: 'right', mono: true, bold: true },
-                      { header: 'Nilai PO', align: 'right', mono: true },
-                      { header: 'Nilai SO', align: 'right', mono: true },
-                    ],
-                    rows: monthlyPerformance.months.map((m) => [
-                      m.monthLabel,
-                      formatCurrency(m.revenueIdr),
-                      formatCurrency(m.cogsIdr),
-                      formatCurrency(m.grossProfitIdr),
-                      `${m.grossMarginPercent.toFixed(1)}%`,
-                      formatCurrency(m.operatingExpensesIdr),
-                      formatCurrency(m.netIncomeIdr),
-                      formatCurrency(m.poTotalIdr),
-                      formatCurrency(m.soTotalIdr),
-                    ]),
-                    totals: [
-                      { label: 'Total Omzet', value: formatCurrency(monthlyPerformance.totalRevenueIdr) },
-                      {
-                        label: 'Total Laba Bersih',
-                        value: formatCurrency(monthlyPerformance.totalNetIncomeIdr),
-                        isGrandTotal: true,
-                        tone: monthlyPerformance.totalNetIncomeIdr >= 0 ? 'success' : 'accent',
-                      },
-                    ],
-                  }),
+                  buildMonthlyPerformancePrintDoc(monthlyPerformance, companySettings),
                   onExportMonthlyPdf
                 )
               }

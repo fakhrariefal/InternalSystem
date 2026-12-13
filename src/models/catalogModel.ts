@@ -147,18 +147,32 @@ export function getEffectiveCatalogBrands(
   products: Array<Pick<Product, 'brand'>> = []
 ): CatalogBrand[] {
   const map = new Map<string, CatalogBrand>();
+  const usedIds = new Set<string>();
   for (const b of settingsBrands || []) {
     const clean = (b.name || '').trim();
     if (!clean) continue;
-    map.set(clean.toLowerCase(), { ...b, name: clean });
+    const key = clean.toLowerCase();
+    let id = (b.id || '').trim() || `brand_${key.replace(/[^a-z0-9]+/g, '_')}`;
+    while (usedIds.has(id)) {
+      id = `${id}_dup`;
+    }
+    usedIds.add(id);
+    map.set(key, { ...b, id, name: clean });
   }
   for (const entry of [...items, ...products]) {
     const clean = (entry.brand || '').trim();
     if (!clean) continue;
     const key = clean.toLowerCase();
     if (!map.has(key)) {
+      const baseId = `brand_${key.replace(/[^a-z0-9]+/g, '_')}`;
+      let id = baseId;
+      let suffix = 2;
+      while (usedIds.has(id)) {
+        id = `${baseId}_${suffix++}`;
+      }
+      usedIds.add(id);
       map.set(key, {
-        id: `brand_${key.replace(/[^a-z0-9]+/g, '_')}`,
+        id,
         name: clean,
         active: true,
       });

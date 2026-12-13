@@ -611,10 +611,19 @@ export function DocumentDetailDrawer({
     } else if (inv) {
       const c = inv.ledgerType === 'AR' ? state.customers.find((x) => x.id === inv.counterpartyId) : undefined;
       const s = inv.ledgerType === 'AP' ? state.suppliers.find((x) => x.id === inv.counterpartyId) : undefined;
-      const relSo = inv.referenceOrderId
-        ? state.salesOrders.find((x) => x.id === inv.referenceOrderId)
-        : undefined;
-      openPrintPreview(buildSalesInvoicePrintDoc(inv, state.settings, c, relSo, s));
+      const relSo =
+        inv.ledgerType === 'AR'
+          ? state.salesOrders.find(
+              (x) => x.id === inv.referenceOrderId || x.soNumber === inv.referenceOrderNumber
+            )
+          : undefined;
+      const relPo =
+        inv.ledgerType === 'AP'
+          ? state.purchaseOrders.find(
+              (x) => x.id === inv.referenceOrderId || x.poNumber === inv.referenceOrderNumber
+            )
+          : undefined;
+      openPrintPreview(buildSalesInvoicePrintDoc(inv, state.settings, c, relSo, s, relPo));
     } else if (sup) {
       openPrintPreview(buildSupplierRegistrationPrintDoc(sup, state.settings));
     } else if (cust) {

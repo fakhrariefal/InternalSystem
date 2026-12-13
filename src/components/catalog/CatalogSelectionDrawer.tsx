@@ -6,9 +6,11 @@ import {
   type CatalogSelectionEntry,
   type CustomRfqItem,
 } from '../../models/catalogModel';
+import type { PdfHeaderStyle } from '../../models/pdfHelpers';
 import type { CatalogItem } from '../../models/types';
+import type { CatalogPdfLayoutMode } from '../../utils/catalogPdfExport';
 import { CatalogProductImage } from '../CatalogProductImage';
-import { Button } from '../ui/primitives';
+import { Button, NativeSelect } from '../ui/primitives';
 import { CatalogQtyStepper } from './CatalogQtyStepper';
 
 export interface SelectedCatalogRow {
@@ -33,6 +35,10 @@ interface CatalogSelectionDrawerProps {
   onRemoveCustomItem: (customId: string) => void;
   onOpenRfqModal: (focusCustom?: boolean) => void;
   onDownloadPdf: (mode: 'selected' | 'all') => void;
+  pdfLayoutMode?: CatalogPdfLayoutMode;
+  onChangePdfLayoutMode?: (mode: CatalogPdfLayoutMode) => void;
+  pdfHeaderStyle?: PdfHeaderStyle;
+  onChangePdfHeaderStyle?: (style: PdfHeaderStyle) => void;
 }
 
 export function CatalogSelectionDrawer({
@@ -52,6 +58,10 @@ export function CatalogSelectionDrawer({
   onRemoveCustomItem,
   onOpenRfqModal,
   onDownloadPdf,
+  pdfLayoutMode = 'grid',
+  onChangePdfLayoutMode,
+  pdfHeaderStyle = 'clean',
+  onChangePdfHeaderStyle,
 }: CatalogSelectionDrawerProps) {
   if (!open) return null;
 
@@ -268,6 +278,32 @@ export function CatalogSelectionDrawer({
                 : 'Request Barang Khusus / Penawaran'}
             </span>
           </Button>
+          {(onChangePdfLayoutMode || onChangePdfHeaderStyle) && (
+            <div className="grid grid-cols-2 gap-2">
+              {onChangePdfLayoutMode && (
+                <NativeSelect
+                  value={pdfLayoutMode}
+                  onChange={(e) => onChangePdfLayoutMode(e.target.value as CatalogPdfLayoutMode)}
+                  aria-label="Format PDF Katalog"
+                  className="bg-white text-[11px] h-8 min-h-[32px] md:min-h-[32px] py-1"
+                >
+                  <option value="grid">Format: Brosur Grid</option>
+                  <option value="spec_sheet">Format: Spec Sheet</option>
+                </NativeSelect>
+              )}
+              {onChangePdfHeaderStyle && (
+                <NativeSelect
+                  value={pdfHeaderStyle}
+                  onChange={(e) => onChangePdfHeaderStyle(e.target.value as PdfHeaderStyle)}
+                  aria-label="Gaya Kop PDF Katalog"
+                  className="bg-white text-[11px] h-8 min-h-[32px] md:min-h-[32px] py-1"
+                >
+                  <option value="clean">Kop: Bersih Putih</option>
+                  <option value="classic">Kop: Klasik Navy</option>
+                </NativeSelect>
+              )}
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-2">
             <Button
               type="button"

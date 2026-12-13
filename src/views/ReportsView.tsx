@@ -31,7 +31,11 @@ import {
   isIndentNonStockProduct,
   isLowStockProduct,
 } from '../models/erpLogic';
-import { buildTableReportPrintDoc } from '../models/printDocumentModel';
+import {
+  buildIncomeStatementPrintDoc,
+  buildMonthlyPerformancePrintDoc,
+  buildTableReportPrintDoc,
+} from '../models/printDocumentModel';
 import { paginateItems } from '../models/erpUpgrades';
 import {
   exportIncomeStatementPdf,
@@ -624,31 +628,7 @@ export function ReportsView({ erp }: { erp: ErpController }) {
     const todayStr = new Date().toLocaleDateString('id-ID');
     if (activeReport === 'income_statement') {
       openPrintPreview(
-        buildTableReportPrintDoc({
-          documentTitle: 'LAPORAN LABA RUGI (INCOME STATEMENT)',
-          documentNumber: `LR-${new Date().toISOString().slice(0, 7).replace('-', '')}`,
-          filenameBase: 'Laporan_Laba_Rugi',
-          subtitle: 'Semua Periode Berjalan',
-          company: state.settings,
-          orientation: 'portrait',
-          columns: [
-            { header: 'Bagian', align: 'left' },
-            { header: 'Kode', align: 'left', mono: true },
-            { header: 'Pos Akun / Keterangan', align: 'left' },
-            { header: 'Nominal (IDR)', align: 'right', mono: true, bold: true },
-          ],
-          rows: incomeStatementRows.map((r) => [r.Bagian, r.KodeAkun, r.NamaAkun, formatCurrency(r.NominalIDR)]),
-          totals: [
-            { label: 'Total Pendapatan', value: formatCurrency(incomeStatement.totalRevenueIdr) },
-            { label: 'Laba Kotor', value: formatCurrency(incomeStatement.grossProfitIdr) },
-            {
-              label: 'Laba Bersih',
-              value: formatCurrency(incomeStatement.netIncomeIdr),
-              isGrandTotal: true,
-              tone: incomeStatement.netIncomeIdr >= 0 ? 'success' : 'accent',
-            },
-          ],
-        }),
+        buildIncomeStatementPrintDoc(incomeStatement, state.settings, 'Semua Periode Berjalan'),
         () => exportIncomeStatementPdf(incomeStatement, state.settings, 'Semua Periode Berjalan')
       );
       return;
@@ -656,45 +636,7 @@ export function ReportsView({ erp }: { erp: ErpController }) {
 
     if (activeReport === 'monthly_performance') {
       openPrintPreview(
-        buildTableReportPrintDoc({
-          documentTitle: 'LAPORAN PERFORMA BULANAN (MONTHLY PERFORMANCE)',
-          documentNumber: `PERF-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}`,
-          filenameBase: 'Performa_Bulanan_Report',
-          subtitle: `Akumulasi ${monthlyPerformance.months.length} bulan`,
-          company: state.settings,
-          orientation: 'landscape',
-          columns: [
-            { header: 'Bulan', align: 'left', bold: true },
-            { header: 'Omzet (IDR)', align: 'right', mono: true },
-            { header: 'HPP (IDR)', align: 'right', mono: true },
-            { header: 'Laba Kotor', align: 'right', mono: true },
-            { header: 'Margin %', align: 'right', mono: true },
-            { header: 'Beban OpEx', align: 'right', mono: true },
-            { header: 'Laba Bersih', align: 'right', mono: true, bold: true },
-            { header: 'Nilai PO', align: 'right', mono: true },
-            { header: 'Nilai SO', align: 'right', mono: true },
-          ],
-          rows: monthlyPerformance.months.map((m) => [
-            m.monthLabel,
-            formatCurrency(m.revenueIdr),
-            formatCurrency(m.cogsIdr),
-            formatCurrency(m.grossProfitIdr),
-            `${m.grossMarginPercent.toFixed(1)}%`,
-            formatCurrency(m.operatingExpensesIdr),
-            formatCurrency(m.netIncomeIdr),
-            formatCurrency(m.poTotalIdr),
-            formatCurrency(m.soTotalIdr),
-          ]),
-          totals: [
-            { label: 'Total Omzet', value: formatCurrency(monthlyPerformance.totalRevenueIdr) },
-            {
-              label: 'Total Laba Bersih',
-              value: formatCurrency(monthlyPerformance.totalNetIncomeIdr),
-              isGrandTotal: true,
-              tone: monthlyPerformance.totalNetIncomeIdr >= 0 ? 'success' : 'accent',
-            },
-          ],
-        }),
+        buildMonthlyPerformancePrintDoc(monthlyPerformance, state.settings),
         () => exportMonthlyPerformancePdf(monthlyPerformance, state.settings)
       );
       return;
