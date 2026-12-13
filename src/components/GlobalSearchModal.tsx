@@ -1,9 +1,11 @@
-import { ArrowRight, Search, X } from 'lucide-react';
+import { ArrowRight, Clock, Plus, Search, X } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useI18n } from '../lib/i18n';
+import { MODULE_LABELS, useI18n } from '../lib/i18n';
 import { useUiPreferences } from '../lib/uiPreferences';
 import { cn } from '../lib/utils';
 import { buildGlobalSearchResults, type GlobalSearchResultItem } from '../models/erpUpgrades';
+import { getQuickCreateActions } from '../models/navigationModel';
+import { canAccessModule } from '../models/rbac';
 import type { AppModule, ErpState, UserRole } from '../models/types';
 
 interface GlobalSearchModalProps {
@@ -17,8 +19,14 @@ export function GlobalSearchModal({
   userRole,
   onNavigateModule,
 }: GlobalSearchModalProps) {
-  const { tr } = useI18n();
-  const { globalSearchOpen, setGlobalSearchOpen, openDetailDrawer } = useUiPreferences();
+  const { lang, tr } = useI18n();
+  const {
+    globalSearchOpen,
+    setGlobalSearchOpen,
+    openDetailDrawer,
+    recentModules,
+    triggerQuickCreate,
+  } = useUiPreferences();
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -26,6 +34,12 @@ export function GlobalSearchModal({
   const results = useMemo(
     () => buildGlobalSearchResults(state, query, userRole, 20),
     [state, query, userRole]
+  );
+
+  const quickActions = useMemo(() => getQuickCreateActions(userRole), [userRole]);
+  const accessibleRecentModules = useMemo(
+    () => recentModules.filter((m) => canAccessModule(userRole, m)).slice(0, 4),
+    [recentModules, userRole]
   );
 
   useEffect(() => {
@@ -107,14 +121,71 @@ export function GlobalSearchModal({
         {/* Results Body */}
         <div className="max-h-[60vh] overflow-y-auto divide-y divide-slate-100">
           {query.trim() === '' ? (
-            <div className="p-6 text-center space-y-2">
-              <p className="text-sm font-semibold text-[#0B1B3A]">
-                {tr('Lompat Cepat Lintas Modul ERP', 'Cross-Module Quick Jump')}
-              </p>
-              <p className="text-xs text-slate-500 max-w-md mx-auto">
+            <div className="p-4 sm:p-5 space-y-4">
+              {quickActions.length > 0 && (
+                <div className="space-y-2">
+                  <div className="text-[11px] font-semibold text-slate-400">
+                    {tr('Pintasan Aksi Cepat', 'Quick Create Actions')}
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {quickActions.map((act) => (
+                      <button
+                        key={act.kind}
+                        type="button"
+                        onClick={() => {
+                          setGlobalSearchOpen(false);
+                          onNavigateModule(act.targetModule);
+                          triggerQuickCreate(act.kind);
+                        }}
+                        className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2.5 text-left hover:border-[#1B5E99]/50 hover:bg-[#F4F7FB] transition-colors cursor-pointer"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <Plus className="h-4 w-4 text-[#1B5E99] shrink-0" />
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold text-[#0B1B3A] truncate">
+                              {lang === 'en' ? act.labelEn : act.labelId}
+                            </div>
+                            <div className="text-[11px] text-slate-500 truncate">
+                              {lang === 'en' ? act.descriptionEn : act.descriptionId}
+                            </div>
+                          </div>
+                        </div>
+                        <ArrowRight className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {accessibleRecentModules.length > 0 && (
+                <div className="space-y-2">
+                  <div className="text-[11px] font-semibold text-slate-400 flex items-center gap-1.5">
+                    <Clock className="h-3 w-3" />
+                    {tr('Modul Terakhir Dibuka', 'Recent Modules')}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {accessibleRecentModules.map((mod) => (
+                      <button
+                        key={mod}
+                        type="button"
+                        onClick={() => {
+                          setGlobalSearchOpen(false);
+                          onNavigateModule(mod);
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-[#0B1B3A] hover:border-[#1B5E99]/50 hover:bg-[#F4F7FB] transition-colors cursor-pointer"
+                      >
+                        <span>{lang === 'en' ? MODULE_LABELS[mod].en : MODULE_LABELS[mod].id}</span>
+                        <ArrowRight className="h-3 w-3 text-slate-400" />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <p className="text-[11px] text-slate-500 pt-1 border-t border-slate-100">
                 {tr(
-                  'Ketik nomor dokumen (mis. PO-2026, SO-2026, INV-AR, QT), kode SKU barang, nama vendor, atau nama customer untuk membuka detail instan.',
-                  'Type any document number (e.g. PO-2026, SO-2026, INV-AR, QT), SKU, vendor, or customer name to open its detail drawer immediately.'
+                  'Atau ketik nomor PO, SO, Quotation, Invoice, SKU barang, vendor, customer, atau jurnal untuk langsung membuka rinciannya.',
+                  'Or type any PO, SO, Quotation, Invoice, SKU, vendor, customer, or journal entry to jump directly to its details.'
                 )}
               </p>
             </div>

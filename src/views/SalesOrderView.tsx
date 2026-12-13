@@ -1,5 +1,5 @@
 import { Plus, Trash2 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { usePrintDocument } from '../components/PrintableDocumentModal';
 import { Button, Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/primitives';
@@ -73,8 +73,18 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
     hasPermission(currentUser?.role, 'partner:approve');
   const rate = state.settings.defaultExchangeRateUsdIdr;
 
-  const { openDetailDrawer, cloneTarget, clearCloneDraft, triggerCloneDraft } = useUiPreferences();
-  const [activeTab, setActiveTab] = useState('orders');
+  const {
+    openDetailDrawer,
+    cloneTarget,
+    clearCloneDraft,
+    triggerCloneDraft,
+    getModuleTab,
+    setModuleTab,
+    quickCreateIntent,
+    clearQuickCreate,
+  } = useUiPreferences();
+  const activeTab = getModuleTab('sales', 'orders');
+  const setActiveTab = (tab: string) => setModuleTab('sales', tab);
   const [soSearch, setSoSearch] = useState('');
   const [soStatusFilter, setSoStatusFilter] = useState<string>('ALL');
   const [soPeriod, setSoPeriod] = useState<TablePeriodPreset>('all');
@@ -756,6 +766,24 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
     setQtItems(applyContractPricesToItems(baseItems, cusId, qtCurrency));
     setQtOpen(true);
   };
+
+  const openCreateModalRef = useRef(openCreateModal);
+  openCreateModalRef.current = openCreateModal;
+  const openQuotationModalRef = useRef(openQuotationModal);
+  openQuotationModalRef.current = openQuotationModal;
+
+  useEffect(() => {
+    if (!quickCreateIntent) return;
+    if (quickCreateIntent.kind === 'create_so') {
+      clearQuickCreate();
+      setModuleTab('sales', 'orders');
+      openCreateModalRef.current();
+    } else if (quickCreateIntent.kind === 'create_quotation') {
+      clearQuickCreate();
+      setModuleTab('sales', 'quotations');
+      openQuotationModalRef.current();
+    }
+  }, [clearQuickCreate, quickCreateIntent, setModuleTab]);
 
   const openReturnModal = () => {
     const firstSo = returnableSos[0];

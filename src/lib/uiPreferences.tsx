@@ -1,5 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import type { GlobalSearchEntityType } from '../models/erpUpgrades';
+import type { QuickCreateKind } from '../models/navigationModel';
+import type { AppModule } from '../models/types';
 
 export type TableDensity = 'comfortable' | 'compact';
 
@@ -14,10 +16,26 @@ export interface CloneDraftTarget {
   nonce: number;
 }
 
+export interface QuickCreateIntent {
+  kind: QuickCreateKind;
+  nonce: number;
+}
+
 interface UiPreferencesContextValue {
   density: TableDensity;
   setDensity: (d: TableDensity) => void;
   toggleDensity: () => void;
+  sidebarCollapsed: boolean;
+  setSidebarCollapsed: (collapsed: boolean) => void;
+  toggleSidebarCollapsed: () => void;
+  moduleTabs: Partial<Record<AppModule, string>>;
+  getModuleTab: (mod: AppModule, fallback: string) => string;
+  setModuleTab: (mod: AppModule, tab: string) => void;
+  recentModules: AppModule[];
+  recordModuleVisit: (mod: AppModule) => void;
+  quickCreateIntent: QuickCreateIntent | null;
+  triggerQuickCreate: (kind: QuickCreateKind) => void;
+  clearQuickCreate: () => void;
   drawerTarget: DrawerTarget | null;
   openDetailDrawer: (target: DrawerTarget) => void;
   closeDetailDrawer: () => void;
@@ -31,6 +49,9 @@ interface UiPreferencesContextValue {
 const UiPreferencesContext = createContext<UiPreferencesContextValue | null>(null);
 
 const DENSITY_STORAGE_KEY = 'dqh_table_density_v1';
+const SIDEBAR_STORAGE_KEY = 'dqh_sidebar_collapsed_v1';
+const MODULE_TABS_STORAGE_KEY = 'dqh_module_tabs_v1';
+const RECENT_MODULES_STORAGE_KEY = 'dqh_recent_modules_v1';
 
 export function UiPreferencesProvider({ children }: { children: React.ReactNode }) {
   const [density, setDensityState] = useState<TableDensity>(() => {
@@ -41,6 +62,38 @@ export function UiPreferencesProvider({ children }: { children: React.ReactNode 
       return 'comfortable';
     }
   });
+
+  const [sidebarCollapsed, setSidebarCollapsedState] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  const [moduleTabs, setModuleTabsState] = useState<Partial<Record<AppModule, string>>>(() => {
+    try {
+      const raw = window.sessionStorage.getItem(MODULE_TABS_STORAGE_KEY);
+      if (!raw) return {};
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const [recentModules, setRecentModulesState] = useState<AppModule[]>(() => {
+    try {
+      const raw = window.localStorage.getItem(RECENT_MODULES_STORAGE_KEY);
+      if (!raw) return ['dashboard'];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) && parsed.length > 0 ? parsed : ['dashboard'];
+    } catch {
+      return ['dashboard'];
+    }
+  });
+
+  const [quickCreateIntent, setQuickCreateIntent] = useState<QuickCreateIntent | null>(null);
   const [drawerTarget, setDrawerTarget] = useState<DrawerTarget | null>(null);
   const [cloneTarget, setCloneTarget] = useState<CloneDraftTarget | null>(null);
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
@@ -57,6 +110,57 @@ export function UiPreferencesProvider({ children }: { children: React.ReactNode 
   const toggleDensity = useCallback(() => {
     setDensity(density === 'comfortable' ? 'compact' : 'comfortable');
   }, [density, setDensity]);
+
+  const setSidebarCollapsed = useCallback((collapsed: boolean) => {
+    setSidebarCollapsedState(collapsed);
+    try {
+      window.localStorage.setItem(SIDEBAR_STORAGE_KEY, collapsed ? '1' : '0');
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const toggleSidebarCollapsed = useCallback(() => {
+    setSidebarCollapsed(!sidebarCollapsed);
+  }, [sidebarCollapsed, setSidebarCollapsed]);
+
+  const setModuleTab = useCallback((mod: AppModule, tab: string) => {
+    setModuleTabsState((prev) => {
+      if (prev[mod] === tab) return prev;
+      const next = { ...prev, [mod]: tab };
+      try {
+        window.sessionStorage.setItem(MODULE_TABS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, []);
+
+  const getModuleTab = useCallback(
+    (mod: AppModule, fallback: string) => moduleTabs[mod] || fallback,
+    [moduleTabs]
+  );
+
+  const recordModuleVisit = useCallback((mod: AppModule) => {
+    setRecentModulesState((prev) => {
+      const next = [mod, ...prev.filter((m) => m !== mod)].slice(0, 5);
+      try {
+        window.localStorage.setItem(RECENT_MODULES_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, []);
+
+  const triggerQuickCreate = useCallback((kind: QuickCreateKind) => {
+    setQuickCreateIntent({ kind, nonce: Date.now() });
+  }, []);
+
+  const clearQuickCreate = useCallback(() => {
+    setQuickCreateIntent(null);
+  }, []);
 
   const openDetailDrawer = useCallback((target: DrawerTarget) => {
     setDrawerTarget(target);
@@ -91,6 +195,17 @@ export function UiPreferencesProvider({ children }: { children: React.ReactNode 
         density,
         setDensity,
         toggleDensity,
+        sidebarCollapsed,
+        setSidebarCollapsed,
+        toggleSidebarCollapsed,
+        moduleTabs,
+        getModuleTab,
+        setModuleTab,
+        recentModules,
+        recordModuleVisit,
+        quickCreateIntent,
+        triggerQuickCreate,
+        clearQuickCreate,
         drawerTarget,
         openDetailDrawer,
         closeDetailDrawer,

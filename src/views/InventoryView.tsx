@@ -78,8 +78,9 @@ export function InventoryView({ erp }: { erp: ErpController }) {
   const canReceive = hasPermission(currentUser?.role, 'po:receive');
   const canDeleteBatch = hasPermission(currentUser?.role, 'master:users');
 
-  const { openDetailDrawer } = useUiPreferences();
-  const [activeTab, setActiveTab] = useState('stock');
+  const { openDetailDrawer, getModuleTab, setModuleTab } = useUiPreferences();
+  const activeTab = getModuleTab('inventory', 'stock');
+  const setActiveTab = (tab: string) => setModuleTab('inventory', tab);
 
   // Physical stock products only (exclude Service / Non-Stok)
   const stockProducts = useMemo(

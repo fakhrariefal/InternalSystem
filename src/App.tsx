@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import { Toaster } from 'sonner';
 import { AppShell } from './components/AppShell';
 import { DocumentDetailDrawer } from './components/DocumentDetailDrawer';
@@ -9,11 +9,12 @@ import { PrintDocumentProvider } from './components/PrintableDocumentModal';
 import { ModuleSkeletonLoader } from './components/ui/DataTableEnhancements';
 import { useErpController } from './controllers/useErpController';
 import { LanguageProvider, useI18n } from './lib/i18n';
-import { UiPreferencesProvider } from './lib/uiPreferences';
+import { UiPreferencesProvider, useUiPreferences } from './lib/uiPreferences';
 import {
   buildPublicCompanyProfile,
   isPublicCatalogLocation,
 } from './models/catalogModel';
+import { getModuleBadges } from './models/navigationModel';
 import { canAccessModule } from './models/rbac';
 
 const DashboardView = React.lazy(() =>
@@ -57,7 +58,28 @@ function AuthenticatedErpApp({
 }) {
   const erp = useErpController();
   const { tr } = useI18n();
+  const { recordModuleVisit } = useUiPreferences();
   const [internalPublicPreview, setInternalPublicPreview] = useState(false);
+
+  const effectiveModule = erp.currentUser
+    ? canAccessModule(erp.currentUser.role, erp.activeModule)
+      ? erp.activeModule
+      : 'dashboard'
+    : 'dashboard';
+
+  useEffect(() => {
+    if (erp.currentUser) {
+      recordModuleVisit(effectiveModule);
+    }
+  }, [effectiveModule, erp.currentUser, recordModuleVisit]);
+
+  const moduleBadges = useMemo(
+    () =>
+      erp.currentUser
+        ? getModuleBadges(erp.state, erp.currentUser.role)
+        : {},
+    [erp.currentUser, erp.state]
+  );
 
   if (erp.authMode === 'loading') {
     return (
@@ -117,10 +139,6 @@ function AuthenticatedErpApp({
     );
   }
 
-  const effectiveModule = canAccessModule(erp.currentUser.role, erp.activeModule)
-    ? erp.activeModule
-    : 'dashboard';
-
   return (
     <>
       <AppShell
@@ -129,6 +147,7 @@ function AuthenticatedErpApp({
         settings={erp.state.settings}
         activeModule={effectiveModule}
         onSelectModule={erp.setActiveModule}
+        badges={moduleBadges}
         notifications={erp.state.notifications}
         onMarkNotifRead={erp.markNotificationRead}
         onSwitchPreviewRole={erp.switchPreviewRole}

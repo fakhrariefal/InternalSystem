@@ -1,5 +1,5 @@
 import { Search, Trash2 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { usePrintDocument } from '../components/PrintableDocumentModal';
 import { DensityToggleButton } from '../components/ui/DataTableEnhancements';
 import {
@@ -58,7 +58,8 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
   const companyId = currentUser?.companyId || state.settings.id || '';
   const { tr } = useI18n();
   const { openPrintPreview } = usePrintDocument();
-  const { openDetailDrawer } = useUiPreferences();
+  const { openDetailDrawer, getModuleTab, setModuleTab, quickCreateIntent, clearQuickCreate } =
+    useUiPreferences();
 
   const canWrite = hasPermission(currentUser?.role, 'master:write');
   const canWriteSupplier = hasPermission(currentUser?.role, 'supplier:write');
@@ -70,7 +71,8 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
   const showMasterActions = canWrite || canDeleteMaster;
   const canManageSupplierCats = canWrite || canWriteSupplier;
 
-  const [masterTab, setMasterTab] = useState('products');
+  const masterTab = getModuleTab('master', 'products');
+  const setMasterTab = (tab: string) => setModuleTab('master', tab);
   const [search, setSearch] = useState('');
   const [prodPage, setProdPage] = useState(1);
   const [prodPageSize, setProdPageSize] = useState(25);
@@ -93,6 +95,14 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
   const [editingWarehouse, setEditingWarehouse] = useState<Warehouse | null>(null);
   const [userModalOpen, setUserModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<UserProfile | null>(null);
+
+  useEffect(() => {
+    if (!quickCreateIntent || quickCreateIntent.kind !== 'create_product') return;
+    clearQuickCreate();
+    setModuleTab('master', 'products');
+    setEditingProduct(null);
+    setProductModalOpen(true);
+  }, [clearQuickCreate, quickCreateIntent, setModuleTab]);
 
   const supplierCategories = useMemo(
     () => normalizeSupplierCategories(state.settings.supplierCategories),

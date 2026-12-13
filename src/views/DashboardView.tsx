@@ -30,9 +30,14 @@ import {
   CardHeader,
   CardTitle,
   StatusLabel,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
 } from '../components/ui/primitives';
 import type { ErpController } from '../controllers/useErpController';
 import { formatAgingBucketLabel, useI18n } from '../lib/i18n';
+import { useUiPreferences } from '../lib/uiPreferences';
 import { cn } from '../lib/utils';
 import {
   buildExecutiveContributions,
@@ -145,8 +150,11 @@ export function DashboardView({ erp }: { erp: ErpController }) {
   const { state, currentUser, setActiveModule } = erp;
   const { lang, tr } = useI18n();
   const { openPrintPreview } = usePrintDocument();
+  const { getModuleTab, setModuleTab, triggerQuickCreate } = useUiPreferences();
   const rate = state.settings.defaultExchangeRateUsdIdr || 16250;
 
+  const dashboardTab = getModuleTab('dashboard', 'overview');
+  const setDashboardTab = (tab: string) => setModuleTab('dashboard', tab);
   const [period, setPeriod] = useState<ExecutivePeriodFilter>('all');
   const [meetingMode, setMeetingMode] = useState(false);
   const [chartMode, setChartMode] = useState<'pnl' | 'trade'>('pnl');
@@ -704,7 +712,10 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={() => setActiveModule('purchasing')}
+                  onClick={() => {
+                    triggerQuickCreate('create_po');
+                    setActiveModule('purchasing');
+                  }}
                   className="w-full sm:w-auto"
                 >
                   <Plus className="h-4 w-4" />
@@ -716,7 +727,10 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                   type="button"
                   variant="accent"
                   size="sm"
-                  onClick={() => setActiveModule('sales')}
+                  onClick={() => {
+                    triggerQuickCreate('create_so');
+                    setActiveModule('sales');
+                  }}
                   className="w-full sm:w-auto"
                 >
                   <Plus className="h-4 w-4" />
@@ -1016,45 +1030,61 @@ export function DashboardView({ erp }: { erp: ErpController }) {
         </div>
       </section>
 
-      {/* BAGIAN 2 (TENGAH): Attention Needed */}
-      <section aria-label={tr('Perlu Perhatian', 'Attention Needed')} data-testid="dashboard-attention-section" className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-[#0B1B3A]">
-              {tr('2. Perlu Perhatian (Attention Needed)', '2. Attention Needed')}
-            </h3>
-            <StatusLabel
-              status={
-                totalAttentionCount > 0
-                  ? tr(`${totalAttentionCount} Perlu Tindakan`, `${totalAttentionCount} Action Needed`)
-                  : tr('Semua Terkendali', 'All Clear')
-              }
-              tone={
-                outOfStockCount > 0 || overdueInvoices.length > 0
-                  ? 'danger'
-                  : totalAttentionCount > 0
-                    ? 'warning'
-                    : 'success'
-              }
-            />
-          </div>
-          <span className="text-[11px] text-slate-500">
-            {tr('Stok kritis, PO terlambat, invoice jatuh tempo & approval menunggu', 'Low stock, overdue POs, overdue invoices & pending approvals')}
-          </span>
-        </div>
+      {/* Focused Workspace Tabs for Executive Analytics, Operations & Follow-Up */}
+      <Tabs value={dashboardTab} onValueChange={setDashboardTab}>
+        <TabsList>
+          <TabsTrigger value="overview">
+            {tr('Ringkasan Keuangan', 'Financial Summary')}
+          </TabsTrigger>
+          <TabsTrigger value="operations">
+            {tr('Perhatian & Pipeline', 'Attention & Pipeline')}
+            {totalAttentionCount > 0 ? ` (${totalAttentionCount})` : ''}
+          </TabsTrigger>
+          <TabsTrigger value="analytics">
+            {tr('Analitik & Follow-Up', 'Analytics & Follow-Up')}
+          </TabsTrigger>
+        </TabsList>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3.5 sm:gap-4">
-          {/* Card 1: Low Stock / Out of Stock */}
-          <div
-            className={cn(
-              'rounded-xl border bg-white p-4 flex flex-col justify-between gap-3 transition-colors',
-              lowStockProducts.length > 0
-                ? outOfStockCount > 0
-                  ? 'border-red-200 border-l-4 border-l-red-600'
-                  : 'border-amber-200 border-l-4 border-l-amber-500'
-                : 'border-slate-200'
-            )}
-          >
+        <TabsContent value="operations" className="space-y-5 sm:space-y-6">
+          {/* Attention Needed */}
+          <section aria-label={tr('Perlu Perhatian', 'Attention Needed')} data-testid="dashboard-attention-section" className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[#0B1B3A]">
+                  {tr('Perlu Perhatian (Attention Needed)', 'Attention Needed')}
+                </h3>
+                <StatusLabel
+                  status={
+                    totalAttentionCount > 0
+                      ? tr(`${totalAttentionCount} Perlu Tindakan`, `${totalAttentionCount} Action Needed`)
+                      : tr('Semua Terkendali', 'All Clear')
+                  }
+                  tone={
+                    outOfStockCount > 0 || overdueInvoices.length > 0
+                      ? 'danger'
+                      : totalAttentionCount > 0
+                        ? 'warning'
+                        : 'success'
+                  }
+                />
+              </div>
+              <span className="text-[11px] text-slate-500">
+                {tr('Stok kritis, PO terlambat, invoice jatuh tempo & approval menunggu', 'Low stock, overdue POs, overdue invoices & pending approvals')}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3.5 sm:gap-4">
+              {/* Card 1: Low Stock / Out of Stock */}
+              <div
+                className={cn(
+                  'rounded-xl border bg-white p-4 flex flex-col justify-between gap-3 transition-colors',
+                  lowStockProducts.length > 0
+                    ? outOfStockCount > 0
+                      ? 'border-red-200 bg-red-50/15'
+                      : 'border-amber-200 bg-amber-50/15'
+                    : 'border-slate-200'
+                )}
+              >
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-slate-700">
@@ -1129,7 +1159,7 @@ export function DashboardView({ erp }: { erp: ErpController }) {
             className={cn(
               'rounded-xl border bg-white p-4 flex flex-col justify-between gap-3 transition-colors',
               overduePos.length > 0
-                ? 'border-amber-200 border-l-4 border-l-amber-500'
+                ? 'border-amber-200 bg-amber-50/15'
                 : 'border-slate-200'
             )}
           >
@@ -1191,7 +1221,7 @@ export function DashboardView({ erp }: { erp: ErpController }) {
             className={cn(
               'rounded-xl border bg-white p-4 flex flex-col justify-between gap-3 transition-colors',
               overdueInvoices.length > 0
-                ? 'border-red-200 border-l-4 border-l-red-600'
+                ? 'border-red-200 bg-red-50/15'
                 : 'border-slate-200'
             )}
           >
@@ -1260,7 +1290,7 @@ export function DashboardView({ erp }: { erp: ErpController }) {
             className={cn(
               'rounded-xl border bg-white p-4 flex flex-col justify-between gap-3 transition-colors',
               pendingApprovalItems.totalCount > 0
-                ? 'border-amber-200 border-l-4 border-l-amber-500'
+                ? 'border-amber-200 bg-amber-50/15'
                 : 'border-slate-200'
             )}
           >
@@ -1333,19 +1363,309 @@ export function DashboardView({ erp }: { erp: ErpController }) {
               </div>
             )}
           </div>
-        </div>
-      </section>
+            </div>
+          </section>
 
-      {/* BAGIAN 3 (BAWAH): Chart & Laporan */}
-      <section aria-label={tr('Chart dan Laporan', 'Charts and Reports')} data-testid="dashboard-charts-section" className="space-y-5 sm:space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-200/80">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-            {tr('3. Chart & Laporan Operasional / Keuangan', '3. Charts, Financial Position & Reports')}
-          </h3>
-          <span className="text-[11px] text-slate-500">
-            {tr('Tren bulanan, neraca, umur piutang/hutang, dan target budget', 'Monthly trends, balance sheet, AR/AP aging & budget realization')}
-          </span>
-        </div>
+          {/* Actionable Alerts & Order Pipeline */}
+          <Card className="flex flex-col">
+            <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 space-y-0">
+              <div>
+                <CardTitle>
+                  {opsTab === 'alerts'
+                    ? tr(`Peringatan Prioritas (${totalAlertCount})`, `Priority Watchlist (${totalAlertCount})`)
+                    : tr('Status Pipeline PO & SO', 'PO & SO Order Pipeline')}
+                </CardTitle>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {opsTab === 'alerts'
+                    ? tr('Item operasional yang memerlukan keputusan manajemen', 'Operational items requiring management follow-up')
+                    : tr('Distribusi status pengadaan barang dan pemenuhan order customer', 'Procurement and customer fulfillment status distribution')}
+                </p>
+              </div>
+              <div
+                role="group"
+                aria-label={tr('Tab operasional', 'Operational tab')}
+                className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 self-start shrink-0"
+              >
+                <button
+                  type="button"
+                  onClick={() => setOpsTab('alerts')}
+                  className={cn(
+                    'px-2.5 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer',
+                    opsTab === 'alerts' ? 'bg-[#0B1B3A] text-white' : 'text-slate-600 hover:text-[#0B1B3A]'
+                  )}
+                >
+                  {tr('Peringatan', 'Alerts')} ({totalAlertCount})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOpsTab('pipeline')}
+                  className={cn(
+                    'px-2.5 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer',
+                    opsTab === 'pipeline' ? 'bg-[#0B1B3A] text-white' : 'text-slate-600 hover:text-[#0B1B3A]'
+                  )}
+                >
+                  {tr('Pipeline Order', 'Order Pipeline')}
+                </button>
+              </div>
+            </CardHeader>
+
+            <CardContent className="flex-1 space-y-4 pt-2">
+              {opsTab === 'alerts' ? (
+                totalAlertCount === 0 ? (
+                  <div className="py-10 text-center space-y-2">
+                    <CheckCircle2 className="h-8 w-8 text-emerald-600 mx-auto" />
+                    <p className="text-xs font-semibold text-[#0B1B3A]">
+                      {tr('Operasional Dalam Kondisi Optimal', 'Operations Running Smoothly')}
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      {tr(
+                        'Tidak ada stok kritis, PO terlambat, atau invoice jatuh tempo saat ini.',
+                        'No low-stock SKUs, overdue POs, or overdue invoices at this time.'
+                      )}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    {lowStockProducts.length > 0 && (
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between text-xs font-semibold text-[#0B1B3A]">
+                          <span>{tr(`Stok Kritis (${lowStockProducts.length})`, `Low Stock (${lowStockProducts.length})`)}</span>
+                          {canOpenInventory && (
+                            <button
+                              type="button"
+                              onClick={() => setActiveModule('inventory')}
+                              className="text-[#1B5E99] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              {tr('Ke Inventory', 'Open Inventory')} <ArrowRight className="h-3 w-3" />
+                            </button>
+                          )}
+                        </div>
+                        <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg overflow-hidden">
+                          {lowStockProducts.slice(0, 2).map((p) => (
+                            <div
+                              key={p.id}
+                              role={canOpenInventory ? 'button' : undefined}
+                              tabIndex={canOpenInventory ? 0 : undefined}
+                              onClick={canOpenInventory ? () => setActiveModule('inventory') : undefined}
+                              onKeyDown={
+                                canOpenInventory
+                                  ? (e) => {
+                                      if (e.key === 'Enter' || e.key === ' ') {
+                                        e.preventDefault();
+                                        setActiveModule('inventory');
+                                      }
+                                    }
+                                  : undefined
+                              }
+                              className={cn(
+                                'w-full text-left px-3 py-2 flex items-center justify-between gap-2 text-xs transition-colors',
+                                canOpenInventory && 'hover:bg-slate-50 cursor-pointer'
+                              )}
+                            >
+                              <div className="min-w-0">
+                                <div className="font-medium text-[#0B1B3A] truncate">{p.name}</div>
+                                <div className="text-slate-500 font-mono text-[11px]">{p.sku}</div>
+                              </div>
+                              <StatusLabel
+                                status={`${getTotalProductStock(p)} / min ${p.minStock}`}
+                                tone="danger"
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {overduePos.length > 0 && (
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between text-xs font-semibold text-[#0B1B3A]">
+                          <span>{tr(`PO Melewati Target Kirim (${overduePos.length})`, `Overdue POs (${overduePos.length})`)}</span>
+                          {canOpenPurchasing && (
+                            <button
+                              type="button"
+                              onClick={() => setActiveModule('purchasing')}
+                              className="text-[#1B5E99] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              {tr('Tindak Lanjut', 'Follow Up')} <ArrowRight className="h-3 w-3" />
+                            </button>
+                          )}
+                        </div>
+                        <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg overflow-hidden">
+                          {overduePos.slice(0, 2).map((po) => (
+                            <div
+                              key={po.id}
+                              role={canOpenPurchasing ? 'button' : undefined}
+                              tabIndex={canOpenPurchasing ? 0 : undefined}
+                              onClick={canOpenPurchasing ? () => setActiveModule('purchasing') : undefined}
+                              onKeyDown={
+                                canOpenPurchasing
+                                  ? (e) => {
+                                      if (e.key === 'Enter' || e.key === ' ') {
+                                        e.preventDefault();
+                                        setActiveModule('purchasing');
+                                      }
+                                    }
+                                  : undefined
+                              }
+                              className={cn(
+                                'w-full text-left px-3 py-2 flex items-center justify-between gap-2 text-xs transition-colors',
+                                canOpenPurchasing && 'hover:bg-slate-50 cursor-pointer'
+                              )}
+                            >
+                              <div className="min-w-0">
+                                <div className="font-medium text-[#0B1B3A] truncate">
+                                  {po.poNumber} · {po.supplierName}
+                                </div>
+                                <div className="text-slate-500 text-[11px]">
+                                  {tr('Target', 'ETA')}: {po.expectedDate}
+                                </div>
+                              </div>
+                              <StatusLabel status={po.status} tone="warning" />
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {overdueInvoices.length > 0 && (
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between text-xs font-semibold text-[#0B1B3A]">
+                          <span>{tr(`Invoice Jatuh Tempo (${overdueInvoices.length})`, `Overdue Invoices (${overdueInvoices.length})`)}</span>
+                          {canOpenAccounting && (
+                            <button
+                              type="button"
+                              onClick={() => setActiveModule('accounting')}
+                              className="text-[#1B5E99] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              {tr('Ke Akunting', 'Open Ledger')} <ArrowRight className="h-3 w-3" />
+                            </button>
+                          )}
+                        </div>
+                        <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg overflow-hidden">
+                          {overdueInvoices.slice(0, 2).map((inv) => (
+                            <div
+                              key={inv.id}
+                              role={canOpenAccounting ? 'button' : undefined}
+                              tabIndex={canOpenAccounting ? 0 : undefined}
+                              onClick={canOpenAccounting ? () => setActiveModule('accounting') : undefined}
+                              onKeyDown={
+                                canOpenAccounting
+                                  ? (e) => {
+                                      if (e.key === 'Enter' || e.key === ' ') {
+                                        e.preventDefault();
+                                        setActiveModule('accounting');
+                                      }
+                                    }
+                                  : undefined
+                              }
+                              className={cn(
+                                'w-full text-left px-3 py-2 flex items-center justify-between gap-2 text-xs transition-colors',
+                                canOpenAccounting && 'hover:bg-slate-50 cursor-pointer'
+                              )}
+                            >
+                              <div className="min-w-0">
+                                <div className="font-medium text-[#0B1B3A] truncate">
+                                  {inv.invoiceNumber} ({inv.ledgerType})
+                                </div>
+                                <div className="text-slate-500 truncate text-[11px]">{inv.counterpartyName}</div>
+                              </div>
+                              <span className="font-mono font-semibold text-red-700 tabular-nums shrink-0">
+                                {formatCurrency(inv.balanceDue, inv.currency)}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between text-xs font-semibold text-[#0B1B3A]">
+                      <span>{tr('Pipeline Purchase Order', 'Purchase Order Pipeline')}</span>
+                      {canOpenPurchasing ? (
+                        <button
+                          type="button"
+                          onClick={() => setActiveModule('purchasing')}
+                          className="text-[#1B5E99] hover:underline cursor-pointer"
+                        >
+                          {state.purchaseOrders.length} PO
+                        </button>
+                      ) : (
+                        <span className="text-slate-500 font-mono">{state.purchaseOrders.length} PO</span>
+                      )}
+                    </div>
+                    <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg">
+                      {poPipelineStats.map((g) => (
+                        <div key={g.label} className="px-3 py-2 flex items-center justify-between text-xs">
+                          <span className="text-slate-600">{g.label}</span>
+                          <StatusLabel status={String(g.count)} tone={g.tone} />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between text-xs font-semibold text-[#0B1B3A]">
+                      <span>{tr('Pipeline Sales Order', 'Sales Order Pipeline')}</span>
+                      {canOpenSales ? (
+                        <button
+                          type="button"
+                          onClick={() => setActiveModule('sales')}
+                          className="text-[#1B5E99] hover:underline cursor-pointer"
+                        >
+                          {state.salesOrders.length} SO
+                        </button>
+                      ) : (
+                        <span className="text-slate-500 font-mono">{state.salesOrders.length} SO</span>
+                      )}
+                    </div>
+                    <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg">
+                      {soPipelineStats.map((g) => (
+                        <div key={g.label} className="px-3 py-2 flex items-center justify-between text-xs">
+                          <span className="text-slate-600">{g.label}</span>
+                          <StatusLabel status={String(g.count)} tone={g.tone} />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {totalAlertCount > 0 && opsTab === 'pipeline' && (
+                <div className="flex items-center justify-between rounded-lg border border-amber-200 bg-[#FDF7E3] px-3 py-2 text-xs">
+                  <span className="flex items-center gap-2 font-medium text-[#8F670D]">
+                    <AlertTriangle className="h-4 w-4 shrink-0" />
+                    {tr(
+                      `Ada ${totalAlertCount} item prioritas perlu perhatian.`,
+                      `${totalAlertCount} priority items need attention.`
+                    )}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setOpsTab('alerts')}
+                    className="font-semibold text-[#0B1B3A] hover:underline cursor-pointer"
+                  >
+                    {tr('Tinjau', 'Review')}
+                  </button>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="overview" className="space-y-5 sm:space-y-6">
+          {/* Chart & Laporan */}
+          <section aria-label={tr('Chart dan Laporan', 'Charts and Reports')} data-testid="dashboard-charts-section" className="space-y-5 sm:space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                {tr('Posisi Keuangan & Tren Bulanan', 'Financial Position & Monthly Trends')}
+              </h3>
+              <span className="text-[11px] text-slate-500">
+                {tr('Tren bulanan, neraca, serta umur piutang/hutang', 'Monthly trends, balance sheet & AR/AP aging')}
+              </span>
+            </div>
 
         {/* 4 Compact Operational Pulse Strip */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -2021,11 +2341,12 @@ export function DashboardView({ erp }: { erp: ErpController }) {
           </CardContent>
         </Card>
       </div>
+          </section>
+        </TabsContent>
 
-      {/* Bottom Interactive Split: Partner/Category Contribution + Operational Pipeline & Alerts */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 sm:gap-6 items-stretch">
-        {/* Top Customers, Top Suppliers & Stock Categories */}
-        <Card className="xl:col-span-6 flex flex-col">
+        <TabsContent value="analytics" className="space-y-5 sm:space-y-6">
+          {/* Top Customers, Top Suppliers & Stock Categories */}
+          <Card className="flex flex-col">
           <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 space-y-0">
             <div>
               <CardTitle>{tr('Kontribusi Mitra & Portofolio Stok', 'Partner Contributions & Stock Mix')}</CardTitle>
@@ -2125,295 +2446,6 @@ export function DashboardView({ erp }: { erp: ErpController }) {
             )}
           </CardContent>
         </Card>
-
-        {/* Actionable Alerts & Order Pipeline */}
-        <Card className="xl:col-span-6 flex flex-col">
-          <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 space-y-0">
-            <div>
-              <CardTitle>
-                {opsTab === 'alerts'
-                  ? tr(`Peringatan Prioritas (${totalAlertCount})`, `Priority Watchlist (${totalAlertCount})`)
-                  : tr('Status Pipeline PO & SO', 'PO & SO Order Pipeline')}
-              </CardTitle>
-              <p className="text-xs text-slate-500 mt-0.5">
-                {opsTab === 'alerts'
-                  ? tr('Item operasional yang memerlukan keputusan manajemen', 'Operational items requiring management follow-up')
-                  : tr('Distribusi status pengadaan barang dan pemenuhan order customer', 'Procurement and customer fulfillment status distribution')}
-              </p>
-            </div>
-            <div
-              role="group"
-              aria-label={tr('Tab operasional', 'Operational tab')}
-              className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 self-start shrink-0"
-            >
-              <button
-                type="button"
-                onClick={() => setOpsTab('alerts')}
-                className={cn(
-                  'px-2.5 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer',
-                  opsTab === 'alerts' ? 'bg-[#0B1B3A] text-white' : 'text-slate-600 hover:text-[#0B1B3A]'
-                )}
-              >
-                {tr('Peringatan', 'Alerts')} ({totalAlertCount})
-              </button>
-              <button
-                type="button"
-                onClick={() => setOpsTab('pipeline')}
-                className={cn(
-                  'px-2.5 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer',
-                  opsTab === 'pipeline' ? 'bg-[#0B1B3A] text-white' : 'text-slate-600 hover:text-[#0B1B3A]'
-                )}
-              >
-                {tr('Pipeline Order', 'Order Pipeline')}
-              </button>
-            </div>
-          </CardHeader>
-
-          <CardContent className="flex-1 space-y-4 pt-2">
-            {opsTab === 'alerts' ? (
-              totalAlertCount === 0 ? (
-                <div className="py-10 text-center space-y-2">
-                  <CheckCircle2 className="h-8 w-8 text-emerald-600 mx-auto" />
-                  <p className="text-xs font-semibold text-[#0B1B3A]">
-                    {tr('Operasional Dalam Kondisi Optimal', 'Operations Running Smoothly')}
-                  </p>
-                  <p className="text-xs text-slate-500">
-                    {tr(
-                      'Tidak ada stok kritis, PO terlambat, atau invoice jatuh tempo saat ini.',
-                      'No low-stock SKUs, overdue POs, or overdue invoices at this time.'
-                    )}
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  {lowStockProducts.length > 0 && (
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between text-xs font-semibold text-[#0B1B3A]">
-                        <span>{tr(`Stok Kritis (${lowStockProducts.length})`, `Low Stock (${lowStockProducts.length})`)}</span>
-                        {canOpenInventory && (
-                          <button
-                            type="button"
-                            onClick={() => setActiveModule('inventory')}
-                            className="text-[#1B5E99] hover:underline inline-flex items-center gap-1 cursor-pointer"
-                          >
-                            {tr('Ke Inventory', 'Open Inventory')} <ArrowRight className="h-3 w-3" />
-                          </button>
-                        )}
-                      </div>
-                      <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg overflow-hidden">
-                        {lowStockProducts.slice(0, 2).map((p) => (
-                          <div
-                            key={p.id}
-                            role={canOpenInventory ? 'button' : undefined}
-                            tabIndex={canOpenInventory ? 0 : undefined}
-                            onClick={canOpenInventory ? () => setActiveModule('inventory') : undefined}
-                            onKeyDown={
-                              canOpenInventory
-                                ? (e) => {
-                                    if (e.key === 'Enter' || e.key === ' ') {
-                                      e.preventDefault();
-                                      setActiveModule('inventory');
-                                    }
-                                  }
-                                : undefined
-                            }
-                            className={cn(
-                              'w-full text-left px-3 py-2 flex items-center justify-between gap-2 text-xs transition-colors',
-                              canOpenInventory && 'hover:bg-slate-50 cursor-pointer'
-                            )}
-                          >
-                            <div className="min-w-0">
-                              <div className="font-medium text-[#0B1B3A] truncate">{p.name}</div>
-                              <div className="text-slate-500 font-mono text-[11px]">{p.sku}</div>
-                            </div>
-                            <StatusLabel
-                              status={`${getTotalProductStock(p)} / min ${p.minStock}`}
-                              tone="danger"
-                            />
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {overduePos.length > 0 && (
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between text-xs font-semibold text-[#0B1B3A]">
-                        <span>{tr(`PO Melewati Target Kirim (${overduePos.length})`, `Overdue POs (${overduePos.length})`)}</span>
-                        {canOpenPurchasing && (
-                          <button
-                            type="button"
-                            onClick={() => setActiveModule('purchasing')}
-                            className="text-[#1B5E99] hover:underline inline-flex items-center gap-1 cursor-pointer"
-                          >
-                            {tr('Tindak Lanjut', 'Follow Up')} <ArrowRight className="h-3 w-3" />
-                          </button>
-                        )}
-                      </div>
-                      <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg overflow-hidden">
-                        {overduePos.slice(0, 2).map((po) => (
-                          <div
-                            key={po.id}
-                            role={canOpenPurchasing ? 'button' : undefined}
-                            tabIndex={canOpenPurchasing ? 0 : undefined}
-                            onClick={canOpenPurchasing ? () => setActiveModule('purchasing') : undefined}
-                            onKeyDown={
-                              canOpenPurchasing
-                                ? (e) => {
-                                    if (e.key === 'Enter' || e.key === ' ') {
-                                      e.preventDefault();
-                                      setActiveModule('purchasing');
-                                    }
-                                  }
-                                : undefined
-                            }
-                            className={cn(
-                              'w-full text-left px-3 py-2 flex items-center justify-between gap-2 text-xs transition-colors',
-                              canOpenPurchasing && 'hover:bg-slate-50 cursor-pointer'
-                            )}
-                          >
-                            <div className="min-w-0">
-                              <div className="font-medium text-[#0B1B3A] truncate">
-                                {po.poNumber} · {po.supplierName}
-                              </div>
-                              <div className="text-slate-500 text-[11px]">
-                                {tr('Target', 'ETA')}: {po.expectedDate}
-                              </div>
-                            </div>
-                            <StatusLabel status={po.status} tone="warning" />
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {overdueInvoices.length > 0 && (
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between text-xs font-semibold text-[#0B1B3A]">
-                        <span>{tr(`Invoice Jatuh Tempo (${overdueInvoices.length})`, `Overdue Invoices (${overdueInvoices.length})`)}</span>
-                        {canOpenAccounting && (
-                          <button
-                            type="button"
-                            onClick={() => setActiveModule('accounting')}
-                            className="text-[#1B5E99] hover:underline inline-flex items-center gap-1 cursor-pointer"
-                          >
-                            {tr('Ke Akunting', 'Open Ledger')} <ArrowRight className="h-3 w-3" />
-                          </button>
-                        )}
-                      </div>
-                      <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg overflow-hidden">
-                        {overdueInvoices.slice(0, 2).map((inv) => (
-                          <div
-                            key={inv.id}
-                            role={canOpenAccounting ? 'button' : undefined}
-                            tabIndex={canOpenAccounting ? 0 : undefined}
-                            onClick={canOpenAccounting ? () => setActiveModule('accounting') : undefined}
-                            onKeyDown={
-                              canOpenAccounting
-                                ? (e) => {
-                                    if (e.key === 'Enter' || e.key === ' ') {
-                                      e.preventDefault();
-                                      setActiveModule('accounting');
-                                    }
-                                  }
-                                : undefined
-                            }
-                            className={cn(
-                              'w-full text-left px-3 py-2 flex items-center justify-between gap-2 text-xs transition-colors',
-                              canOpenAccounting && 'hover:bg-slate-50 cursor-pointer'
-                            )}
-                          >
-                            <div className="min-w-0">
-                              <div className="font-medium text-[#0B1B3A] truncate">
-                                {inv.invoiceNumber} ({inv.ledgerType})
-                              </div>
-                              <div className="text-slate-500 truncate text-[11px]">{inv.counterpartyName}</div>
-                            </div>
-                            <span className="font-mono font-semibold text-red-700 tabular-nums shrink-0">
-                              {formatCurrency(inv.balanceDue, inv.currency)}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between text-xs font-semibold text-[#0B1B3A]">
-                    <span>{tr('Pipeline Purchase Order', 'Purchase Order Pipeline')}</span>
-                    {canOpenPurchasing ? (
-                      <button
-                        type="button"
-                        onClick={() => setActiveModule('purchasing')}
-                        className="text-[#1B5E99] hover:underline cursor-pointer"
-                      >
-                        {state.purchaseOrders.length} PO
-                      </button>
-                    ) : (
-                      <span className="text-slate-500 font-mono">{state.purchaseOrders.length} PO</span>
-                    )}
-                  </div>
-                  <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg">
-                    {poPipelineStats.map((g) => (
-                      <div key={g.label} className="px-3 py-2 flex items-center justify-between text-xs">
-                        <span className="text-slate-600">{g.label}</span>
-                        <StatusLabel status={String(g.count)} tone={g.tone} />
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between text-xs font-semibold text-[#0B1B3A]">
-                    <span>{tr('Pipeline Sales Order', 'Sales Order Pipeline')}</span>
-                    {canOpenSales ? (
-                      <button
-                        type="button"
-                        onClick={() => setActiveModule('sales')}
-                        className="text-[#1B5E99] hover:underline cursor-pointer"
-                      >
-                        {state.salesOrders.length} SO
-                      </button>
-                    ) : (
-                      <span className="text-slate-500 font-mono">{state.salesOrders.length} SO</span>
-                    )}
-                  </div>
-                  <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg">
-                    {soPipelineStats.map((g) => (
-                      <div key={g.label} className="px-3 py-2 flex items-center justify-between text-xs">
-                        <span className="text-slate-600">{g.label}</span>
-                        <StatusLabel status={String(g.count)} tone={g.tone} />
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {totalAlertCount > 0 && opsTab === 'pipeline' && (
-              <div className="flex items-center justify-between rounded-lg border border-amber-200 bg-[#FDF7E3] px-3 py-2 text-xs">
-                <span className="flex items-center gap-2 font-medium text-[#8F670D]">
-                  <AlertTriangle className="h-4 w-4 shrink-0" />
-                  {tr(
-                    `Ada ${totalAlertCount} item prioritas perlu perhatian.`,
-                    `${totalAlertCount} priority items need attention.`
-                  )}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setOpsTab('alerts')}
-                  className="font-semibold text-[#0B1B3A] hover:underline cursor-pointer"
-                >
-                  {tr('Tinjau', 'Review')}
-                </button>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      </div>
 
       {/* Budget vs Actual Executive Tracking (Visible to Directors, Managers, Finance & Angel Investor) */}
       <Card>
@@ -2626,7 +2658,8 @@ export function DashboardView({ erp }: { erp: ErpController }) {
           </CardContent>
         </Card>
       )}
-      </section>
+      </TabsContent>
+      </Tabs>
     </div>
   );
 }

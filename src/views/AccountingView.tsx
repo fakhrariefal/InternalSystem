@@ -11,7 +11,7 @@ import {
   Scale,
   ShieldCheck,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { usePrintDocument } from '../components/PrintableDocumentModal';
 import {
   Button,
@@ -92,7 +92,8 @@ export function AccountingView({ erp }: { erp: ErpController }) {
   const companyId = currentUser?.companyId || state.settings.id || '';
   const { lang, tr } = useI18n();
   const { openPrintPreview } = usePrintDocument();
-  const { openDetailDrawer } = useUiPreferences();
+  const { openDetailDrawer, getModuleTab, setModuleTab, quickCreateIntent, clearQuickCreate } =
+    useUiPreferences();
   const canWrite = hasPermission(currentUser?.role, 'accounting:write');
   const canClosePeriod = hasPermission(currentUser?.role, 'period:close');
   const canWriteBudget = hasPermission(currentUser?.role, 'budget:write');
@@ -129,7 +130,8 @@ export function AccountingView({ erp }: { erp: ErpController }) {
   );
 
   // Active tab state
-  const [activeTab, setActiveTab] = useState<string>('ledger');
+  const activeTab = getModuleTab('accounting', 'ledger');
+  const setActiveTab = (tab: string) => setModuleTab('accounting', tab);
   const [isSyncingIntegrations, setIsSyncingIntegrations] = useState(false);
 
   const integrationAudit = useMemo(() => {
@@ -252,6 +254,13 @@ export function AccountingView({ erp }: { erp: ErpController }) {
     editingAccount: null,
   });
   const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogPayload | null>(null);
+
+  useEffect(() => {
+    if (!quickCreateIntent || quickCreateIntent.kind !== 'create_journal') return;
+    clearQuickCreate();
+    setModuleTab('accounting', 'journals');
+    setShowJournalModal(true);
+  }, [clearQuickCreate, quickCreateIntent, setModuleTab]);
 
   // Core Financial Computations
   const trialBalance = useMemo(
@@ -1129,77 +1138,83 @@ export function AccountingView({ erp }: { erp: ErpController }) {
       </div>
 
       {/* Cross-Module ERP Integration Audit & Sync Strip */}
-      <Card
-        className={
-          integrationAudit.totalPending > 0
-            ? 'border-amber-200 bg-amber-50/50'
-            : 'border-slate-200 bg-slate-50/60'
-        }
-      >
-        <CardContent className="p-3.5 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="flex items-start gap-3 min-w-0">
-            <div
-              className={`p-2 rounded-lg shrink-0 ${
-                integrationAudit.totalPending > 0
-                  ? 'bg-amber-100 text-amber-800'
-                  : 'bg-emerald-100 text-emerald-700'
-              }`}
-            >
-              {integrationAudit.totalPending > 0 ? (
+      {integrationAudit.totalPending > 0 ? (
+        <Card className="border-amber-200 bg-amber-50/50">
+          <CardContent className="p-3.5 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="flex items-start gap-3 min-w-0">
+              <div className="p-2 rounded-lg shrink-0 bg-amber-100 text-amber-800">
                 <AlertTriangle className="h-4 w-4" />
-              ) : (
-                <ShieldCheck className="h-4 w-4" />
-              )}
-            </div>
-            <div className="min-w-0 space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs sm:text-sm font-bold text-[#0B1B3A]">
-                  Audit Integrasi ERP (PO / SO / Gudang / GL)
-                </span>
-                <StatusLabel
-                  status={
-                    integrationAudit.totalPending > 0
-                      ? `${integrationAudit.totalPending} Item Belum Sinkron`
-                      : 'Tersinkronisasi 100%'
-                  }
-                  tone={integrationAudit.totalPending > 0 ? 'warning' : 'success'}
-                />
               </div>
-              <p className="text-[11px] sm:text-xs text-slate-600">
-                {integrationAudit.totalPending > 0
-                  ? `Ditemukan data tertinggal — PO belum GR/Stok: ${integrationAudit.poMissingFulfillment}, PO tanpa AP/GL: ${integrationAudit.poMissingApOrGl}, SO tanpa AR/GL: ${integrationAudit.soMissingArOrGl}, Invoice tanpa Jurnal GL: ${integrationAudit.invoicesMissingGl}.`
-                  : 'Seluruh transaksi Purchase Order, Goods Receipt, Sales Order, Invoice AP/AR, dan Jurnal Buku Besar sudah terhubung konsisten.'}
-              </p>
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs sm:text-sm font-bold text-[#0B1B3A]">
+                    Audit Integrasi ERP (PO / SO / Gudang / GL)
+                  </span>
+                  <StatusLabel
+                    status={`${integrationAudit.totalPending} Item Belum Sinkron`}
+                    tone="warning"
+                  />
+                </div>
+                <p className="text-[11px] sm:text-xs text-slate-600">
+                  {`Ditemukan data tertinggal — PO belum GR/Stok: ${integrationAudit.poMissingFulfillment}, PO tanpa AP/GL: ${integrationAudit.poMissingApOrGl}, SO tanpa AR/GL: ${integrationAudit.soMissingArOrGl}, Invoice tanpa Jurnal GL: ${integrationAudit.invoicesMissingGl}.`}
+                </p>
+              </div>
             </div>
-          </div>
 
+            {canWrite && (
+              <div className="flex items-center gap-2 shrink-0">
+                <Button
+                  type="button"
+                  variant="accent"
+                  size="sm"
+                  disabled={isSyncingIntegrations}
+                  onClick={async () => {
+                    setIsSyncingIntegrations(true);
+                    try {
+                      await erp.auditAndSyncErpIntegrations();
+                    } finally {
+                      setIsSyncingIntegrations(false);
+                    }
+                  }}
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${isSyncingIntegrations ? 'animate-spin' : ''}`} />
+                  {isSyncingIntegrations ? 'Menyinkronkan...' : 'Sinkronkan Semua Integrasi'}
+                </Button>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="rounded-lg border border-slate-200 bg-slate-50/80 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 min-w-0">
+            <ShieldCheck className="h-4 w-4 text-emerald-700 shrink-0" />
+            <span className="font-semibold text-[#0B1B3A]">
+              {tr('Audit Integrasi ERP', 'ERP Integration Audit')}
+            </span>
+            <StatusLabel status={tr('Tersinkronisasi 100%', '100% Synced')} tone="success" />
+          </div>
           {canWrite && (
-            <div className="flex items-center gap-2 shrink-0">
-              <Button
-                type="button"
-                variant={integrationAudit.totalPending > 0 ? 'accent' : 'outline'}
-                size="sm"
-                disabled={isSyncingIntegrations}
-                onClick={async () => {
-                  setIsSyncingIntegrations(true);
-                  try {
-                    await erp.auditAndSyncErpIntegrations();
-                  } finally {
-                    setIsSyncingIntegrations(false);
-                  }
-                }}
-              >
-                <RefreshCw className={`h-3.5 w-3.5 ${isSyncingIntegrations ? 'animate-spin' : ''}`} />
-                {isSyncingIntegrations
-                  ? 'Menyinkronkan...'
-                  : integrationAudit.totalPending > 0
-                    ? 'Sinkronkan Semua Integrasi'
-                    : 'Cek & Re-Sync Integrasi'}
-              </Button>
-            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={isSyncingIntegrations}
+              onClick={async () => {
+                setIsSyncingIntegrations(true);
+                try {
+                  await erp.auditAndSyncErpIntegrations();
+                } finally {
+                  setIsSyncingIntegrations(false);
+                }
+              }}
+              className="h-7 px-2.5 text-xs text-slate-600 hover:text-[#0B1B3A]"
+            >
+              <RefreshCw className={`h-3 w-3 ${isSyncingIntegrations ? 'animate-spin' : ''}`} />
+              {isSyncingIntegrations ? tr('Sinkronisasi...', 'Syncing...') : tr('Re-Sync', 'Re-Sync')}
+            </Button>
           )}
-        </CardContent>
-      </Card>
+        </div>
+      )}
 
       {/* Main Navigation Tabs */}
       <Tabs value={activeTab} onValueChange={setActiveTab}>

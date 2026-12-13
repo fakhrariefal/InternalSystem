@@ -77,11 +77,13 @@ export function SystemView({ erp }: { erp: ErpController }) {
   const { state, currentUser, authMode } = erp;
   const companyId = currentUser?.companyId || state.settings.id || '';
   const { lang, tr } = useI18n();
-  const { openDetailDrawer } = useUiPreferences();
+  const { openDetailDrawer, getModuleTab, setModuleTab } = useUiPreferences();
   const canEditSettings = hasPermission(currentUser?.role, 'system:settings');
   const isDirektur = hasPermission(currentUser?.role, 'master:users');
   const canManageApprovalRules = hasPermission(currentUser?.role, 'approval:rules');
   const canReviewApprovals = hasPermission(currentUser?.role, 'approval:review');
+  const activeSystemTab = getModuleTab('system', canReviewApprovals ? 'approvals' : 'audit');
+  const setActiveSystemTab = (tab: string) => setModuleTab('system', tab);
 
   const [approvalStatusFilter, setApprovalStatusFilter] = useState<'ALL' | ApprovalRequestStatus>('Pending');
   const [approvalDecisionTarget, setApprovalDecisionTarget] = useState<{
@@ -261,7 +263,7 @@ export function SystemView({ erp }: { erp: ErpController }) {
         </p>
       </div>
 
-      <Tabs defaultValue={canReviewApprovals ? 'approvals' : 'audit'}>
+      <Tabs value={activeSystemTab} onValueChange={setActiveSystemTab}>
         <TabsList>
           <TabsTrigger value="approvals">
             {tr('Approval Center', 'Approval Center')} ({pendingApprovalsCount})

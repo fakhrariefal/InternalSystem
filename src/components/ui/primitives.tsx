@@ -295,7 +295,7 @@ export const TabsList = React.forwardRef<
   <TabsPrimitive.List
     ref={ref}
     className={cn(
-      'flex flex-nowrap overflow-x-auto no-scrollbar max-w-full sm:inline-flex sm:flex-wrap items-center gap-1 rounded-xl border border-slate-200/80 bg-[#EBF3FA]/80 p-1 text-slate-600',
+      'flex flex-nowrap overflow-x-auto no-scrollbar max-w-full items-center gap-1 sm:gap-2 border-b border-slate-200 text-slate-600',
       className
     )}
     {...props}
@@ -310,7 +310,7 @@ export const TabsTrigger = React.forwardRef<
   <TabsPrimitive.Trigger
     ref={ref}
     className={cn(
-      'inline-flex items-center justify-center whitespace-nowrap shrink-0 rounded-lg px-3.5 py-2 md:py-1.5 min-h-[38px] md:min-h-[34px] text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B5E99] data-[state=active]:bg-[#0B1B3A] data-[state=active]:text-white data-[state=active]:shadow-xs cursor-pointer hover:text-[#0B1B3A]',
+      'relative inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 px-3 py-2.5 min-h-[42px] md:min-h-[40px] text-xs sm:text-[13px] font-medium text-slate-600 border-b-2 border-transparent -mb-px transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B5E99] focus-visible:rounded-t-md hover:text-[#0B1B3A] data-[state=active]:border-[#1B5E99] data-[state=active]:text-[#0B1B3A] data-[state=active]:font-semibold cursor-pointer',
       className
     )}
     {...props}

@@ -1,5 +1,5 @@
 import { Plus, RotateCcw, Trash2 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { usePrintDocument } from '../components/PrintableDocumentModal';
 import { Button, Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/primitives';
@@ -66,8 +66,18 @@ export function PurchaseOrderView({ erp }: { erp: ErpController }) {
   const managerLimitIdr =
     state.settings.managerApprovalLimitIdr ?? DEFAULT_MANAGER_APPROVAL_LIMIT_IDR;
 
-  const { openDetailDrawer, cloneTarget, clearCloneDraft, triggerCloneDraft } = useUiPreferences();
-  const [activeTab, setActiveTab] = useState('orders');
+  const {
+    openDetailDrawer,
+    cloneTarget,
+    clearCloneDraft,
+    triggerCloneDraft,
+    getModuleTab,
+    setModuleTab,
+    quickCreateIntent,
+    clearQuickCreate,
+  } = useUiPreferences();
+  const activeTab = getModuleTab('purchasing', 'orders');
+  const setActiveTab = (tab: string) => setModuleTab('purchasing', tab);
   const [poSearch, setPoSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [periodPreset, setPeriodPreset] = useState<TablePeriodPreset>('all');
@@ -457,6 +467,16 @@ export function PurchaseOrderView({ erp }: { erp: ErpController }) {
     }
     setCreateOpen(true);
   };
+
+  const openCreateModalRef = useRef(openCreateModal);
+  openCreateModalRef.current = openCreateModal;
+
+  useEffect(() => {
+    if (!quickCreateIntent || quickCreateIntent.kind !== 'create_po') return;
+    clearQuickCreate();
+    setModuleTab('purchasing', 'orders');
+    openCreateModalRef.current();
+  }, [clearQuickCreate, quickCreateIntent, setModuleTab]);
 
   const openQuoteModal = (rfq: VendorRfq) => {
     setQuoteModalRfq(rfq);
