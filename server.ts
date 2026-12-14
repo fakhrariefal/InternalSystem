@@ -2,7 +2,6 @@ import 'dotenv/config';
 import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { generateProcurementSummary, validateGeminiEnv } from './src/server/geminiHelper';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -17,26 +16,8 @@ async function startServer() {
     res.json({
       status: 'ok',
       app: 'Domestiq Hub System',
-      gemini: validateGeminiEnv(),
+      geminiEndpoint: 'supabase-edge-function:gemini-summary',
     });
-  });
-
-  app.post('/api/gemini/summary', async (req, res) => {
-    try {
-      const check = validateGeminiEnv();
-      if (!check.configured) {
-        return res.status(503).json({ error: check.message });
-      }
-      const prompt = typeof req.body?.prompt === 'string' ? req.body.prompt.trim() : '';
-      if (!prompt || prompt.length > 2000) {
-        return res.status(400).json({ error: 'Prompt tidak valid (1-2000 karakter).' });
-      }
-      const text = await generateProcurementSummary(prompt);
-      return res.json({ text });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Gagal memproses permintaan Gemini';
-      return res.status(500).json({ error: message });
-    }
   });
 
   if (process.env.NODE_ENV !== 'production') {
