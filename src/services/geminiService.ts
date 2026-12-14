@@ -38,7 +38,7 @@ export async function requestServerGeminiSummary(prompt: string): Promise<string
     body: JSON.stringify({ prompt: trimmedPrompt }),
   });
 
-  let payload: { text?: string; error?: string; retryAfterSeconds?: number } = {};
+  let payload: { text?: string; error?: string; retryAfterSeconds?: number };
   try {
     payload = (await res.json()) as {
       text?: string;

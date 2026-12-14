@@ -1,4 +1,4 @@
-import * as XLSX from 'xlsx';
+import ExcelJS from 'exceljs';
 import {
   formatCurrency,
   getEffectiveTaxRatePercent,
@@ -77,15 +77,66 @@ export function exportTableToCsv(
   URL.revokeObjectURL(url);
 }
 
-export function exportTableToExcel(
+export function normalizeExcelSheetName(sheetName: string): string {
+  const sanitized = (sheetName || 'Sheet')
+    .replace(/[\\/*?:[\]]/g, ' ')
+    .trim();
+  return (sanitized || 'Sheet').slice(0, 31);
+}
+
+export async function buildExcelWorkbookBuffer(
+  sheetName: string,
+  rows: Record<string, string | number>[]
+): Promise<ArrayBuffer> {
+  const workbook = new ExcelJS.Workbook();
+  workbook.creator = 'Domestiq Hub System';
+  workbook.created = new Date();
+  const worksheet = workbook.addWorksheet(normalizeExcelSheetName(sheetName));
+
+  const columns: string[] = [];
+  for (const row of rows) {
+    for (const key of Object.keys(row)) {
+      if (!columns.includes(key)) columns.push(key);
+    }
+  }
+
+  if (columns.length > 0) {
+    worksheet.columns = columns.map((key) => ({
+      header: key,
+      key,
+      width: Math.min(48, Math.max(14, key.length + 4)),
+    }));
+    worksheet.getRow(1).font = { bold: true };
+    for (const row of rows) {
+      worksheet.addRow(row);
+    }
+  }
+
+  const buffer = await workbook.xlsx.writeBuffer();
+  if (buffer instanceof ArrayBuffer) {
+    return buffer;
+  }
+  const bytes = new Uint8Array(buffer);
+  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+}
+
+export async function exportTableToExcel(
   filename: string,
   sheetName: string,
   rows: Record<string, string | number>[]
-): void {
-  const ws = XLSX.utils.json_to_sheet(rows);
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, (sheetName || 'Sheet').slice(0, 31));
-  XLSX.writeFile(wb, `${filename}.xlsx`);
+): Promise<void> {
+  const arrayBuffer = await buildExcelWorkbookBuffer(sheetName, rows);
+  const blob = new Blob([arrayBuffer], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.setAttribute('download', `${filename}.xlsx`);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
 }
 
 const DEFAULT_FALLBACK_COMPANY: CompanySettings = {

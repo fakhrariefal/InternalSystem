@@ -36,6 +36,11 @@ import {
   buildMonthlyPerformancePrintDoc,
   buildTableReportPrintDoc,
 } from '../models/printDocumentModel';
+import {
+  resolveExecutivePeriodDateRange,
+  type ExecutivePeriodPreset,
+  type ExecutiveSummaryResult,
+} from '../models/executiveSummary';
 import { paginateItems } from '../models/erpUpgrades';
 import {
   exportIncomeStatementPdf,
@@ -45,6 +50,8 @@ import {
   exportTableToPdf,
   exportVatReconciliationPdf,
 } from '../services/exportService';
+import { fetchExecutiveSummaryRpc } from '../services/supabaseService';
+import { logger } from '../utils/logger';
 
 type ReportKind =
   | 'valuation'
@@ -58,27 +65,83 @@ type ReportKind =
   | 'budget_vs_actual';
 
 export function ReportsView({ erp }: { erp: ErpController }) {
-  const { state } = erp;
+  const { state, currentUser } = erp;
   const { lang, tr } = useI18n();
   const { openPrintPreview } = usePrintDocument();
+  const companyId = currentUser?.companyId || state.settings.id || '';
   const rate = state.settings.defaultExchangeRateUsdIdr;
   const companyIsPkp = isCompanyPkp(state.settings);
   const effectiveTaxRate = getEffectiveTaxRatePercent(state.settings);
   const [activeReport, setActiveReport] = useState<ReportKind>('valuation');
+  const [periodPreset, setPeriodPreset] = useState<ExecutivePeriodPreset>('all');
   const [vatMonth, setVatMonth] = useState<string>('ALL');
   const [page, setPage] = useState<number>(1);
   const [pageSize, setPageSize] = useState<number>(25);
+  const [serverSummaryState, setServerSummaryState] = useState<{
+    periodKey: string;
+    data: ExecutiveSummaryResult;
+  } | null>(null);
+
+  const periodRange = useMemo(
+    () => resolveExecutivePeriodDateRange(periodPreset),
+    [periodPreset]
+  );
+  const summaryPeriodKey = `${companyId}::${periodRange.startDate || ''}::${periodRange.endDate || ''}`;
 
   useEffect(() => {
     setPage(1);
-  }, [activeReport, vatMonth]);
+  }, [activeReport, periodPreset, vatMonth]);
 
-  const incomeStatement = useMemo(
-    () => computeIncomeStatement(state.chartOfAccounts, state.journalEntries),
-    [state.chartOfAccounts, state.journalEntries]
+  useEffect(() => {
+    if (erp.authMode !== 'supabase' || !companyId) return;
+    let cancelled = false;
+    fetchExecutiveSummaryRpc({
+      companyId,
+      startDate: periodRange.startDate,
+      endDate: periodRange.endDate,
+    })
+      .then((res) => {
+        if (!cancelled && res) {
+          setServerSummaryState({ periodKey: summaryPeriodKey, data: res });
+        }
+      })
+      .catch((err) => {
+        logger.warn('[ReportsView] Server executive summary RPC fallback to local compute', err);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    companyId,
+    erp.authMode,
+    periodRange.endDate,
+    periodRange.startDate,
+    state.invoices.length,
+    state.journalEntries.length,
+    state.products.length,
+    state.purchaseOrders.length,
+    state.salesOrders.length,
+    summaryPeriodKey,
+  ]);
+
+  const serverSummary =
+    erp.authMode === 'supabase' && serverSummaryState?.periodKey === summaryPeriodKey
+      ? serverSummaryState.data
+      : null;
+
+  const localIncomeStatement = useMemo(
+    () =>
+      computeIncomeStatement(
+        state.chartOfAccounts,
+        state.journalEntries,
+        periodRange.startDate ?? undefined,
+        periodRange.endDate ?? undefined
+      ),
+    [periodRange.endDate, periodRange.startDate, state.chartOfAccounts, state.journalEntries]
   );
+  const incomeStatement = serverSummary ? serverSummary.incomeStatement : localIncomeStatement;
 
-  const monthlyPerformance = useMemo(
+  const localMonthlyPerformance = useMemo(
     () =>
       computeMonthlyPerformance(
         state.chartOfAccounts,
@@ -89,6 +152,28 @@ export function ReportsView({ erp }: { erp: ErpController }) {
       ),
     [rate, state.chartOfAccounts, state.journalEntries, state.purchaseOrders, state.salesOrders]
   );
+  const monthlyPerformance = useMemo(() => {
+    const base =
+      serverSummary && serverSummary.monthlyPerformance.months.length > 0
+        ? serverSummary.monthlyPerformance
+        : localMonthlyPerformance;
+    if (!periodRange.startDate && !periodRange.endDate) return base;
+    const startYm = (periodRange.startDate || '').slice(0, 7);
+    const endYm = (periodRange.endDate || '9999-12').slice(0, 7);
+    const filteredMonths = base.months.filter(
+      (m) => (!startYm || m.monthKey >= startYm) && (!endYm || m.monthKey <= endYm)
+    );
+    return {
+      months: filteredMonths,
+      totalRevenueIdr: filteredMonths.reduce((s, m) => s + m.revenueIdr, 0),
+      totalCogsIdr: filteredMonths.reduce((s, m) => s + m.cogsIdr, 0),
+      totalGrossProfitIdr: filteredMonths.reduce((s, m) => s + m.grossProfitIdr, 0),
+      totalOperatingExpensesIdr: filteredMonths.reduce((s, m) => s + m.operatingExpensesIdr, 0),
+      totalNetIncomeIdr: filteredMonths.reduce((s, m) => s + m.netIncomeIdr, 0),
+      totalPoIdr: filteredMonths.reduce((s, m) => s + m.poTotalIdr, 0),
+      totalSoIdr: filteredMonths.reduce((s, m) => s + m.soTotalIdr, 0),
+    };
+  }, [localMonthlyPerformance, periodRange.endDate, periodRange.startDate, serverSummary]);
 
   const vatMonths = useMemo(() => {
     const set = new Set<string>();
@@ -807,6 +892,18 @@ export function ReportsView({ erp }: { erp: ErpController }) {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <NativeSelect
+            aria-label="Filter periode laporan eksekutif"
+            value={periodPreset}
+            onChange={(e) => setPeriodPreset(e.target.value as ExecutivePeriodPreset)}
+            className="w-44 h-9 text-xs"
+          >
+            <option value="all">Semua Periode</option>
+            <option value="month">Bulan Berjalan</option>
+            <option value="3m">3 Bulan Terakhir</option>
+            <option value="6m">6 Bulan Terakhir</option>
+            <option value="ytd">Year to Date (YTD)</option>
+          </NativeSelect>
           <DensityToggleButton />
           <Button type="button" variant="outline" size="sm" onClick={handleExportCsv}>
             <Download className="h-4 w-4 shrink-0 text-slate-700" />
@@ -821,6 +918,70 @@ export function ReportsView({ erp }: { erp: ErpController }) {
             Cetak Preview
           </Button>
         </div>
+      </div>
+
+      {/* Executive Server Aggregate Summary Strip */}
+      <div
+        data-testid="reports-executive-summary"
+        className="grid grid-cols-2 lg:grid-cols-4 gap-3"
+      >
+        <Card>
+          <CardContent className="p-3.5">
+            <div className="text-[11px] text-slate-500">
+              {tr('Pendapatan', 'Revenue')} ({periodRange.label})
+            </div>
+            <div className="mt-1 text-base font-bold font-mono tabular-nums text-[#0B1B3A]">
+              {formatCurrency(incomeStatement.totalRevenueIdr)}
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-3.5">
+            <div className="text-[11px] text-slate-500">
+              {tr('Laba Kotor / Laba Bersih', 'Gross / Net Profit')}
+            </div>
+            <div className="mt-1 text-base font-bold font-mono tabular-nums text-emerald-700">
+              {formatCurrency(incomeStatement.netIncomeIdr)}
+            </div>
+            <div className="text-[11px] text-slate-500 font-mono tabular-nums">
+              {tr('Laba Kotor', 'Gross')}: {formatCurrency(incomeStatement.grossProfitIdr)}
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-3.5">
+            <div className="text-[11px] text-slate-500">
+              {tr('Valuasi Stok Gudang', 'Inventory Valuation')}
+            </div>
+            <div className="mt-1 text-base font-bold font-mono tabular-nums text-[#1B5E99]">
+              {formatCurrency(
+                serverSummary
+                  ? serverSummary.totalStockValueIdr
+                  : valuationRows.reduce((s, r) => s + r.NilaiStokIDR, 0)
+              )}
+            </div>
+            {serverSummary && (
+              <div className="text-[11px] text-slate-500 font-mono tabular-nums">
+                {tr('Kas & Bank', 'Cash')}: {formatCurrency(serverSummary.cashAndBankIdr)}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-3.5">
+            <div className="text-[11px] text-slate-500">
+              {tr('PO / SO Outstanding', 'Open PO / SO')}
+            </div>
+            <div className="mt-1 text-base font-bold font-mono tabular-nums text-[#0B1B3A]">
+              {serverSummary
+                ? `${serverSummary.outstandingPo.count} PO · ${serverSummary.outstandingSo.count} SO`
+                : `${state.purchaseOrders.filter((p) => !['Closed', 'Cancelled', 'Fully Received'].includes(p.status)).length} PO · ${state.salesOrders.filter((s) => s.status !== 'Closed').length} SO`}
+            </div>
+            <div className="text-[11px] text-slate-500 font-mono tabular-nums">
+              {tr('Sumber', 'Source')}: {serverSummary ? 'PostgreSQL Full-DB' : tr('Lokal / Preview', 'Local / Preview')}
+            </div>
+          </CardContent>
+        </Card>
       </div>
 
       {/* Report Selector (scrollable on mobile) */}

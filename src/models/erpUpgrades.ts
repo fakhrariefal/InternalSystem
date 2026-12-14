@@ -1,5 +1,6 @@
 import { canAccessModule } from './rbac';
 import { getTotalProductStock, isServiceOrderItem } from './erpLogic';
+import { MAX_TREND_PERCENT_CAP } from './executiveSummary';
 import type {
   AccountingInvoice,
   AppModule,
@@ -355,13 +356,14 @@ export function computeTrendDeltaPercent(
   current: number,
   previous: number
 ): { percent: number | null; direction: 'up' | 'down' | 'flat' } {
-  if (!Number.isFinite(previous) || previous === 0) {
+  if (!Number.isFinite(previous) || previous === 0 || !Number.isFinite(current)) {
     if (!Number.isFinite(current) || current === 0) {
       return { percent: null, direction: 'flat' };
     }
     return { percent: null, direction: current > 0 ? 'up' : 'down' };
   }
-  const pct = Math.round(((current - previous) / Math.abs(previous)) * 1000) / 10;
+  const rawPct = Math.round(((current - previous) / Math.abs(previous)) * 1000) / 10;
+  const pct = Math.max(-MAX_TREND_PERCENT_CAP, Math.min(MAX_TREND_PERCENT_CAP, rawPct));
   if (pct > 0.4) return { percent: pct, direction: 'up' };
   if (pct < -0.4) return { percent: pct, direction: 'down' };
   return { percent: 0, direction: 'flat' };
@@ -418,7 +420,7 @@ function parseNumericCell(raw: string | undefined): number {
   // Support 1.250.000,50 or 1,250,000.50 or plain 1250000
   const lastComma = cleaned.lastIndexOf(',');
   const lastDot = cleaned.lastIndexOf('.');
-  let normalized = cleaned;
+  let normalized: string;
   if (lastComma > lastDot && lastComma >= cleaned.length - 3) {
     normalized = cleaned.replace(/\./g, '').replace(',', '.');
   } else {

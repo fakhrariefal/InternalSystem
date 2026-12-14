@@ -64,6 +64,7 @@ import {
   type TablePeriodPreset,
 } from '../models/erpUpgrades';
 import { canDecideApproval, hasPermission, ROLE_MAX_DISCOUNT_PERCENT } from '../models/rbac';
+import type { DatabaseResetChallenge } from '../models/executiveSummary';
 import type { ApprovalRequest, ApprovalRequestStatus, ApprovalRule, UserRole } from '../models/types';
 import { exportTableToCsv } from '../services/exportService';
 
@@ -108,6 +109,9 @@ export function SystemView({ erp }: { erp: ErpController }) {
   } | null>(null);
   const [deletingItem, setDeletingItem] = useState(false);
   const [resetModalOpen, setResetModalOpen] = useState(false);
+  const [resetStep, setResetStep] = useState<1 | 2>(1);
+  const [resetChallenge, setResetChallenge] = useState<DatabaseResetChallenge | null>(null);
+  const [requestingResetChallenge, setRequestingResetChallenge] = useState(false);
   const [resetPhrase, setResetPhrase] = useState('');
   const [resettingDb, setResettingDb] = useState(false);
 
@@ -1457,6 +1461,8 @@ export function SystemView({ erp }: { erp: ErpController }) {
                 <Button
                   type="button"
                   onClick={() => {
+                    setResetStep(1);
+                    setResetChallenge(null);
                     setResetPhrase('');
                     setResetModalOpen(true);
                   }}
@@ -1513,56 +1519,142 @@ export function SystemView({ erp }: { erp: ErpController }) {
         </DialogContent>
       </Dialog>
 
-      {/* CONFIRM TOTAL DATABASE RESET DIALOG */}
-      <Dialog open={resetModalOpen} onOpenChange={setResetModalOpen}>
+      {/* CONFIRM TOTAL DATABASE RESET DIALOG (2-STEP ATOMIC) */}
+      <Dialog
+        open={resetModalOpen}
+        onOpenChange={(open) => {
+          setResetModalOpen(open);
+          if (!open) {
+            setResetStep(1);
+            setResetChallenge(null);
+            setResetPhrase('');
+          }
+        }}
+      >
         <DialogContent>
           <DialogHeader>
             <DialogTitle className="text-red-700 flex items-center gap-2">
               <AlertTriangle className="h-5 w-5 text-red-600" />
-              Konfirmasi Kosongkan Database Total
+              {resetStep === 1
+                ? 'Langkah 1/2 — Verifikasi Otoritas Direktur'
+                : 'Langkah 2/2 — Konfirmasi Eksekusi Atomik'}
             </DialogTitle>
             <DialogDescription>
-              Seluruh data operasional, master partner/produk, inventory, jurnal akuntansi, dan histori akan dihapus permanen. Ketik kata <strong>KOSONGKAN</strong> untuk melanjutkan.
+              {resetStep === 1
+                ? 'Operasi ini bersifat atomik (all-or-nothing) di server dan hanya boleh dijalankan oleh Direktur. Terbitkan token konfirmasi sekali pakai terlebih dahulu.'
+                : 'Token konfirmasi sekali pakai aktif selama 10 menit. Ketik kata KOSONGKAN untuk mengeksekusi pengosongan database secara atomik.'}
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-3">
-            <Input
-              aria-label="Ketik KOSONGKAN"
-              placeholder="Ketik KOSONGKAN"
-              value={resetPhrase}
-              onChange={(e) => setResetPhrase(e.target.value)}
-              className="font-mono uppercase"
-            />
-            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-1">
-              <Button
-                type="button"
-                variant="outline"
-                disabled={resettingDb}
-                onClick={() => setResetModalOpen(false)}
-              >
-                Batal
-              </Button>
-              <Button
-                type="button"
-                disabled={resettingDb || resetPhrase.trim().toUpperCase() !== 'KOSONGKAN'}
-                onClick={async () => {
-                  setResettingDb(true);
-                  try {
-                    const ok = await erp.resetTotalDatabase();
-                    if (ok) {
-                      setResetModalOpen(false);
-                      setResetPhrase('');
+
+          {resetStep === 1 ? (
+            <div className="space-y-3 text-xs">
+              <div className="rounded-lg border border-red-200 bg-red-50/70 p-3 text-red-900 space-y-1">
+                <div className="font-bold">Dampak Operasi Atomik:</div>
+                <p>
+                  Seluruh transaksi PO/SO/RFQ, Invoice AP/AR, Jurnal GL, Master Produk/Partner/Gudang, Stok, dan Audit Log perusahaan akan dikosongkan dalam 1 transaksi database.
+                </p>
+                <p className="font-semibold">
+                  Tetap dipertahankan: Akun Pengguna (RBAC) dan Profil Perusahaan.
+                </p>
+              </div>
+              <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={requestingResetChallenge}
+                  onClick={() => setResetModalOpen(false)}
+                >
+                  Batal
+                </Button>
+                <Button
+                  type="button"
+                  disabled={requestingResetChallenge}
+                  onClick={async () => {
+                    setRequestingResetChallenge(true);
+                    try {
+                      const challenge = await erp.requestDatabaseResetChallenge();
+                      if (challenge) {
+                        setResetChallenge(challenge);
+                        setResetStep(2);
+                      }
+                    } finally {
+                      setRequestingResetChallenge(false);
                     }
-                  } finally {
-                    setResettingDb(false);
-                  }
-                }}
-                className="bg-red-600 text-white hover:bg-red-700"
-              >
-                {resettingDb ? 'Mengosongkan Database...' : 'Ya, Kosongkan Total'}
-              </Button>
+                  }}
+                  className="bg-red-600 text-white hover:bg-red-700"
+                >
+                  {requestingResetChallenge
+                    ? 'Menerbitkan Token...'
+                    : 'Lanjut ke Langkah 2 (Terbitkan Token)'}
+                </Button>
+              </div>
             </div>
-          </div>
+          ) : (
+            <div className="space-y-3">
+              {resetChallenge && (
+                <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950 space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold">Token Konfirmasi Aktif</span>
+                    <span className="font-mono font-bold">
+                      {resetChallenge.challengeToken.slice(0, 8)}...
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-amber-800">
+                    Berlaku hingga {new Date(resetChallenge.expiresAt).toLocaleTimeString('id-ID')}
+                  </div>
+                </div>
+              )}
+              <Input
+                aria-label="Ketik KOSONGKAN"
+                placeholder="Ketik KOSONGKAN"
+                value={resetPhrase}
+                onChange={(e) => setResetPhrase(e.target.value)}
+                className="font-mono uppercase"
+              />
+              <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={resettingDb}
+                  onClick={() => {
+                    setResetStep(1);
+                    setResetPhrase('');
+                  }}
+                >
+                  Kembali
+                </Button>
+                <Button
+                  type="button"
+                  disabled={
+                    resettingDb ||
+                    !resetChallenge ||
+                    resetPhrase.trim().toUpperCase() !== 'KOSONGKAN'
+                  }
+                  onClick={async () => {
+                    if (!resetChallenge) return;
+                    setResettingDb(true);
+                    try {
+                      const ok = await erp.resetTotalDatabase({
+                        confirmationPhrase: resetPhrase,
+                        challengeToken: resetChallenge.challengeToken,
+                      });
+                      if (ok) {
+                        setResetModalOpen(false);
+                        setResetStep(1);
+                        setResetChallenge(null);
+                        setResetPhrase('');
+                      }
+                    } finally {
+                      setResettingDb(false);
+                    }
+                  }}
+                  className="bg-red-600 text-white hover:bg-red-700"
+                >
+                  {resettingDb ? 'Mengosongkan Atomik...' : 'Eksekusi Reset Atomik'}
+                </Button>
+              </div>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
       {/* APPROVAL DECISION DIALOG */}

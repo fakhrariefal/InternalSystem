@@ -389,8 +389,8 @@ export function remapSeedStateForCompany(
       ...grpo,
       id: newId,
       purchaseOrderId: idMap.get(grpo.purchaseOrderId) || grpo.purchaseOrderId,
-      supplierId: idMap.get(grpo.supplierId) || grpo.supplierId,
-      warehouseId: idMap.get(grpo.warehouseId) || grpo.warehouseId,
+      supplierId: grpo.supplierId ? idMap.get(grpo.supplierId) || grpo.supplierId : null,
+      warehouseId: grpo.warehouseId ? idMap.get(grpo.warehouseId) || grpo.warehouseId : null,
       items: (grpo.items || []).map((gi) => ({
         ...gi,
         id: idMap.get(gi.id) || gi.id,
@@ -408,8 +408,8 @@ export function remapSeedStateForCompany(
       ...d,
       id: newId,
       salesOrderId: idMap.get(d.salesOrderId) || d.salesOrderId,
-      customerId: idMap.get(d.customerId) || d.customerId,
-      warehouseId: idMap.get(d.warehouseId) || d.warehouseId,
+      customerId: d.customerId ? idMap.get(d.customerId) || d.customerId : null,
+      warehouseId: d.warehouseId ? idMap.get(d.warehouseId) || d.warehouseId : null,
       items: (d.items || []).map((di) => ({
         ...di,
         id: idMap.get(di.id) || di.id,

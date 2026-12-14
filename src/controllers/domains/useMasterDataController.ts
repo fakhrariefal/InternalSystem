@@ -65,6 +65,7 @@ import {
   uploadPartnerDocument,
   type LogicalCollectionKey,
 } from '../../services/supabaseService';
+import { logger } from '../../utils/logger';
 import { compressCatalogPhotoWithStats } from '../../utils/mediaUtils';
 import type { DomainControllerDeps } from './controllerTypes';
 
@@ -1049,7 +1050,7 @@ export function useMasterDataController(deps: DomainControllerDeps) {
           try {
             await createImmutableRecord('notifications', alert.id, { ...alert }, activeCompanyId);
           } catch (notifErr) {
-            console.warn('[saveProduct] stock alert sync warning:', notifErr);
+            logger.warn('[saveProduct] stock alert sync warning:', notifErr);
           }
         }
         if (syncedCatalogItem) {

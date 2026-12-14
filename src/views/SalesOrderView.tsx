@@ -205,9 +205,9 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
       if (!q) return true;
       return (
         s.soNumber.toLowerCase().includes(q) ||
-        s.customerName.toLowerCase().includes(q) ||
+        (s.customerName || '').toLowerCase().includes(q) ||
         (s.invoiceNumber || '').toLowerCase().includes(q) ||
-        s.warehouseName.toLowerCase().includes(q)
+        (s.warehouseName || '').toLowerCase().includes(q)
       );
     });
   }, [soPeriod, soSearch, soStatusFilter, state.salesOrders]);
@@ -768,9 +768,11 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
   };
 
   const openCreateModalRef = useRef(openCreateModal);
-  openCreateModalRef.current = openCreateModal;
   const openQuotationModalRef = useRef(openQuotationModal);
-  openQuotationModalRef.current = openQuotationModal;
+  useEffect(() => {
+    openCreateModalRef.current = openCreateModal;
+    openQuotationModalRef.current = openQuotationModal;
+  });
 
   useEffect(() => {
     if (!quickCreateIntent) return;

@@ -62,11 +62,17 @@ import {
   type AgingBucket,
   type ExecutivePeriodFilter,
 } from '../models/erpLogic';
+import {
+  formatTrendPercentDisplay,
+  type ExecutiveSummaryResult,
+} from '../models/executiveSummary';
 import { buildExecutiveBoardPrintDoc } from '../models/printDocumentModel';
 import { computeTrendDeltaPercent } from '../models/erpUpgrades';
 import { canAccessModule, hasPermission } from '../models/rbac';
 import type { AppModule } from '../models/types';
 import { exportExecutiveBoardPdf } from '../services/exportService';
+import { fetchExecutiveSummaryRpc } from '../services/supabaseService';
+import { logger } from '../utils/logger';
 
 function KpiSparkline({
   values,
@@ -117,14 +123,18 @@ function TrendBadge({
   trend: { percent: number | null; direction: 'up' | 'down' | 'flat' };
   label: string;
 }) {
-  if (trend.percent === null) return null;
-  const isUp = trend.direction === 'up';
-  const isDown = trend.direction === 'down';
+  const display = formatTrendPercentDisplay(trend);
+  const isUp = !display.isNa && trend.direction === 'up';
+  const isDown = !display.isNa && trend.direction === 'down';
   return (
     <span
+      data-testid="trend-badge"
+      title={display.clamped ? 'Persentase perubahan dibatasi agar tetap terbaca' : undefined}
       className={cn(
         'inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-semibold font-mono tabular-nums whitespace-nowrap shrink-0',
-        isUp
+        display.isNa
+          ? 'bg-slate-100 text-slate-600'
+          : isUp
           ? 'bg-emerald-50 text-emerald-700'
           : isDown
           ? 'bg-red-50 text-red-700'
@@ -133,7 +143,7 @@ function TrendBadge({
     >
       {isUp && <ArrowUpRight className="h-3 w-3" />}
       {isDown && <ArrowDownRight className="h-3 w-3" />}
-      {trend.percent > 0 ? `+${trend.percent.toFixed(1)}%` : `${trend.percent.toFixed(1)}%`} {label}
+      {display.text} {label}
     </span>
   );
 }
@@ -164,6 +174,11 @@ export function DashboardView({ erp }: { erp: ErpController }) {
   const [rankingTab, setRankingTab] = useState<'customers' | 'suppliers' | 'categories'>('customers');
   const [opsTab, setOpsTab] = useState<'alerts' | 'pipeline'>('alerts');
   const [copiedDraftId, setCopiedDraftId] = useState<string | null>(null);
+  const [serverSummaryState, setServerSummaryState] = useState<{
+    periodKey: string;
+    data: ExecutiveSummaryResult;
+  } | null>(null);
+  const companyId = currentUser?.companyId || state.settings.id || '';
 
   const isDashboardOnlyRole =
     currentUser?.role === 'Angel Investor' || currentUser?.role === 'Viewer';
@@ -182,6 +197,44 @@ export function DashboardView({ erp }: { erp: ErpController }) {
       hasPermission(currentUser?.role, 'so:create'));
 
   const dateRange = useMemo(() => resolvePeriodDateRange(period), [period]);
+  const summaryPeriodKey = `${companyId}::${dateRange.startDate || ''}::${dateRange.endDate || ''}`;
+
+  useEffect(() => {
+    if (erp.authMode !== 'supabase' || !companyId) return;
+    let cancelled = false;
+    fetchExecutiveSummaryRpc({
+      companyId,
+      startDate: dateRange.startDate,
+      endDate: dateRange.endDate,
+    })
+      .then((res) => {
+        if (!cancelled && res) {
+          setServerSummaryState({ periodKey: summaryPeriodKey, data: res });
+        }
+      })
+      .catch((err) => {
+        logger.warn('[DashboardView] Server executive summary RPC fallback to local compute', err);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    companyId,
+    dateRange.endDate,
+    dateRange.startDate,
+    erp.authMode,
+    state.invoices.length,
+    state.journalEntries.length,
+    state.products.length,
+    state.purchaseOrders.length,
+    state.salesOrders.length,
+    summaryPeriodKey,
+  ]);
+
+  const serverSummary =
+    erp.authMode === 'supabase' && serverSummaryState?.periodKey === summaryPeriodKey
+      ? serverSummaryState.data
+      : null;
 
   const periodLabel = useMemo(() => {
     switch (period) {
@@ -196,7 +249,7 @@ export function DashboardView({ erp }: { erp: ErpController }) {
     }
   }, [period, tr]);
 
-  const incomeStatement = useMemo(
+  const localIncomeStatement = useMemo(
     () =>
       computeIncomeStatement(
         state.chartOfAccounts,
@@ -206,11 +259,13 @@ export function DashboardView({ erp }: { erp: ErpController }) {
       ),
     [state.chartOfAccounts, state.journalEntries, dateRange.startDate, dateRange.endDate]
   );
+  const incomeStatement = serverSummary ? serverSummary.incomeStatement : localIncomeStatement;
 
-  const balanceSheet = useMemo(
+  const localBalanceSheet = useMemo(
     () => computeBalanceSheet(state.chartOfAccounts, state.journalEntries, dateRange.endDate),
     [state.chartOfAccounts, state.journalEntries, dateRange.endDate]
   );
+  const balanceSheet = serverSummary ? serverSummary.balanceSheet : localBalanceSheet;
 
   const trialBalance = useMemo(
     () =>
@@ -223,7 +278,7 @@ export function DashboardView({ erp }: { erp: ErpController }) {
     [state.chartOfAccounts, state.journalEntries, dateRange.endDate]
   );
 
-  const monthlyPerf = useMemo(
+  const localMonthlyPerf = useMemo(
     () =>
       computeMonthlyPerformance(
         state.chartOfAccounts,
@@ -234,42 +289,54 @@ export function DashboardView({ erp }: { erp: ErpController }) {
       ),
     [state.chartOfAccounts, state.journalEntries, state.purchaseOrders, state.salesOrders, rate]
   );
+  const monthlyPerf =
+    serverSummary && serverSummary.monthlyPerformance.months.length > 0
+      ? serverSummary.monthlyPerformance
+      : localMonthlyPerf;
 
   const sixMonthSeries = useMemo(
     () => buildSixMonthChartSeries(state.purchaseOrders, state.salesOrders, rate, new Date(), lang),
     [state.purchaseOrders, state.salesOrders, rate, lang]
   );
 
-  const cashAndBankIdr = useMemo(
+  const localCashAndBankIdr = useMemo(
     () =>
       trialBalance.rows
         .filter((r) => isCashBankAccount(r.account))
         .reduce((s, r) => s + r.closingBalanceIdr, 0),
     [trialBalance.rows]
   );
+  const cashAndBankIdr = serverSummary ? serverSummary.cashAndBankIdr : localCashAndBankIdr;
 
-  const totalStockValueIdr = useMemo(
+  const localTotalStockValueIdr = useMemo(
     () => calculateTotalStockValueIdr(state.products, rate),
     [state.products, rate]
   );
+  const totalStockValueIdr = serverSummary
+    ? serverSummary.totalStockValueIdr
+    : localTotalStockValueIdr;
 
-  const totalApIdr = useMemo(
+  const localTotalApIdr = useMemo(
     () =>
       state.invoices
         .filter((i) => i.ledgerType === 'AP' && i.balanceDue > 0)
         .reduce((s, i) => s + convertToIdr(i.balanceDue, i.currency, i.exchangeRate || rate), 0),
     [state.invoices, rate]
   );
+  const totalApIdr = serverSummary ? serverSummary.totalApIdr : localTotalApIdr;
 
-  const totalArIdr = useMemo(
+  const localTotalArIdr = useMemo(
     () =>
       state.invoices
         .filter((i) => i.ledgerType === 'AR' && i.balanceDue > 0)
         .reduce((s, i) => s + convertToIdr(i.balanceDue, i.currency, i.exchangeRate || rate), 0),
     [state.invoices, rate]
   );
+  const totalArIdr = serverSummary ? serverSummary.totalArIdr : localTotalArIdr;
 
-  const netWorkingCapitalIdr = cashAndBankIdr + totalArIdr + totalStockValueIdr - totalApIdr;
+  const netWorkingCapitalIdr = serverSummary
+    ? serverSummary.netWorkingCapitalIdr
+    : cashAndBankIdr + totalArIdr + totalStockValueIdr - totalApIdr;
 
   const grossMarginPct =
     incomeStatement.totalRevenueIdr > 0
@@ -280,7 +347,7 @@ export function DashboardView({ erp }: { erp: ErpController }) {
       ? (incomeStatement.netIncomeIdr / incomeStatement.totalRevenueIdr) * 100
       : 0;
 
-  const contributions = useMemo(
+  const localContributions = useMemo(
     () =>
       buildExecutiveContributions({
         purchaseOrders: state.purchaseOrders,
@@ -292,15 +359,19 @@ export function DashboardView({ erp }: { erp: ErpController }) {
       }),
     [state.purchaseOrders, state.salesOrders, state.products, rate, dateRange]
   );
+  const contributions = serverSummary ? serverSummary.contributions : localContributions;
 
-  const arAging = useMemo(
+  const localArAging = useMemo(
     () => summarizeAgingReport(state.invoices, 'AR', rate),
     [state.invoices, rate]
   );
-  const apAging = useMemo(
+  const arAging = serverSummary ? serverSummary.arAging : localArAging;
+
+  const localApAging = useMemo(
     () => summarizeAgingReport(state.invoices, 'AP', rate),
     [state.invoices, rate]
   );
+  const apAging = serverSummary ? serverSummary.apAging : localApAging;
 
   const outstandingPos = useMemo(
     () =>
@@ -309,7 +380,7 @@ export function DashboardView({ erp }: { erp: ErpController }) {
       ),
     [state.purchaseOrders]
   );
-  const outstandingPoValueIdr = useMemo(
+  const localOutstandingPoValueIdr = useMemo(
     () =>
       outstandingPos.reduce(
         (sum, po) => sum + convertToIdr(po.totalAmount, po.currency, po.exchangeRate || rate),
@@ -317,12 +388,16 @@ export function DashboardView({ erp }: { erp: ErpController }) {
       ),
     [outstandingPos, rate]
   );
+  const outstandingPoCount = serverSummary ? serverSummary.outstandingPo.count : outstandingPos.length;
+  const outstandingPoValueIdr = serverSummary
+    ? serverSummary.outstandingPo.totalIdr
+    : localOutstandingPoValueIdr;
 
   const outstandingSos = useMemo(
     () => state.salesOrders.filter((s) => s.status !== 'Closed'),
     [state.salesOrders]
   );
-  const outstandingSoValueIdr = useMemo(
+  const localOutstandingSoValueIdr = useMemo(
     () =>
       outstandingSos.reduce(
         (sum, so) => sum + convertToIdr(so.totalAmount, so.currency, rate),
@@ -330,24 +405,33 @@ export function DashboardView({ erp }: { erp: ErpController }) {
       ),
     [outstandingSos, rate]
   );
+  const outstandingSoCount = serverSummary ? serverSummary.outstandingSo.count : outstandingSos.length;
+  const outstandingSoValueIdr = serverSummary
+    ? serverSummary.outstandingSo.totalIdr
+    : localOutstandingSoValueIdr;
 
   const lowStockProducts = useMemo(
     () => state.products.filter(isLowStockProduct),
     [state.products]
   );
-  const outOfStockCount = useMemo(
+  const localOutOfStockCount = useMemo(
     () => lowStockProducts.filter((p) => getTotalProductStock(p) <= 0).length,
     [lowStockProducts]
   );
+  const lowStockCount = serverSummary ? serverSummary.alerts.lowStockCount : lowStockProducts.length;
+  const outOfStockCount = serverSummary ? serverSummary.alerts.outOfStockCount : localOutOfStockCount;
+
   const overduePos = useMemo(
     () => state.purchaseOrders.filter((p) => isPoOverdue(p)),
     [state.purchaseOrders]
   );
+  const overduePoCount = serverSummary ? serverSummary.outstandingPo.overdueCount : overduePos.length;
+
   const overdueInvoices = useMemo(
     () => state.invoices.filter((i) => i.status === 'OVERDUE'),
     [state.invoices]
   );
-  const overdueInvoicesTotalIdr = useMemo(
+  const localOverdueInvoicesTotalIdr = useMemo(
     () =>
       overdueInvoices.reduce(
         (sum, inv) => sum + convertToIdr(inv.balanceDue, inv.currency, inv.exchangeRate || rate),
@@ -355,6 +439,13 @@ export function DashboardView({ erp }: { erp: ErpController }) {
       ),
     [overdueInvoices, rate]
   );
+  const overdueInvoicesCount = serverSummary
+    ? serverSummary.overdueInvoices.count
+    : overdueInvoices.length;
+  const overdueInvoicesTotalIdr = serverSummary
+    ? serverSummary.overdueInvoices.totalIdr
+    : localOverdueInvoicesTotalIdr;
+
   const pendingApprovalItems = useMemo(() => {
     const pendingReqs = (state.approvalRequests || []).filter((r) => r.status === 'Pending');
     const linkedPoIds = new Set(
@@ -369,8 +460,11 @@ export function DashboardView({ erp }: { erp: ErpController }) {
       totalCount: pendingReqs.length + unlinkedSubmittedPos.length,
     };
   }, [state.approvalRequests, state.purchaseOrders]);
-  const totalAlertCount = lowStockProducts.length + overduePos.length + overdueInvoices.length;
-  const totalAttentionCount = totalAlertCount + pendingApprovalItems.totalCount;
+  const pendingApprovalCount = serverSummary
+    ? serverSummary.alerts.pendingApprovalsCount
+    : pendingApprovalItems.totalCount;
+  const totalAlertCount = lowStockCount + overduePoCount + overdueInvoicesCount;
+  const totalAttentionCount = totalAlertCount + pendingApprovalCount;
 
   const budgetRows = useMemo(
     () => computeBudgetVsActual(state.budgets, monthlyPerf, lang),
@@ -1068,7 +1162,7 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                         : 'text-amber-700'
                   )}
                 >
-                  {lowStockProducts.length}
+                  {lowStockCount}
                 </span>
                 <span className="text-xs text-slate-500">SKU</span>
               </div>
@@ -1136,7 +1230,7 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                     overduePos.length > 0 ? 'text-amber-700' : 'text-emerald-700'
                   )}
                 >
-                  {overduePos.length}
+                  {overduePoCount}
                 </span>
                 <span className="text-xs text-slate-500">PO</span>
               </div>
@@ -1199,7 +1293,7 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                       overdueInvoices.length > 0 ? 'text-red-700' : 'text-emerald-700'
                     )}
                   >
-                    {overdueInvoices.length}
+                    {overdueInvoicesCount}
                   </span>
                   <span className="text-xs text-slate-500">Invoice</span>
                 </div>
@@ -1271,7 +1365,7 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                     pendingApprovalItems.totalCount > 0 ? 'text-amber-700' : 'text-emerald-700'
                   )}
                 >
-                  {pendingApprovalItems.totalCount}
+                  {pendingApprovalCount}
                 </span>
                 <span className="text-xs text-slate-500">{tr('Dokumen', 'Docs')}</span>
               </div>
@@ -1680,7 +1774,7 @@ export function DashboardView({ erp }: { erp: ErpController }) {
               <ShoppingCart className="h-3.5 w-3.5 text-[#0B1B3A]" />
             </div>
             <div className="mt-1 text-base sm:text-lg font-bold text-[#0B1B3A] font-mono tabular-nums">
-              {outstandingPos.length} {tr('Dok', 'Docs')}
+              {outstandingPoCount} {tr('Dok', 'Docs')}
             </div>
             <div className="text-[11px] text-slate-500 tabular-nums truncate">
               {formatCompactIdr(outstandingPoValueIdr, lang)}
@@ -1711,7 +1805,7 @@ export function DashboardView({ erp }: { erp: ErpController }) {
               <ClipboardList className="h-3.5 w-3.5 text-[#B88918]" />
             </div>
             <div className="mt-1 text-base sm:text-lg font-bold text-[#0B1B3A] font-mono tabular-nums">
-              {outstandingSos.length} {tr('Order', 'Orders')}
+              {outstandingSoCount} {tr('Order', 'Orders')}
             </div>
             <div className="text-[11px] text-slate-500 tabular-nums truncate">
               {formatCompactIdr(outstandingSoValueIdr, lang)}

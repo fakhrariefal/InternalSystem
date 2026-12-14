@@ -51,6 +51,7 @@ import {
   upsertGlDeterminationRpc,
   upsertPeriodOrBudget,
 } from '../../services/supabaseService';
+import { logger } from '../../utils/logger';
 import type { DomainControllerDeps } from './controllerTypes';
 
 export function useFinanceController(deps: DomainControllerDeps) {
@@ -443,7 +444,7 @@ export function useFinanceController(deps: DomainControllerDeps) {
           ...prev,
           journalEntries: prev.journalEntries.filter((j) => j.id !== jrnId),
         }));
-        console.error('Gagal menyimpan jurnal:', err);
+        logger.error('Gagal menyimpan jurnal:', err);
         toast.error('Gagal menyimpan jurnal ke server. Pastikan nominal dan akun sudah valid.');
         return false;
       }
@@ -1900,7 +1901,7 @@ export function useFinanceController(deps: DomainControllerDeps) {
           await saveSupabaseRecord('journalEntries', jrn.id, { ...jrn }, true, activeCompanyId);
         }
       } catch (dbErr) {
-        console.error('[ERP Sync error]', dbErr);
+        logger.error('[ERP Sync error]', dbErr);
         setState(prevSnapshot);
         toast.error(
           `Gagal menyimpan sinkronisasi ke database: ${dbErr instanceof Error ? dbErr.message : 'Kesalahan jaringan'}`

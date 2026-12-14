@@ -94,6 +94,11 @@ test('Pagination, period filter, and trend delta helpers compute accurate bounds
 
   assert.deepEqual(computeTrendDeltaPercent(120, 100), { percent: 20, direction: 'up' });
   assert.deepEqual(computeTrendDeltaPercent(80, 100), { percent: -20, direction: 'down' });
+  assert.deepEqual(computeTrendDeltaPercent(500000, 0), { percent: null, direction: 'up' });
+  assert.deepEqual(computeTrendDeltaPercent(0, 0), { percent: null, direction: 'flat' });
+  assert.deepEqual(computeTrendDeltaPercent(100, Number.NaN), { percent: null, direction: 'up' });
+  assert.deepEqual(computeTrendDeltaPercent(50000, 10), { percent: 999, direction: 'up' });
+  assert.deepEqual(computeTrendDeltaPercent(-50000, 10), { percent: -999, direction: 'down' });
 });
 
 test('Bank statement CSV parser and auto-matcher match AR and AP invoices accurately', () => {

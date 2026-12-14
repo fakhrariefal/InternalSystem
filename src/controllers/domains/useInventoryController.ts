@@ -23,6 +23,7 @@ import {
   updateProductValuationMethodInSupabase,
   upsertInventoryCostLayerInSupabase,
 } from '../../services/supabaseService';
+import { logger } from '../../utils/logger';
 import type { DomainControllerDeps } from './controllerTypes';
 
 export function useInventoryController(deps: DomainControllerDeps) {
@@ -218,7 +219,7 @@ export function useInventoryController(deps: DomainControllerDeps) {
             try {
               await createImmutableRecord('notifications', alert.id, { ...alert }, activeCompanyId);
             } catch (notifErr) {
-              console.warn('[issueGoods] stock alert sync warning:', notifErr);
+              logger.warn('[issueGoods] stock alert sync warning:', notifErr);
             }
           }
         } catch (err) {
@@ -351,7 +352,7 @@ export function useInventoryController(deps: DomainControllerDeps) {
             try {
               await createImmutableRecord('notifications', alert.id, { ...alert }, activeCompanyId);
             } catch (notifErr) {
-              console.warn('[transferStock] stock alert sync warning:', notifErr);
+              logger.warn('[transferStock] stock alert sync warning:', notifErr);
             }
           }
         } catch (err) {
@@ -454,7 +455,7 @@ export function useInventoryController(deps: DomainControllerDeps) {
             try {
               await createImmutableRecord('notifications', alert.id, { ...alert }, activeCompanyId);
             } catch (notifErr) {
-              console.warn('[recordStockOpname] stock alert sync warning:', notifErr);
+              logger.warn('[recordStockOpname] stock alert sync warning:', notifErr);
             }
           }
         } catch (err) {
