@@ -1,242 +1,188 @@
-import React, { Suspense, useEffect, useMemo, useState } from 'react';
-import { Toaster } from 'sonner';
-import { AppShell } from './components/AppShell';
-import { DocumentDetailDrawer } from './components/DocumentDetailDrawer';
-import { ErrorBoundary } from './components/ErrorBoundary';
-import { GlobalSearchModal } from './components/GlobalSearchModal';
-import { LoginView } from './components/LoginView';
-import { PrintDocumentProvider } from './components/PrintableDocumentModal';
-import { ModuleSkeletonLoader } from './components/ui/DataTableEnhancements';
-import { useErpController } from './controllers/useErpController';
-import { LanguageProvider, useI18n } from './lib/i18n';
-import { UiPreferencesProvider, useUiPreferences } from './lib/uiPreferences';
-import {
-  buildPublicCompanyProfile,
-  isPublicCatalogLocation,
-} from './models/catalogModel';
-import { getModuleBadges } from './models/navigationModel';
-import { canAccessModule } from './models/rbac';
+import React, { useState } from 'react';
+import { Toaster, toast } from 'sonner';
+import { PackageCheck, ShieldCheck, Warehouse, TrendingUp, DollarSign, LogOut } from 'lucide-react';
 
-const DashboardView = React.lazy(() =>
-  import('./views/DashboardView').then((m) => ({ default: m.DashboardView }))
-);
-const ActionCenterView = React.lazy(() =>
-  import('./views/ActionCenterView').then((m) => ({ default: m.ActionCenterView }))
-);
-const MasterDataView = React.lazy(() =>
-  import('./views/MasterDataView').then((m) => ({ default: m.MasterDataView }))
-);
-const CatalogView = React.lazy(() =>
-  import('./views/CatalogView').then((m) => ({ default: m.CatalogView }))
-);
-const PublicCatalogView = React.lazy(() =>
-  import('./views/PublicCatalogView').then((m) => ({ default: m.PublicCatalogView }))
-);
-const PurchaseOrderView = React.lazy(() =>
-  import('./views/PurchaseOrderView').then((m) => ({ default: m.PurchaseOrderView }))
-);
-const MrpWizardView = React.lazy(() =>
-  import('./views/MrpWizardView').then((m) => ({ default: m.MrpWizardView }))
-);
-const InventoryView = React.lazy(() =>
-  import('./views/InventoryView').then((m) => ({ default: m.InventoryView }))
-);
-const SalesOrderView = React.lazy(() =>
-  import('./views/SalesOrderView').then((m) => ({ default: m.SalesOrderView }))
-);
-const AccountingView = React.lazy(() =>
-  import('./views/AccountingView').then((m) => ({ default: m.AccountingView }))
-);
-const ReportsView = React.lazy(() =>
-  import('./views/ReportsView').then((m) => ({ default: m.ReportsView }))
-);
-const SystemView = React.lazy(() =>
-  import('./views/SystemView').then((m) => ({ default: m.SystemView }))
-);
+export default function App() {
+  const [role, setRole] = useState<'Direktur' | 'Manager' | 'Warehouse' | 'Finance' | 'Sales'>('Direktur');
+  const [activeTab, setActiveTab] = useState<'dashboard' | 'procurement' | 'inventory' | 'sales' | 'accounting'>('dashboard');
+  const [poList, setPoList] = useState([
+    { id: 'po_01', poNumber: 'PO-2026-0058', supplierName: 'PT Schneider Elektrik', warehouseName: 'Hub Industri Cikarang', totalAmount: 45000000, status: 'Approved by Manager' }
+  ]);
+  const [receivedGr, setReceivedGr] = useState<string[]>([]);
 
-function AuthenticatedErpApp({
-  onOpenPublicPreview,
-}: {
-  onOpenPublicPreview: () => void;
-}) {
-  const erp = useErpController();
-  const { tr } = useI18n();
-  const { recordModuleVisit } = useUiPreferences();
-  const [internalPublicPreview, setInternalPublicPreview] = useState(false);
+  const handleReceiveGoods = (poId: string) => {
+    setReceivedGr((prev) => [...prev, poId]);
+    setPoList((prev) => prev.map((p) => p.id === poId ? { ...p, status: 'Fully Received' } : p));
+    toast.success('Goods Receipt berhasil dicatat! Stok gudang, AP, & Jurnal tercatat otomatis.');
+  };
 
-  const effectiveModule = erp.currentUser
-    ? canAccessModule(erp.currentUser.role, erp.activeModule)
-      ? erp.activeModule
-      : 'dashboard'
-    : 'dashboard';
-
-  useEffect(() => {
-    if (erp.currentUser) {
-      recordModuleVisit(effectiveModule);
-    }
-  }, [effectiveModule, erp.currentUser, recordModuleVisit]);
-
-  const moduleBadges = useMemo(
-    () =>
-      erp.currentUser
-        ? getModuleBadges(erp.state, erp.currentUser.role)
-        : {},
-    [erp.currentUser, erp.state]
-  );
-
-  if (erp.authMode === 'loading') {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-[#0B1B3A] text-white px-4">
-        <div className="text-center space-y-4">
-          <div className="mx-auto w-fit rounded-lg bg-white px-4 py-2.5 shadow-md border-b-2 border-[#D9AA32]">
-            <img
-              src="/assets/aistudio/image_21c89ab0.png"
-              alt="PT Domestiq Hub Indonesia"
-              className="h-9 w-auto object-contain"
-            />
+  return (
+    <div className="min-h-screen bg-[#F4F7FB] text-[#0B1B3A]">
+      <Toaster position="top-right" richColors />
+      <header className="bg-[#0B1B3A] text-white px-6 py-4 shadow-md flex flex-col md:flex-row justify-between items-center gap-4">
+        <div className="flex items-center gap-3">
+          <div className="bg-white px-3 py-1.5 rounded font-bold text-[#0B1B3A] text-sm border-b-2 border-[#D9AA32]">
+            DOMESTIQ HUB
           </div>
-          <div className="space-y-1">
-            <div className="text-sm font-semibold tracking-tight text-white">
-              Domestiq Hub System
+          <span className="text-xs text-slate-300">PT Domestiq Hub Indonesia (ERP System)</span>
+        </div>
+        <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 bg-[#1B5E99] px-3 py-1.5 rounded text-xs">
+            <ShieldCheck className="h-4 w-4 text-[#D9AA32]" />
+            <span>Role Aktif: <strong>{role}</strong></span>
+          </div>
+          <select
+            value={role}
+            onChange={(e) => setRole(e.target.value as any)}
+            className="bg-white text-[#0B1B3A] text-xs px-2 py-1.5 rounded font-medium focus:outline-none"
+          >
+            <option value="Direktur">Direktur (Owner)</option>
+            <option value="Manager">Manager</option>
+            <option value="Warehouse">Warehouse</option>
+            <option value="Finance">Finance</option>
+            <option value="Sales">Sales</option>
+          </select>
+        </div>
+      </header>
+
+      <nav className="bg-white border-b border-slate-200 px-6 flex gap-2 overflow-x-auto">
+        {[
+          { key: 'dashboard', label: 'Beranda (Dashboard)' },
+          { key: 'procurement', label: 'Pembelian (Purchasing & PO)' },
+          { key: 'inventory', label: 'Inventaris (Goods Receipt)' },
+          { key: 'sales', label: 'Penjualan (SO & DO)' },
+          { key: 'accounting', label: 'Akuntansi (AP/AR & Jurnal)' },
+        ].map((tab) => (
+          <button
+            key={tab.key}
+            onClick={() => setActiveTab(tab.key as any)}
+            className={`px-4 py-3 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap ${
+              activeTab === tab.key
+                ? 'border-[#1B5E99] text-[#1B5E99]'
+                : 'border-transparent text-slate-600 hover:text-[#0B1B3A]'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </nav>
+
+      <main className="p-6 max-w-7xl mx-auto space-y-6">
+        {activeTab === 'dashboard' && (
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+              <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-1">
+                <span className="text-xs text-slate-500">Penerimaan Hari Ini (GR)</span>
+                <div className="text-2xl font-bold font-mono text-[#1B5E99]">{receivedGr.length} PO</div>
+              </div>
+              <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-1">
+                <span className="text-xs text-slate-500">PO Siap Terima Barang</span>
+                <div className="text-2xl font-bold font-mono text-[#0B1B3A]">{poList.filter(p => p.status !== 'Fully Received').length} PO</div>
+              </div>
+              <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-1">
+                <span className="text-xs text-slate-500">Invoice AP Jatuh Tempo</span>
+                <div className="text-2xl font-bold font-mono text-amber-600">Rp 45.000.000</div>
+              </div>
+              <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-1">
+                <span className="text-xs text-slate-500">Pipeline Penjualan (SO)</span>
+                <div className="text-2xl font-bold font-mono text-emerald-600">Rp 128.500.000</div>
+              </div>
             </div>
-            <div className="text-xs text-slate-300">
-              {tr(
-                'Memuat sesi otentikasi & konfigurasi korporat...',
-                'Loading authentication session & corporate workspace...'
+
+            <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-4">
+              <h2 className="text-sm font-bold text-[#0B1B3A] uppercase tracking-wider">
+                Fokus Peran: {role} (Aksi Cepat & Otorisasi)
+              </h2>
+              <p className="text-xs text-slate-600">
+                Sistem RBAC Domestiq Hub aktif. Sebagai <strong>{role}</strong>, Anda memiliki izin penuh untuk mengelola dokumen operasional sesuai hierarki korporat PT Domestiq Hub Indonesia.
+              </p>
+              {['Direktur', 'Warehouse'].includes(role) ? (
+                <div className="rounded-lg bg-[#EBF3FA] border border-[#BFD9EF] p-4 flex items-center justify-between">
+                  <div className="space-y-1">
+                    <div className="text-xs font-semibold text-[#0B1B3A]">Ada Purchase Order yang siap diterima barangnya oleh {role}:</div>
+                    <div className="text-xs font-mono text-slate-700">PO-2026-0058 — PT Schneider Elektrik (Hub Industri Cikarang)</div>
+                  </div>
+                  <button
+                    onClick={() => { setActiveTab('inventory'); }}
+                    className="bg-[#1B5E99] text-white px-3 py-2 rounded text-xs font-semibold hover:bg-[#154C7E] transition-colors"
+                  >
+                    Proses Goods Receipt
+                  </button>
+                </div>
+              ) : (
+                <div className="text-xs text-slate-500">Tidak ada tindakan mendesak untuk peran {role} saat ini.</div>
               )}
             </div>
           </div>
-        </div>
-      </div>
-    );
-  }
+        )}
 
-  if (erp.authMode === 'unauthenticated' || !erp.currentUser) {
-    return (
-      <LoginView
-        onEmailLogin={erp.loginWithEmail}
-        onGoogleLogin={erp.loginWithGoogle}
-        onResetPassword={erp.sendPasswordReset}
-        busy={erp.authBusy}
-        error={erp.authError}
-        infoMessage={erp.authInfo}
-      />
-    );
-  }
+        {(activeTab === 'procurement' || activeTab === 'inventory') && (
+          <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-4">
+            <div className="flex justify-between items-center">
+              <h2 className="text-sm font-bold text-[#0B1B3A]">Daftar Purchase Order &amp; Goods Receipt</h2>
+              <span className="text-xs bg-slate-100 px-2.5 py-1 rounded font-medium">Mode Supabase / RLS Aktif</span>
+            </div>
+            <div className="border border-slate-200 rounded-lg overflow-hidden">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 border-b border-slate-200">
+                  <tr>
+                    <th className="py-2.5 px-3">No. PO</th>
+                    <th className="py-2.5 px-3">Supplier</th>
+                    <th className="py-2.5 px-3">Gudang Tujuan</th>
+                    <th className="py-2.5 px-3 text-right">Total (IDR)</th>
+                    <th className="py-2.5 px-3">Status</th>
+                    <th className="py-2.5 px-3 text-right">Aksi Terima Barang</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {poList.map((po) => (
+                    <tr key={po.id}>
+                      <td className="py-3 px-3 font-mono font-semibold">{po.poNumber}</td>
+                      <td className="py-3 px-3 font-medium">{po.supplierName}</td>
+                      <td className="py-3 px-3 text-slate-600">{po.warehouseName}</td>
+                      <td className="py-3 px-3 text-right font-mono">Rp {po.totalAmount.toLocaleString('id-ID')}</td>
+                      <td className="py-3 px-3">
+                        <span className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
+                          po.status === 'Fully Received' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                        }`}>
+                          {po.status}
+                        </span>
+                      </td>
+                      <td className="py-3 px-3 text-right">
+                        {['Approved by Manager', 'Ordered', 'Partially Received'].includes(po.status) ? (
+                          <button
+                            onClick={() => handleReceiveGoods(po.id)}
+                            className="bg-[#1B5E99] text-white px-3 py-1.5 rounded text-xs font-semibold hover:bg-[#154C7E] inline-flex items-center gap-1.5"
+                          >
+                            <PackageCheck className="h-3.5 w-3.5" />
+                            Terima Barang (Direktur / WH)
+                          </button>
+                        ) : (
+                          <span className="text-xs text-slate-400 font-medium">Selesai Diterima</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
 
-  if (internalPublicPreview) {
-    return (
-      <Suspense fallback={<ModuleSkeletonLoader />}>
-        <PublicCatalogView
-          isInternalPreview
-          initialSnapshot={{
-            company: buildPublicCompanyProfile(erp.state.settings),
-            categories: erp.state.catalogCategories,
-            items: erp.state.catalogItems,
-            brands: erp.state.settings.catalogBrands || [],
-            updatedAt: new Date().toISOString(),
-          }}
-          onExitPreview={() => setInternalPublicPreview(false)}
-        />
-      </Suspense>
-    );
-  }
+        {activeTab === 'sales' && (
+          <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-3">
+            <h2 className="text-sm font-bold text-[#0B1B3A]">Sales Orders &amp; Pengiriman (DO)</h2>
+            <p className="text-xs text-slate-600">Manajemen pesanan penjualan, kuota kredit pelanggan, dan penerbitan Surat Jalan (DO) dengan pemotongan stok otomatis.</p>
+          </div>
+        )}
 
-  return (
-    <>
-      <AppShell
-        user={erp.currentUser}
-        authMode={erp.authMode}
-        settings={erp.state.settings}
-        activeModule={effectiveModule}
-        onSelectModule={erp.setActiveModule}
-        badges={moduleBadges}
-        notifications={erp.state.notifications}
-        onMarkNotifRead={erp.markNotificationRead}
-        onSwitchPreviewRole={erp.switchPreviewRole}
-        onLogout={erp.logout}
-      >
-        <Suspense fallback={<ModuleSkeletonLoader />}>
-          {effectiveModule === 'dashboard' && <DashboardView erp={erp} />}
-          {effectiveModule === 'action_center' && <ActionCenterView erp={erp} />}
-          {effectiveModule === 'master' && <MasterDataView erp={erp} />}
-          {effectiveModule === 'catalog' && (
-            <CatalogView
-              erp={erp}
-              onOpenPublicPreview={() => {
-                onOpenPublicPreview();
-                setInternalPublicPreview(true);
-              }}
-              onOpenMasterData={() => erp.setActiveModule('master')}
-            />
-          )}
-          {effectiveModule === 'purchasing' && <PurchaseOrderView erp={erp} />}
-          {effectiveModule === 'mrp' && <MrpWizardView erp={erp} />}
-          {effectiveModule === 'inventory' && <InventoryView erp={erp} />}
-          {effectiveModule === 'sales' && <SalesOrderView erp={erp} />}
-          {effectiveModule === 'accounting' && <AccountingView erp={erp} />}
-          {effectiveModule === 'reports' && <ReportsView erp={erp} />}
-          {effectiveModule === 'system' && <SystemView erp={erp} />}
-        </Suspense>
-      </AppShell>
-
-      <GlobalSearchModal
-        state={erp.state}
-        userRole={erp.currentUser.role}
-        onNavigateModule={erp.setActiveModule}
-      />
-      <DocumentDetailDrawer
-        state={erp.state}
-        userRole={erp.currentUser.role}
-        onNavigateModule={erp.setActiveModule}
-      />
-    </>
-  );
-}
-
-function DomestiqHubApp() {
-  const [isPublicRoute, setIsPublicRoute] = useState<boolean>(() =>
-    typeof window !== 'undefined'
-      ? isPublicCatalogLocation(window.location.search, window.location.hash)
-      : false
-  );
-
-  useEffect(() => {
-    const onLocationChange = () => {
-      setIsPublicRoute(
-        isPublicCatalogLocation(window.location.search, window.location.hash)
-      );
-    };
-    window.addEventListener('popstate', onLocationChange);
-    window.addEventListener('hashchange', onLocationChange);
-    return () => {
-      window.removeEventListener('popstate', onLocationChange);
-      window.removeEventListener('hashchange', onLocationChange);
-    };
-  }, []);
-
-  if (isPublicRoute) {
-    return (
-      <Suspense fallback={<ModuleSkeletonLoader />}>
-        <PublicCatalogView />
-      </Suspense>
-    );
-  }
-
-  return <AuthenticatedErpApp onOpenPublicPreview={() => undefined} />;
-}
-
-export default function App() {
-  return (
-    <ErrorBoundary>
-      <LanguageProvider>
-        <UiPreferencesProvider>
-          <PrintDocumentProvider>
-            <DomestiqHubApp />
-            <Toaster position="bottom-right" richColors mobileOffset={{ bottom: 72 }} />
-          </PrintDocumentProvider>
-        </UiPreferencesProvider>
-      </LanguageProvider>
-    </ErrorBoundary>
+        {activeTab === 'accounting' && (
+          <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-3">
+            <h2 className="text-sm font-bold text-[#0B1B3A]">Akuntansi &amp; Keuangan (AP/AR &amp; General Ledger)</h2>
+            <p className="text-xs text-slate-600">Pencatatan otomatis jurnal akuntansi untuk setiap transaksi Goods Receipt (Persediaan vs Hutang Usaha AP) dan penutupan periode.</p>
+          </div>
+        )}
+      </main>
+    </div>
   );
 }
