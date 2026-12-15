@@ -1,241 +1,242 @@
-/* eslint-disable react-hooks/purity */
-import React, { useState } from 'react';
-import { Toaster, toast } from 'sonner';
-import { PackageCheck, ShieldCheck, Warehouse, TrendingUp, DollarSign, Menu, Search, Plus, Bell } from 'lucide-react';
-import { recordStockMovementAtomicRpc } from './services/supabase/inventory';
-import { savePostedGoodsReceiptInSupabase } from './services/supabase/procurement';
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
+import { Toaster } from 'sonner';
+import { AppShell } from './components/AppShell';
+import { DocumentDetailDrawer } from './components/DocumentDetailDrawer';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { GlobalSearchModal } from './components/GlobalSearchModal';
+import { LoginView } from './components/LoginView';
+import { PrintDocumentProvider } from './components/PrintableDocumentModal';
+import { ModuleSkeletonLoader } from './components/ui/DataTableEnhancements';
+import { useErpController } from './controllers/useErpController';
+import { LanguageProvider, useI18n } from './lib/i18n';
+import { UiPreferencesProvider, useUiPreferences } from './lib/uiPreferences';
+import {
+  buildPublicCompanyProfile,
+  isPublicCatalogLocation,
+} from './models/catalogModel';
+import { getModuleBadges } from './models/navigationModel';
+import { canAccessModule } from './models/rbac';
 
-export default function App() {
-  const [role, setRole] = useState<'Direktur' | 'Manager' | 'Warehouse' | 'Finance' | 'Sales'>('Direktur');
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'procurement' | 'inventory' | 'sales' | 'accounting'>('dashboard');
-  const [companyId] = useState('11111111-1111-4111-8111-111111111111');
-  const [poList, setPoList] = useState([
-    {
-      id: 'po_0096',
-      poNumber: 'PO-2026-0096',
-      supplierName: 'UD Grosir Pilar Cikarang',
-      warehouseName: 'Gudang: Perumahan The Magnolia Grande Blok Bk No.20',
-      warehouseId: 'wh_ckr_01',
-      totalAmount: 152000,
-      status: 'Ordered',
-      items: [
-        {
-          id: 'item_1',
-          productId: 'prd_01',
-          sku: 'SKU-PILLAR-01',
-          productName: 'Pipa Galvanis 2 inch',
-          qty: 4,
-          fulfilledQty: 0,
-          unitPrice: 38000,
-          uomCode: 'Batang'
-        }
-      ]
+const DashboardView = React.lazy(() =>
+  import('./views/DashboardView').then((m) => ({ default: m.DashboardView }))
+);
+const ActionCenterView = React.lazy(() =>
+  import('./views/ActionCenterView').then((m) => ({ default: m.ActionCenterView }))
+);
+const MasterDataView = React.lazy(() =>
+  import('./views/MasterDataView').then((m) => ({ default: m.MasterDataView }))
+);
+const CatalogView = React.lazy(() =>
+  import('./views/CatalogView').then((m) => ({ default: m.CatalogView }))
+);
+const PublicCatalogView = React.lazy(() =>
+  import('./views/PublicCatalogView').then((m) => ({ default: m.PublicCatalogView }))
+);
+const PurchaseOrderView = React.lazy(() =>
+  import('./views/PurchaseOrderView').then((m) => ({ default: m.PurchaseOrderView }))
+);
+const MrpWizardView = React.lazy(() =>
+  import('./views/MrpWizardView').then((m) => ({ default: m.MrpWizardView }))
+);
+const InventoryView = React.lazy(() =>
+  import('./views/InventoryView').then((m) => ({ default: m.InventoryView }))
+);
+const SalesOrderView = React.lazy(() =>
+  import('./views/SalesOrderView').then((m) => ({ default: m.SalesOrderView }))
+);
+const AccountingView = React.lazy(() =>
+  import('./views/AccountingView').then((m) => ({ default: m.AccountingView }))
+);
+const ReportsView = React.lazy(() =>
+  import('./views/ReportsView').then((m) => ({ default: m.ReportsView }))
+);
+const SystemView = React.lazy(() =>
+  import('./views/SystemView').then((m) => ({ default: m.SystemView }))
+);
+
+function AuthenticatedErpApp({
+  onOpenPublicPreview,
+}: {
+  onOpenPublicPreview: () => void;
+}) {
+  const erp = useErpController();
+  const { tr } = useI18n();
+  const { recordModuleVisit } = useUiPreferences();
+  const [internalPublicPreview, setInternalPublicPreview] = useState(false);
+
+  const effectiveModule = erp.currentUser
+    ? canAccessModule(erp.currentUser.role, erp.activeModule)
+      ? erp.activeModule
+      : 'dashboard'
+    : 'dashboard';
+
+  useEffect(() => {
+    if (erp.currentUser) {
+      recordModuleVisit(effectiveModule);
     }
-  ]);
-  const [products, setProducts] = useState<Array<{ id: string; sku: string; name: string; warehouseStocks: Record<string, number> }>>([
-    {
-      id: 'prd_01',
-      sku: 'SKU-PILLAR-01',
-      name: 'Pipa Galvanis 2 inch',
-      warehouseStocks: { 'wh_ckr_01': 10 }
-    }
-  ]);
+  }, [effectiveModule, erp.currentUser, recordModuleVisit]);
 
-  const handleReceiveGoods = async (po: any) => {
-    try {
-      const now = new Date().toISOString();
-      const item = po.items[0];
-      const qtyToReceive = item.qty - item.fulfilledQty;
-      const prod = products.find((p) => p.id === item.productId) || products[0];
-      const stocks = prod.warehouseStocks as Record<string, number>;
-      const beforeQty = stocks[po.warehouseId] ?? 10;
-      const afterQty = beforeQty + qtyToReceive;
-      const updatedStocks: Record<string, number> = { ...stocks, [po.warehouseId]: afterQty };
+  const moduleBadges = useMemo(
+    () =>
+      erp.currentUser
+        ? getModuleBadges(erp.state, erp.currentUser.role)
+        : {},
+    [erp.currentUser, erp.state]
+  );
 
-      const movement = {
-        id: `mov_${Date.now()}`,
-        movementNumber: `GR-${Date.now().toString().slice(-6)}`,
-        type: 'GOODS_RECEIPT',
-        referenceType: 'PO',
-        referenceId: po.id,
-        referenceNumber: po.poNumber,
-        productId: prod.id,
-        productSku: prod.sku,
-        productName: prod.name,
-        warehouseId: po.warehouseId,
-        warehouseName: po.warehouseName,
-        quantityDelta: qtyToReceive,
-        beforeQty,
-        afterQty,
-        unitCost: item.unitPrice,
-        notes: `Goods Receipt dari ${po.poNumber}`,
-        createdAt: now,
-      };
-
-      // Call atomic RPC rpc_stock_movement_atomic (sets SET domestiq.via_stock_rpc = '1')
-      await recordStockMovementAtomicRpc({
-        productId: prod.id,
-        warehouseStocks: updatedStocks,
-        movement,
-        companyId,
-      });
-
-      const grpo = {
-        id: `grpo_${Date.now()}`,
-        grpoNumber: `GRPO-2026-${Date.now().toString().slice(-4)}`,
-        purchaseOrderId: po.id,
-        purchaseOrderNumber: po.poNumber,
-        supplierName: po.supplierName,
-        warehouseId: po.warehouseId,
-        warehouseName: po.warehouseName,
-        currency: 'IDR',
-        exchangeRate: 1,
-        status: 'Open',
-        isPosted: true,
-        subtotal: po.totalAmount,
-        taxAmount: 0,
-        totalAmount: po.totalAmount,
-        createdAt: now,
-        updatedAt: now,
-      };
-
-      await savePostedGoodsReceiptInSupabase(grpo, companyId);
-
-      setProducts((prev) => prev.map((p) => p.id === prod.id ? { ...p, warehouseStocks: updatedStocks } : p));
-      setPoList((prev) => prev.map((p) => p.id === po.id ? { ...p, status: 'Fully Received' } : p));
-      toast.success(`Goods Receipt ${po.poNumber} berhasil dicatat! Stok & Jurnal tercatat.`);
-    } catch (err: any) {
-      console.error('[Goods Receipt error]', err);
-      toast.error(`Gagal menyimpan Goods Receipt ke database: ${err instanceof Error ? err.message : 'Kesalahan database'}`);
-    }
-  };
-
-  return (
-    <div className="min-h-screen bg-[#F4F7FB] text-[#0B1B3A]">
-      <Toaster position="top-right" richColors />
-      <header className="bg-[#0B1B3A] text-white px-4 py-3 shadow-md flex justify-between items-center">
-        <div className="flex items-center gap-2">
-          <Menu className="h-5 w-5 text-slate-300" />
-          <span className="font-bold text-sm tracking-wide">Purchase Order</span>
-        </div>
-        <div className="flex items-center gap-2">
-          <Search className="h-5 w-5 text-slate-300 cursor-pointer" />
-          <div className="bg-[#1B5E99] text-white px-2 py-1 rounded text-xs flex items-center gap-1 font-bold">
-            <span className="text-[#D9AA32]">3</span>
-            <Bell className="h-3.5 w-3.5" />
-          </div>
-          <div className="bg-white text-[#0B1B3A] px-2 py-0.5 rounded text-[10px] font-bold border border-[#D9AA32]">
-            DGH
-          </div>
-          <select
-            value={role}
-            onChange={(e) => setRole(e.target.value as any)}
-            className="bg-[#1B5E99] text-white text-[11px] px-2 py-1 rounded font-semibold focus:outline-none"
-          >
-            <option value="Direktur">Direktur</option>
-            <option value="Manager">Manager</option>
-            <option value="Warehouse">Warehouse</option>
-            <option value="Finance">Finance</option>
-            <option value="Sales">Sales</option>
-          </select>
-        </div>
-      </header>
-
-      <main className="p-4 max-w-4xl mx-auto space-y-4 pb-20">
-        <div className="grid grid-cols-2 gap-3">
-          <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm space-y-1">
-            <span className="text-[11px] text-slate-500">PO Relevan (Recv/Closed)</span>
-            <div className="text-xl font-bold font-mono text-[#0B1B3A]">4</div>
-          </div>
-          <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm space-y-1">
-            <span className="text-[11px] text-slate-500">Tersinkron (GL / AP)</span>
-            <div className="text-xl font-bold font-mono text-[#1B5E99]">4</div>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <div className="relative flex-1">
-            <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-            <input
-              type="text"
-              placeholder="Cari No. PO, supplier, gudang..."
-              className="w-full bg-white border border-slate-200 rounded-lg pl-9 pr-3 py-2 text-xs focus:outline-none focus:border-[#1B5E99]"
+  if (erp.authMode === 'loading') {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#0B1B3A] text-white px-4">
+        <div className="text-center space-y-4">
+          <div className="mx-auto w-fit rounded-lg bg-white px-4 py-2.5 shadow-md border-b-2 border-[#D9AA32]">
+            <img
+              src="/assets/aistudio/image_21c89ab0.png"
+              alt="PT Domestiq Hub Indonesia"
+              className="h-9 w-auto object-contain"
             />
           </div>
-          <button className="bg-white border border-slate-200 px-3 py-2 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 text-slate-700">
-            <span>Filter</span>
-          </button>
-        </div>
-
-        <div className="space-y-3">
-          {poList.map((po) => (
-            <div key={po.id} className="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-3">
-              <div className="flex justify-between items-start">
-                <div>
-                  <div className="font-mono font-bold text-sm text-[#0B1B3A]">{po.poNumber}</div>
-                  <div className="text-[11px] text-slate-500">1 item · Target 2026-12-22 · Tier Manager</div>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="bg-[#EBF3FA] text-[#1B5E99] px-2 py-0.5 rounded text-[10px] font-bold">Ordered</span>
-                  <span className="bg-slate-100 text-slate-700 px-2 py-0.5 rounded text-[10px] font-semibold">3W: NO_INVOICE</span>
-                </div>
-              </div>
-
-              <div>
-                <div className="font-semibold text-xs text-[#0B1B3A]">{po.supplierName}</div>
-                <div className="text-[11px] text-slate-500">{po.warehouseName}</div>
-              </div>
-
-              <div className="flex justify-between items-center bg-[#F4F7FB] px-3 py-2 rounded-lg">
-                <span className="text-[11px] text-slate-500">Total PO</span>
-                <span className="font-mono font-bold text-sm text-[#0B1B3A]">Rp {po.totalAmount.toLocaleString('id-ID')}</span>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <button className="border border-slate-200 text-[#0B1B3A] py-2 rounded-lg text-xs font-semibold hover:bg-slate-50">
-                  Detail PO
-                </button>
-                {po.status !== 'Fully Received' ? (
-                  <button
-                    onClick={() => handleReceiveGoods(po)}
-                    className="bg-[#1B5E99] text-white py-2 rounded-lg text-xs font-semibold hover:bg-[#154C7E] inline-flex items-center justify-center gap-1.5 shadow-sm"
-                  >
-                    <PackageCheck className="h-3.5 w-3.5" />
-                    Terima Barang
-                  </button>
-                ) : (
-                  <button disabled className="bg-emerald-600 text-white py-2 rounded-lg text-xs font-semibold cursor-default">
-                    Selesai Diterima
-                  </button>
-                )}
-              </div>
+          <div className="space-y-1">
+            <div className="text-sm font-semibold tracking-tight text-white">
+              Domestiq Hub System
             </div>
-          ))}
+            <div className="text-xs text-slate-300">
+              {tr(
+                'Memuat sesi otentikasi & konfigurasi korporat...',
+                'Loading authentication session & corporate workspace...'
+              )}
+            </div>
+          </div>
         </div>
-      </main>
+      </div>
+    );
+  }
 
-      <nav className="fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 px-4 py-2 flex justify-around items-center text-[10px] text-slate-600 shadow-lg">
-        <button onClick={() => setActiveTab('dashboard')} className={`flex flex-col items-center gap-0.5 ${activeTab === 'dashboard' ? 'text-[#1B5E99]' : ''}`}>
-          <Warehouse className="h-5 w-5" />
-          <span>Beranda</span>
-        </button>
-        <button onClick={() => setActiveTab('procurement')} className={`flex flex-col items-center gap-0.5 ${activeTab === 'procurement' ? 'text-[#1B5E99]' : ''}`}>
-          <PackageCheck className="h-5 w-5" />
-          <span>PO</span>
-        </button>
-        <button onClick={() => setActiveTab('sales')} className={`flex flex-col items-center gap-0.5 ${activeTab === 'sales' ? 'text-[#1B5E99]' : ''}`}>
-          <TrendingUp className="h-5 w-5" />
-          <span>SO</span>
-        </button>
-        <button onClick={() => setActiveTab('accounting')} className={`flex flex-col items-center gap-0.5 ${activeTab === 'accounting' ? 'text-[#1B5E99]' : ''}`}>
-          <DollarSign className="h-5 w-5" />
-          <span>Akunting</span>
-        </button>
-        <button className="flex flex-col items-center gap-0.5">
-          <Menu className="h-5 w-5" />
-          <span>Lainnya</span>
-        </button>
-      </nav>
-    </div>
+  if (erp.authMode === 'unauthenticated' || !erp.currentUser) {
+    return (
+      <LoginView
+        onEmailLogin={erp.loginWithEmail}
+        onGoogleLogin={erp.loginWithGoogle}
+        onResetPassword={erp.sendPasswordReset}
+        busy={erp.authBusy}
+        error={erp.authError}
+        infoMessage={erp.authInfo}
+      />
+    );
+  }
+
+  if (internalPublicPreview) {
+    return (
+      <Suspense fallback={<ModuleSkeletonLoader />}>
+        <PublicCatalogView
+          isInternalPreview
+          initialSnapshot={{
+            company: buildPublicCompanyProfile(erp.state.settings),
+            categories: erp.state.catalogCategories,
+            items: erp.state.catalogItems,
+            brands: erp.state.settings.catalogBrands || [],
+            updatedAt: new Date().toISOString(),
+          }}
+          onExitPreview={() => setInternalPublicPreview(false)}
+        />
+      </Suspense>
+    );
+  }
+
+  return (
+    <>
+      <AppShell
+        user={erp.currentUser}
+        authMode={erp.authMode}
+        settings={erp.state.settings}
+        activeModule={effectiveModule}
+        onSelectModule={erp.setActiveModule}
+        badges={moduleBadges}
+        notifications={erp.state.notifications}
+        onMarkNotifRead={erp.markNotificationRead}
+        onSwitchPreviewRole={erp.switchPreviewRole}
+        onLogout={erp.logout}
+      >
+        <Suspense fallback={<ModuleSkeletonLoader />}>
+          {effectiveModule === 'dashboard' && <DashboardView erp={erp} />}
+          {effectiveModule === 'action_center' && <ActionCenterView erp={erp} />}
+          {effectiveModule === 'master' && <MasterDataView erp={erp} />}
+          {effectiveModule === 'catalog' && (
+            <CatalogView
+              erp={erp}
+              onOpenPublicPreview={() => {
+                onOpenPublicPreview();
+                setInternalPublicPreview(true);
+              }}
+              onOpenMasterData={() => erp.setActiveModule('master')}
+            />
+          )}
+          {effectiveModule === 'purchasing' && <PurchaseOrderView erp={erp} />}
+          {effectiveModule === 'mrp' && <MrpWizardView erp={erp} />}
+          {effectiveModule === 'inventory' && <InventoryView erp={erp} />}
+          {effectiveModule === 'sales' && <SalesOrderView erp={erp} />}
+          {effectiveModule === 'accounting' && <AccountingView erp={erp} />}
+          {effectiveModule === 'reports' && <ReportsView erp={erp} />}
+          {effectiveModule === 'system' && <SystemView erp={erp} />}
+        </Suspense>
+      </AppShell>
+
+      <GlobalSearchModal
+        state={erp.state}
+        userRole={erp.currentUser.role}
+        onNavigateModule={erp.setActiveModule}
+      />
+      <DocumentDetailDrawer
+        state={erp.state}
+        userRole={erp.currentUser.role}
+        onNavigateModule={erp.setActiveModule}
+      />
+    </>
+  );
+}
+
+function DomestiqHubApp() {
+  const [isPublicRoute, setIsPublicRoute] = useState<boolean>(() =>
+    typeof window !== 'undefined'
+      ? isPublicCatalogLocation(window.location.search, window.location.hash)
+      : false
+  );
+
+  useEffect(() => {
+    const onLocationChange = () => {
+      setIsPublicRoute(
+        isPublicCatalogLocation(window.location.search, window.location.hash)
+      );
+    };
+    window.addEventListener('popstate', onLocationChange);
+    window.addEventListener('hashchange', onLocationChange);
+    return () => {
+      window.removeEventListener('popstate', onLocationChange);
+      window.removeEventListener('hashchange', onLocationChange);
+    };
+  }, []);
+
+  if (isPublicRoute) {
+    return (
+      <Suspense fallback={<ModuleSkeletonLoader />}>
+        <PublicCatalogView />
+      </Suspense>
+    );
+  }
+
+  return <AuthenticatedErpApp onOpenPublicPreview={() => undefined} />;
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <LanguageProvider>
+        <UiPreferencesProvider>
+          <PrintDocumentProvider>
+            <DomestiqHubApp />
+            <Toaster position="bottom-right" richColors mobileOffset={{ bottom: 72 }} />
+          </PrintDocumentProvider>
+        </UiPreferencesProvider>
+      </LanguageProvider>
+    </ErrorBoundary>
   );
 }
