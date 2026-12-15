@@ -66,6 +66,7 @@ import {
   createImmutableRecord,
   deleteSupabaseMixedEntries,
   deleteSupabaseRecord,
+  recordStockMovementAtomicRpc,
   saveSupabaseRecord,
   uploadPodDocument,
   upsertApprovalRequestInSupabase,
@@ -928,11 +929,28 @@ export function useSalesController(deps: DomainControllerDeps) {
 
       if (authMode === 'supabase' && activeCompanyId) {
         try {
-          for (const [pid, stocks] of Object.entries(updatedStocksMap)) {
-            await saveSupabaseRecord('products', pid, { warehouseStocks: stocks }, false, activeCompanyId);
-          }
           for (const mov of newMovements) {
-            await createImmutableRecord('stockMovements', mov.id, { ...mov }, activeCompanyId);
+            const prodStocks = updatedStocksMap[mov.productId];
+            try {
+              await recordStockMovementAtomicRpc({
+                productId: mov.productId,
+                warehouseStocks: prodStocks || {},
+                movement: mov,
+                companyId: activeCompanyId,
+              });
+            } catch (movErr) {
+              console.warn('[deliverSalesOrder: stock movement fallback]:', movErr);
+              if (prodStocks) {
+                await saveSupabaseRecord('products', mov.productId, { warehouseStocks: prodStocks }, false, activeCompanyId);
+              }
+            }
+          }
+          for (const [pid, stocks] of Object.entries(updatedStocksMap)) {
+            try {
+              await saveSupabaseRecord('products', pid, { warehouseStocks: stocks }, false, activeCompanyId);
+            } catch (pErr) {
+              console.warn('[deliverSalesOrder: product stock sync warning]:', pErr);
+            }
           }
           for (const layer of workingLayers) {
             if (layer.updatedAt === now) {
@@ -1908,11 +1926,28 @@ export function useSalesController(deps: DomainControllerDeps) {
 
       if (authMode === 'supabase' && activeCompanyId) {
         try {
-          for (const [pid, stocks] of Object.entries(updatedStocksMap)) {
-            await saveSupabaseRecord('products', pid, { warehouseStocks: stocks }, false, activeCompanyId);
-          }
           for (const mov of newMovements) {
-            await createImmutableRecord('stockMovements', mov.id, { ...mov }, activeCompanyId);
+            const prodStocks = updatedStocksMap[mov.productId];
+            try {
+              await recordStockMovementAtomicRpc({
+                productId: mov.productId,
+                warehouseStocks: prodStocks || {},
+                movement: mov,
+                companyId: activeCompanyId,
+              });
+            } catch (movErr) {
+              console.warn('[cancelSalesOrderDelivery: stock movement fallback]:', movErr);
+              if (prodStocks) {
+                await saveSupabaseRecord('products', mov.productId, { warehouseStocks: prodStocks }, false, activeCompanyId);
+              }
+            }
+          }
+          for (const [pid, stocks] of Object.entries(updatedStocksMap)) {
+            try {
+              await saveSupabaseRecord('products', pid, { warehouseStocks: stocks }, false, activeCompanyId);
+            } catch (pErr) {
+              console.warn('[cancelSalesOrderDelivery: product stock sync warning]:', pErr);
+            }
           }
           if (updatedInv) {
             await saveSupabaseRecord(

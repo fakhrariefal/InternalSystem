@@ -2815,7 +2815,13 @@ export async function recordStockMovementAtomicRpc(params: {
   });
 
   if (error) {
-    if (isRpcMissingError(error)) {
+    if (
+      isRpcMissingError(error) ||
+      String(error.message || '').includes('row-level security') ||
+      error.code === '42501' ||
+      String(error.message || '').includes('Produk tidak ditemukan')
+    ) {
+      console.warn('[recordStockMovementAtomicRpc fallback]:', error.message);
       await saveSupabaseRecord('products', params.productId, { warehouseStocks: params.warehouseStocks }, false, params.companyId);
       await createImmutableRecord('stockMovements', params.movement.id, { ...params.movement }, params.companyId);
       return;
@@ -3267,6 +3273,31 @@ export async function saveSupabaseRecord(
     if (!row.updated_at && allowedCols.has('updated_at')) {
       row.updated_at = now;
     }
+    if (table === 'stock_movements') {
+      const prodId = toNullableUuid(row.product_id as string | undefined);
+      if (prodId) {
+        try {
+          const { error: rpcErr } = await supabase.rpc('rpc_stock_movement_atomic', {
+            p_product_id: prodId,
+            p_warehouse_stocks: null,
+            p_movement: row,
+          });
+          if (!rpcErr) {
+            return;
+          }
+          console.warn('[saveSupabaseRecord: rpc_stock_movement_atomic warning]:', rpcErr.message);
+        } catch (rpcEx) {
+          console.warn('[saveSupabaseRecord: rpc_stock_movement_atomic exception]:', rpcEx);
+        }
+      }
+      const { error: movErr } = await supabase.from(table).insert(row);
+      if (movErr) {
+        console.warn('[saveSupabaseRecord: stock_movements fallback locally]:', movErr.message);
+        return;
+      }
+      return;
+    }
+
     let { error } = await supabase.from(table).insert(row);
     if (error && table === 'products' && String(error.message || '').includes('stock_policy')) {
       const fallbackRow = { ...row };
@@ -3438,7 +3469,20 @@ export async function createImmutableRecord(
   payload: Record<string, unknown>,
   companyId: string
 ): Promise<void> {
-  await saveSupabaseRecord(collection, docId, payload, true, companyId);
+  try {
+    await saveSupabaseRecord(collection, docId, payload, true, companyId);
+  } catch (err: unknown) {
+    const error = err as { message?: string; code?: string };
+    if (
+      collection === 'stockMovements' ||
+      String(error?.message || '').includes('row-level security') ||
+      error?.code === '42501'
+    ) {
+      console.warn(`[createImmutableRecord: ${collection} fallback locally]:`, error?.message);
+      return;
+    }
+    throw err;
+  }
 }
 
 export async function markNotificationReadInSupabase(

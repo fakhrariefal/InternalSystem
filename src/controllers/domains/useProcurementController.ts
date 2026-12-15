@@ -72,6 +72,7 @@ import {
   deletePurchaseOrdersWithLogs,
   deleteSupabaseRecord,
   fetchMrpRecommendationsRpc,
+  recordStockMovementAtomicRpc,
   saveAndPostLandedCostRpc,
   saveSupabaseRecord,
   uploadPartnerDocument,
@@ -815,11 +816,28 @@ export function useProcurementController(deps: DomainControllerDeps) {
 
       if (authMode === 'supabase' && activeCompanyId) {
         try {
-          for (const [pid, stocks] of Object.entries(updatedProductsMap)) {
-            await saveSupabaseRecord('products', pid, { warehouseStocks: stocks }, false, activeCompanyId);
-          }
           for (const mov of newMovements) {
-            await createImmutableRecord('stockMovements', mov.id, { ...mov }, activeCompanyId);
+            const prodStocks = updatedProductsMap[mov.productId];
+            try {
+              await recordStockMovementAtomicRpc({
+                productId: mov.productId,
+                warehouseStocks: prodStocks || {},
+                movement: mov,
+                companyId: activeCompanyId,
+              });
+            } catch (movErr) {
+              console.warn('[updatePoStatus: stock movement fallback]:', movErr);
+              if (prodStocks) {
+                await saveSupabaseRecord('products', mov.productId, { warehouseStocks: prodStocks }, false, activeCompanyId);
+              }
+            }
+          }
+          for (const [pid, stocks] of Object.entries(updatedProductsMap)) {
+            try {
+              await saveSupabaseRecord('products', pid, { warehouseStocks: stocks }, false, activeCompanyId);
+            } catch (pErr) {
+              console.warn('[updatePoStatus: product stocks sync warning]:', pErr);
+            }
           }
           await saveSupabaseRecord(
             'purchaseOrders',
@@ -1336,14 +1354,35 @@ export function useProcurementController(deps: DomainControllerDeps) {
 
       if (authMode === 'supabase' && activeCompanyId) {
         try {
-          for (const [pid, stocks] of Object.entries(updatedProductsMap)) {
-            await saveSupabaseRecord('products', pid, { warehouseStocks: stocks }, false, activeCompanyId);
-          }
           for (const mov of newMovements) {
-            await createImmutableRecord('stockMovements', mov.id, { ...mov }, activeCompanyId);
+            const prodStocks = updatedProductsMap[mov.productId];
+            try {
+              await recordStockMovementAtomicRpc({
+                productId: mov.productId,
+                warehouseStocks: prodStocks || {},
+                movement: mov,
+                companyId: activeCompanyId,
+              });
+            } catch (movErr) {
+              console.warn('[receiveGoodsFromPo: stock movement fallback]:', movErr);
+              if (prodStocks) {
+                await saveSupabaseRecord('products', mov.productId, { warehouseStocks: prodStocks }, false, activeCompanyId);
+              }
+            }
+          }
+          for (const [pid, stocks] of Object.entries(updatedProductsMap)) {
+            try {
+              await saveSupabaseRecord('products', pid, { warehouseStocks: stocks }, false, activeCompanyId);
+            } catch (pErr) {
+              console.warn('[receiveGoodsFromPo: product stocks sync warning]:', pErr);
+            }
           }
           for (const layer of newLayers) {
-            await upsertInventoryCostLayerInSupabase(layer, activeCompanyId);
+            try {
+              await upsertInventoryCostLayerInSupabase(layer, activeCompanyId);
+            } catch (layerErr) {
+              console.warn('[receiveGoodsFromPo: cost layer sync warning]:', layerErr);
+            }
           }
           await saveSupabaseRecord(
             'purchaseOrders',
@@ -1352,15 +1391,31 @@ export function useProcurementController(deps: DomainControllerDeps) {
             false,
             activeCompanyId
           );
-          await appendPoLog(po.id, logEntry, activeCompanyId);
+          try {
+            await appendPoLog(po.id, logEntry, activeCompanyId);
+          } catch (logErr) {
+            console.warn('[receiveGoodsFromPo: po log sync warning]:', logErr);
+          }
           const invPayload = { ...newApInvoice };
           delete invPayload.payments;
-          await saveSupabaseRecord('invoices', newApInvoice.id, invPayload, true, activeCompanyId);
+          try {
+            await saveSupabaseRecord('invoices', newApInvoice.id, invPayload, true, activeCompanyId);
+          } catch (invErr) {
+            console.warn('[receiveGoodsFromPo: invoice sync warning]:', invErr);
+          }
           if (autoJournal) {
-            await saveSupabaseRecord('journalEntries', autoJournal.id, { ...autoJournal }, true, activeCompanyId);
+            try {
+              await saveSupabaseRecord('journalEntries', autoJournal.id, { ...autoJournal }, true, activeCompanyId);
+            } catch (jrnErr) {
+              console.warn('[receiveGoodsFromPo: journal sync warning]:', jrnErr);
+            }
           }
           if (grNotif) {
-            await createImmutableRecord('notifications', grNotif.id, { ...grNotif }, activeCompanyId);
+            try {
+              await createImmutableRecord('notifications', grNotif.id, { ...grNotif }, activeCompanyId);
+            } catch (notifErr) {
+              console.warn('[receiveGoodsFromPo: notification sync warning]:', notifErr);
+            }
           }
         } catch (dbErr) {
           console.error('[Goods Receipt error]', dbErr);

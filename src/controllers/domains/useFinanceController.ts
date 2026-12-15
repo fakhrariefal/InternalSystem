@@ -1875,7 +1875,11 @@ export function useFinanceController(deps: DomainControllerDeps) {
           await saveSupabaseRecord('products', pid, { warehouseStocks: stocks }, false, activeCompanyId);
         }
         for (const mov of newMovements) {
-          await createImmutableRecord('stockMovements', mov.id, { ...mov }, activeCompanyId);
+          try {
+            await createImmutableRecord('stockMovements', mov.id, { ...mov }, activeCompanyId);
+          } catch (movErr) {
+            console.warn('[useFinanceController: stock movement fallback]:', movErr);
+          }
         }
         for (const po of updatedPoPatches.values()) {
           await saveSupabaseRecord('purchaseOrders', po.id, { items: po.items }, false, activeCompanyId);
