@@ -95,7 +95,6 @@ export type LandedCostCreditAccountType = 'AP' | 'CASH_BANK' | 'GRNI';
 
 export type AppModule =
   | 'dashboard'
-  | 'action_center'
   | 'master'
   | 'catalog'
   | 'purchasing'
@@ -1278,16 +1277,16 @@ export interface ErpState {
   salesQuotations: SalesQuotation[];
   vendorRfqs: VendorRfq[];
   goodsReturns: GoodsReturn[];
-  goodsReceipts: GoodsReceipt[];
-  deliveryOrders: DeliveryOrder[];
+  goodsReceipts?: GoodsReceipt[];
+  deliveryOrders?: DeliveryOrder[];
   apInvoices?: ApInvoice[];
   arInvoices?: ArInvoice[];
   documentReturns?: DocumentReturn[];
   inventoryBatches: InventoryBatch[];
-  inventoryCostLayers: InventoryCostLayer[];
-  landedCosts: LandedCost[];
+  inventoryCostLayers?: InventoryCostLayer[];
+  landedCosts?: LandedCost[];
   periodClosings: AccountingPeriodLock[];
-  accountingPeriods: AccountingPeriod[];
+  accountingPeriods?: AccountingPeriod[];
   glAccountDeterminations?: GlAccountDetermination | null;
   budgets: MonthlyBudget[];
   stockMovements: StockMovement[];
@@ -1295,8 +1294,8 @@ export interface ErpState {
   chartOfAccounts: ChartAccount[];
   journalEntries: JournalEntry[];
   auditLogs: AuditLog[];
-  approvalRules: ApprovalRule[];
-  approvalRequests: ApprovalRequest[];
+  approvalRules?: ApprovalRule[];
+  approvalRequests?: ApprovalRequest[];
   notifications: AppNotification[];
   settings: CompanySettings;
 }

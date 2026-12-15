@@ -8,10 +8,9 @@ import {
   QrCode,
   RotateCcw,
   Search,
-  SlidersHorizontal,
   X,
 } from 'lucide-react';
-import { useState, type Dispatch, type SetStateAction } from 'react';
+import type { Dispatch, SetStateAction } from 'react';
 import { BulkActionBar, SelectCheckbox } from '../../../components/ui/BulkActions';
 import {
   DensityToggleButton,
@@ -23,13 +22,10 @@ import {
   Card,
   CardContent,
   Input,
-  Label,
-  MobileBottomSheet,
   NativeSelect,
   StatusLabel,
 } from '../../../components/ui/primitives';
 import type { useBulkSelection } from '../../../hooks/useBulkSelection';
-import { useI18n } from '../../../lib/i18n';
 import { cn } from '../../../lib/utils';
 import {
   convertToIdr,
@@ -83,15 +79,6 @@ export interface RealTimeStockTableProps {
   onOpenDetailDrawer: (target: { entityType: GlobalSearchEntityType; id: string }) => void;
 }
 
-const SORT_LABELS: Record<StockSortOption, { id: string; en: string }> = {
-  DEFAULT: { id: 'Default', en: 'Default' },
-  ATP_DESC: { id: 'ATP Terbanyak', en: 'Highest ATP' },
-  ATP_ASC: { id: 'ATP Paling Sedikit', en: 'Lowest ATP' },
-  ON_HAND_DESC: { id: 'On Hand Terbanyak', en: 'Highest On Hand' },
-  VALUE_DESC: { id: 'Nilai Stok Tertinggi', en: 'Highest Stock Value' },
-  NAME_ASC: { id: 'Nama Produk (A–Z)', en: 'Product Name (A–Z)' },
-};
-
 export function RealTimeStockTable({
   filteredStockProducts,
   pagedStock,
@@ -127,9 +114,6 @@ export function RealTimeStockTable({
   onOpenStockCard,
   onOpenDetailDrawer,
 }: RealTimeStockTableProps) {
-  const { tr } = useI18n();
-  const [filterSheetOpen, setFilterSheetOpen] = useState(false);
-
   const quickTabs: Array<{
     key: StockAvailabilityFilter;
     label: string;
@@ -139,10 +123,10 @@ export function RealTimeStockTable({
   }> = [
     {
       key: 'ALL',
-      label: tr('Semua', 'All'),
+      label: 'Semua',
       count: quickCounts.all,
       dotClass: 'bg-slate-400',
-      activeClass: 'border-[#0B1B3A] bg-[#0B1B3A] text-white dark:border-[#D9AA32]',
+      activeClass: 'border-[#0B1B3A] bg-[#0B1B3A] text-white',
     },
     {
       key: 'READY',
@@ -153,14 +137,14 @@ export function RealTimeStockTable({
     },
     {
       key: 'LOW',
-      label: tr('Stok Menipis', 'Low Stock'),
+      label: 'Stok Menipis',
       count: quickCounts.low,
       dotClass: 'bg-amber-500',
       activeClass: 'border-amber-600 bg-amber-600 text-white',
     },
     {
       key: 'OUT',
-      label: tr('Stok Habis', 'Out of Stock'),
+      label: 'Stok Habis',
       count: quickCounts.out,
       dotClass: 'bg-red-500',
       activeClass: 'border-red-600 bg-red-600 text-white',
@@ -173,56 +157,6 @@ export function RealTimeStockTable({
       activeClass: 'border-[#1B5E99] bg-[#1B5E99] text-white',
     },
   ];
-
-  const selectedWhObj = warehouses.find((w) => w.id === selectedWh);
-  const activeFilterChips: Array<{ id: string; label: string; onRemove: () => void }> = [];
-
-  if (availabilityFilter !== 'ALL') {
-    const matchedTab = quickTabs.find((t) => t.key === availabilityFilter);
-    activeFilterChips.push({
-      id: 'availability',
-      label: `${tr('Status', 'Status')}: ${matchedTab?.label || availabilityFilter}`,
-      onRemove: () => setAvailabilityFilter('ALL'),
-    });
-  }
-  if (selectedWh !== 'ALL') {
-    activeFilterChips.push({
-      id: 'warehouse',
-      label: `${tr('Gudang', 'Warehouse')}: ${selectedWhObj?.code || selectedWh}`,
-      onRemove: () => {
-        setSelectedWh('ALL');
-        setOnlyInSelectedWh(false);
-      },
-    });
-  }
-  if (selectedWh !== 'ALL' && onlyInSelectedWh) {
-    activeFilterChips.push({
-      id: 'only_in_wh',
-      label: tr('Tersedia > 0 di gudang', 'Qty > 0 in warehouse'),
-      onRemove: () => setOnlyInSelectedWh(false),
-    });
-  }
-  if (selectedCategory !== 'ALL') {
-    activeFilterChips.push({
-      id: 'category',
-      label: `${tr('Kategori', 'Category')}: ${selectedCategory}`,
-      onRemove: () => setSelectedCategory('ALL'),
-    });
-  }
-  if (selectedBrand !== 'ALL') {
-    activeFilterChips.push({
-      id: 'brand',
-      label: `Brand: ${selectedBrand}`,
-      onRemove: () => setSelectedBrand('ALL'),
-    });
-  }
-  if (sortBy !== 'DEFAULT') {
-    activeFilterChips.push({
-      id: 'sort',
-      label: `${tr('Urut', 'Sort')}: ${tr(SORT_LABELS[sortBy].id, SORT_LABELS[sortBy].en)}`,
-      onRemove: () => setSortBy('DEFAULT'),
-    });
-  }
 
   const handleHeaderAtpSort = () => {
     setSortBy((prev) => (prev === 'ATP_DESC' ? 'ATP_ASC' : 'ATP_DESC'));
@@ -238,44 +172,38 @@ export function RealTimeStockTable({
 
   return (
     <div className="space-y-3">
-      <div className="bg-white dark:bg-[#0D1B35] border border-slate-200 dark:border-slate-700/80 rounded-xl p-3.5 space-y-3">
+      <div className="bg-white border border-slate-200 rounded-xl p-3.5 space-y-3">
         {/* Header & Utility Actions */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
           <div className="space-y-0.5">
-            <span className="text-sm font-semibold text-[#0B1B3A] dark:text-slate-100 block">
+            <span className="text-sm font-semibold text-[#0B1B3A] block">
               Posisi Stok Multi-Gudang &amp; ATP ({filteredStockProducts.length} dari {quickCounts.all} SKU Fisik)
             </span>
-            <span className="text-[11px] text-slate-500 dark:text-slate-400 block">
+            <span className="text-[11px] text-slate-500 block">
               Memisahkan stok fisik (On Hand), unit yang sudah dipesan SO aktif (Reserved), dan stok
               siap jual (ATP).
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {hasActiveFilters && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={onResetFilters}
-                className="hidden md:inline-flex"
-              >
-                <RotateCcw className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
+              <Button type="button" variant="outline" size="sm" onClick={onResetFilters}>
+                <RotateCcw className="h-3.5 w-3.5 text-slate-500" />
                 Reset Filter
               </Button>
             )}
             <Button type="button" variant="outline" size="sm" onClick={onOpenScannerLookup}>
-              <QrCode className="h-3.5 w-3.5 text-[#1B5E99] dark:text-sky-400" />
+              <QrCode className="h-3.5 w-3.5 text-[#1B5E99]" />
               Scan Barcode / QR
             </Button>
             <DensityToggleButton />
           </div>
         </div>
 
-        {/* Desktop Quick Availability Filter Strip */}
+        {/* Quick Availability Filter Strip */}
         <div
           role="group"
-          aria-label={tr('Filter cepat status stok', 'Quick stock availability filters')}
-          className="hidden md:flex flex-wrap items-center gap-1.5"
+          aria-label="Filter cepat status stok"
+          className="flex flex-wrap items-center gap-1.5"
         >
           {quickTabs.map((tab) => {
             const active = availabilityFilter === tab.key;
@@ -289,7 +217,7 @@ export function RealTimeStockTable({
                   'inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer',
                   active
                     ? tab.activeClass
-                    : 'border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-[#10213F] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#172C52]'
+                    : 'border-slate-200 bg-slate-50/70 text-slate-700 hover:bg-slate-100'
                 )}
               >
                 <span
@@ -303,9 +231,7 @@ export function RealTimeStockTable({
                 <span
                   className={cn(
                     'font-mono text-[11px] font-semibold tabular-nums rounded px-1 py-0.2',
-                    active
-                      ? 'bg-white/20 text-white'
-                      : 'bg-white dark:bg-[#0D1B35] text-slate-600 dark:text-slate-300'
+                    active ? 'bg-white/20 text-white' : 'bg-white text-slate-600'
                   )}
                 >
                   {tab.count}
@@ -315,150 +241,97 @@ export function RealTimeStockTable({
           })}
         </div>
 
-        {/* Search + Mobile Filter Trigger + Desktop Filters */}
-        <div className="space-y-2">
-          <div className="flex items-center gap-2 md:grid md:grid-cols-[minmax(220px,1.5fr)_minmax(160px,1fr)_minmax(145px,1fr)_minmax(140px,0.9fr)_minmax(150px,1fr)]">
-            <div className="relative flex-1 min-w-0">
-              <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <Input
-                aria-label={tr(
-                  'Cari SKU, nama produk, brand, atau kategori',
-                  'Search SKU, product name, brand, or category'
-                )}
-                placeholder={tr('Cari SKU, nama, brand, kategori...', 'Search SKU, name, brand...')}
-                value={skuSearch}
-                onChange={(e) => setSkuSearch(e.target.value)}
-                className="pl-8 pr-8 min-h-[42px] md:min-h-[40px] h-10 text-xs"
-              />
-              {skuSearch && (
-                <button
-                  type="button"
-                  aria-label={tr('Hapus kata kunci pencarian', 'Clear search query')}
-                  onClick={() => setSkuSearch('')}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </div>
-
-            {/* Mobile Single Filter Button */}
-            <Button
-              type="button"
-              variant={activeFilterChips.length > 0 ? 'accent' : 'outline'}
-              size="sm"
-              data-testid="inventory-mobile-filter-btn"
-              onClick={() => setFilterSheetOpen(true)}
-              className="md:hidden min-h-[42px] px-3 shrink-0"
-            >
-              <SlidersHorizontal className="h-4 w-4" />
-              <span>{tr('Filter', 'Filters')}</span>
-              {activeFilterChips.length > 0 && (
-                <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-[#D9AA32] text-[#0B1B3A] text-[10px] font-bold font-mono tabular-nums">
-                  {activeFilterChips.length}
-                </span>
-              )}
-            </Button>
-
-            {/* Desktop Selectors */}
-            <div className="hidden md:block">
-              <NativeSelect
-                aria-label={tr('Filter gudang', 'Filter warehouse')}
-                value={selectedWh}
-                onChange={(e) => setSelectedWh(e.target.value)}
-                className="w-full h-10 text-xs"
+        {/* Search, Warehouse, Category, Brand & Sort Toolbar */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[minmax(220px,1.5fr)_minmax(160px,1fr)_minmax(145px,1fr)_minmax(140px,0.9fr)_minmax(150px,1fr)] gap-2 items-center">
+          <div className="relative sm:col-span-2 lg:col-span-1">
+            <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Input
+              aria-label="Cari SKU, nama produk, brand, atau kategori"
+              placeholder="Cari SKU, nama, brand, kategori..."
+              value={skuSearch}
+              onChange={(e) => setSkuSearch(e.target.value)}
+              className="pl-8 pr-8 min-h-[44px] md:min-h-[40px] h-10 text-xs"
+            />
+            {skuSearch && (
+              <button
+                type="button"
+                aria-label="Hapus kata kunci pencarian"
+                onClick={() => setSkuSearch('')}
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
               >
-                <option value="ALL">Semua Gudang ({warehouses.length})</option>
-                {warehouses.map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.code} — {w.name}
-                  </option>
-                ))}
-              </NativeSelect>
-            </div>
-
-            <div className="hidden md:block">
-              <NativeSelect
-                aria-label={tr('Filter kategori', 'Filter category')}
-                value={selectedCategory}
-                onChange={(e) => setSelectedCategory(e.target.value)}
-                className="w-full h-10 text-xs"
-              >
-                <option value="ALL">Semua Kategori</option>
-                {categoryOptions.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {cat}
-                  </option>
-                ))}
-              </NativeSelect>
-            </div>
-
-            <div className="hidden md:block">
-              <NativeSelect
-                aria-label={tr('Filter brand', 'Filter brand')}
-                value={selectedBrand}
-                onChange={(e) => setSelectedBrand(e.target.value)}
-                className="w-full h-10 text-xs"
-              >
-                <option value="ALL">Semua Brand</option>
-                {brandOptions.map((brand) => (
-                  <option key={brand} value={brand}>
-                    {brand}
-                  </option>
-                ))}
-              </NativeSelect>
-            </div>
-
-            <div className="hidden md:block">
-              <NativeSelect
-                aria-label={tr('Urutkan stok', 'Sort stock')}
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as StockSortOption)}
-                className="w-full h-10 text-xs"
-              >
-                <option value="DEFAULT">Urut: Default</option>
-                <option value="ATP_DESC">ATP Terbanyak</option>
-                <option value="ATP_ASC">ATP Paling Sedikit</option>
-                <option value="ON_HAND_DESC">On Hand Terbanyak</option>
-                <option value="VALUE_DESC">Nilai Stok Tertinggi</option>
-                <option value="NAME_ASC">Nama Produk (A–Z)</option>
-              </NativeSelect>
-            </div>
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
 
-          {/* Active Filter Chips directly below search bar */}
-          {activeFilterChips.length > 0 && (
-            <div
-              data-testid="inventory-active-filter-chips"
-              className="flex flex-wrap items-center gap-1.5 pt-0.5"
+          <div>
+            <NativeSelect
+              aria-label="Filter gudang"
+              value={selectedWh}
+              onChange={(e) => setSelectedWh(e.target.value)}
+              className="w-full h-10 text-xs"
             >
-              {activeFilterChips.map((chip) => (
-                <button
-                  key={chip.id}
-                  type="button"
-                  onClick={chip.onRemove}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[#BFD9EF] dark:border-sky-700/80 bg-[#EBF3FA] dark:bg-sky-950/60 px-2.5 py-1 text-[11px] font-medium text-[#0B1B3A] dark:text-sky-100 hover:bg-[#dcebf7] dark:hover:bg-sky-900/70 transition-colors cursor-pointer"
-                >
-                  <span>{chip.label}</span>
-                  <X className="h-3 w-3 text-[#1B5E99] dark:text-sky-300" aria-hidden="true" />
-                </button>
+              <option value="ALL">Semua Gudang ({warehouses.length})</option>
+              {warehouses.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.code} — {w.name}
+                </option>
               ))}
-              {activeFilterChips.length > 1 && (
-                <button
-                  type="button"
-                  onClick={onResetFilters}
-                  className="text-[11px] font-semibold text-[#1B5E99] dark:text-[#D9AA32] hover:underline px-1.5 py-1 cursor-pointer"
-                >
-                  {tr('Reset semua', 'Reset all')}
-                </button>
-              )}
-            </div>
-          )}
+            </NativeSelect>
+          </div>
+
+          <div>
+            <NativeSelect
+              aria-label="Filter kategori"
+              value={selectedCategory}
+              onChange={(e) => setSelectedCategory(e.target.value)}
+              className="w-full h-10 text-xs"
+            >
+              <option value="ALL">Semua Kategori</option>
+              {categoryOptions.map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat}
+                </option>
+              ))}
+            </NativeSelect>
+          </div>
+
+          <div>
+            <NativeSelect
+              aria-label="Filter brand"
+              value={selectedBrand}
+              onChange={(e) => setSelectedBrand(e.target.value)}
+              className="w-full h-10 text-xs"
+            >
+              <option value="ALL">Semua Brand</option>
+              {brandOptions.map((brand) => (
+                <option key={brand} value={brand}>
+                  {brand}
+                </option>
+              ))}
+            </NativeSelect>
+          </div>
+
+          <div>
+            <NativeSelect
+              aria-label="Urutkan stok"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as StockSortOption)}
+              className="w-full h-10 text-xs"
+            >
+              <option value="DEFAULT">Urut: Default</option>
+              <option value="ATP_DESC">ATP Terbanyak</option>
+              <option value="ATP_ASC">ATP Paling Sedikit</option>
+              <option value="ON_HAND_DESC">On Hand Terbanyak</option>
+              <option value="VALUE_DESC">Nilai Stok Tertinggi</option>
+              <option value="NAME_ASC">Nama Produk (A–Z)</option>
+            </NativeSelect>
+          </div>
         </div>
 
         {selectedWh !== 'ALL' && (
-          <div className="hidden md:flex items-center justify-between gap-2 pt-1 border-t border-slate-100 dark:border-slate-800">
-            <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
+          <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
+            <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
               <input
                 type="checkbox"
                 checked={onlyInSelectedWh}
@@ -471,142 +344,9 @@ export function RealTimeStockTable({
         )}
       </div>
 
-      {/* Mobile Filter Bottom Sheet */}
-      <MobileBottomSheet
-        open={filterSheetOpen}
-        onOpenChange={setFilterSheetOpen}
-        title={tr('Filter Stok & Gudang', 'Stock & Warehouse Filters')}
-        description={tr(
-          'Sesuaikan tampilan stok berdasarkan status ketersediaan, gudang, kategori, brand, dan urutan.',
-          'Narrow stock rows by availability status, warehouse, category, brand, and sort order.'
-        )}
-        footer={
-          <div className="grid grid-cols-2 gap-2 w-full">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                onResetFilters();
-                setFilterSheetOpen(false);
-              }}
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              {tr('Reset Filter', 'Reset Filters')}
-            </Button>
-            <Button type="button" variant="accent" onClick={() => setFilterSheetOpen(false)}>
-              {tr('Terapkan', 'Apply')} ({filteredStockProducts.length})
-            </Button>
-          </div>
-        }
-      >
-        <div className="space-y-4">
-          <div className="space-y-1.5">
-            <Label>{tr('Status Ketersediaan Stok', 'Stock Availability')}</Label>
-            <div className="flex flex-wrap gap-1.5">
-              {quickTabs.map((tab) => {
-                const active = availabilityFilter === tab.key;
-                return (
-                  <button
-                    key={`sheet_${tab.key}`}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setAvailabilityFilter(tab.key)}
-                    className={cn(
-                      'inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-2 text-xs font-medium transition-colors cursor-pointer',
-                      active
-                        ? tab.activeClass
-                        : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#10213F] text-slate-700 dark:text-slate-200'
-                    )}
-                  >
-                    <span>{tab.label}</span>
-                    <span className="font-mono text-[11px] opacity-80">({tab.count})</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="space-y-1">
-            <Label htmlFor="m-stock-wh">{tr('Gudang', 'Warehouse')}</Label>
-            <NativeSelect
-              id="m-stock-wh"
-              value={selectedWh}
-              onChange={(e) => setSelectedWh(e.target.value)}
-            >
-              <option value="ALL">Semua Gudang ({warehouses.length})</option>
-              {warehouses.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.code} — {w.name}
-                </option>
-              ))}
-            </NativeSelect>
-          </div>
-
-          {selectedWh !== 'ALL' && (
-            <label className="flex items-center gap-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#10213F] p-3 text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={onlyInSelectedWh}
-                onChange={(e) => setOnlyInSelectedWh(e.target.checked)}
-                className="h-4 w-4 rounded border-slate-300 text-[#1B5E99]"
-              />
-              <span>Hanya tampilkan barang yang tersedia (&gt; 0) di gudang ini</span>
-            </label>
-          )}
-
-          <div className="space-y-1">
-            <Label htmlFor="m-stock-cat">{tr('Kategori Produk', 'Product Category')}</Label>
-            <NativeSelect
-              id="m-stock-cat"
-              value={selectedCategory}
-              onChange={(e) => setSelectedCategory(e.target.value)}
-            >
-              <option value="ALL">Semua Kategori</option>
-              {categoryOptions.map((cat) => (
-                <option key={cat} value={cat}>
-                  {cat}
-                </option>
-              ))}
-            </NativeSelect>
-          </div>
-
-          <div className="space-y-1">
-            <Label htmlFor="m-stock-brand">Brand</Label>
-            <NativeSelect
-              id="m-stock-brand"
-              value={selectedBrand}
-              onChange={(e) => setSelectedBrand(e.target.value)}
-            >
-              <option value="ALL">Semua Brand</option>
-              {brandOptions.map((brand) => (
-                <option key={brand} value={brand}>
-                  {brand}
-                </option>
-              ))}
-            </NativeSelect>
-          </div>
-
-          <div className="space-y-1">
-            <Label htmlFor="m-stock-sort">{tr('Urutkan Berdasarkan', 'Sort By')}</Label>
-            <NativeSelect
-              id="m-stock-sort"
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as StockSortOption)}
-            >
-              <option value="DEFAULT">Urut: Default</option>
-              <option value="ATP_DESC">ATP Terbanyak</option>
-              <option value="ATP_ASC">ATP Paling Sedikit</option>
-              <option value="ON_HAND_DESC">On Hand Terbanyak</option>
-              <option value="VALUE_DESC">Nilai Stok Tertinggi</option>
-              <option value="NAME_ASC">Nama Produk (A–Z)</option>
-            </NativeSelect>
-          </div>
-        </div>
-      </MobileBottomSheet>
-
       {filteredStockProducts.length > 0 && (
         <div className="flex items-center justify-between gap-2 md:hidden px-1">
-          <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
+          <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
             <SelectCheckbox
               checked={stockSelection.allVisibleSelected}
               indeterminate={stockSelection.someVisibleSelected}
@@ -673,11 +413,7 @@ export function RealTimeStockTable({
               return (
                 <Card
                   key={`m_stk_${p.id}`}
-                  className={
-                    stockSelection.isSelected(p.id)
-                      ? 'border-[#1B5E99] bg-[#F4F8FC] dark:bg-[#13294B]'
-                      : ''
-                  }
+                  className={stockSelection.isSelected(p.id) ? 'border-[#1B5E99] bg-[#F4F8FC]' : ''}
                 >
                   <CardContent className="p-4 space-y-3 text-xs">
                     <div className="flex items-start justify-between gap-2">
@@ -689,10 +425,8 @@ export function RealTimeStockTable({
                           className="mt-0.5"
                         />
                         <div className="min-w-0">
-                          <div className="font-semibold text-[#0B1B3A] dark:text-slate-100">
-                            {p.name}
-                          </div>
-                          <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                          <div className="font-semibold text-[#0B1B3A]">{p.name}</div>
+                          <div className="text-[11px] font-mono text-slate-500">
                             {p.sku} · {p.uomCode}
                             {p.brand ? ` · ${p.brand}` : ''}
                           </div>
@@ -712,47 +446,41 @@ export function RealTimeStockTable({
                       />
                     </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 rounded-lg bg-[#F4F7FB] dark:bg-[#10213F] p-2.5">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 rounded-lg bg-[#F4F7FB] p-2.5">
                       {visibleWarehouses.map((w) => (
                         <div key={w.id}>
-                          <span className="text-[10px] text-slate-500 dark:text-slate-400 block">
-                            {w.code}
-                          </span>
-                          <span className="font-mono font-semibold text-[#0B1B3A] dark:text-slate-100 tabular-nums">
+                          <span className="text-[10px] text-slate-500 block">{w.code}</span>
+                          <span className="font-mono font-semibold text-[#0B1B3A] tabular-nums">
                             {p.warehouseStocks[w.id] ?? 0}
                           </span>
                         </div>
                       ))}
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1B35] p-2 text-[11px]">
+                    <div className="grid grid-cols-3 gap-2 rounded-lg border border-slate-200 bg-white p-2 text-[11px]">
                       <div>
-                        <span className="text-slate-500 dark:text-slate-400 block">On Hand</span>
+                        <span className="text-slate-500 block">On Hand</span>
                         <span className="font-mono font-semibold tabular-nums">{total}</span>
                       </div>
                       <div>
-                        <span className="text-slate-500 dark:text-slate-400 block">
-                          Direservasi SO
-                        </span>
-                        <span className="font-mono font-semibold text-amber-700 dark:text-amber-300 tabular-nums">
+                        <span className="text-slate-500 block">Direservasi SO</span>
+                        <span className="font-mono font-semibold text-amber-700 tabular-nums">
                           {reserved}
                         </span>
                       </div>
                       <div className="text-right">
-                        <span className="text-slate-500 dark:text-slate-400 block">
-                          Tersedia (ATP)
-                        </span>
-                        <span className="font-mono font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
+                        <span className="text-slate-500 block">Tersedia (ATP)</span>
+                        <span className="font-mono font-bold text-emerald-700 tabular-nums">
                           {atp} {p.uomCode}
                         </span>
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] pt-1 border-t border-slate-100 dark:border-slate-800">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] pt-1 border-t border-slate-100">
                       <div className="space-y-0.5">
-                        <span className="text-slate-500 dark:text-slate-400 block">
+                        <span className="text-slate-500 block">
                           HPP/Unit:{' '}
-                          <span className="font-mono font-semibold text-[#0B1B3A] dark:text-slate-100">
+                          <span className="font-mono font-semibold text-[#0B1B3A]">
                             {formatCurrency(
                               p.movingAvgCostIdr ??
                                 convertToIdr(
@@ -764,10 +492,8 @@ export function RealTimeStockTable({
                             )}
                           </span>
                         </span>
-                        <span className="text-[10px] text-slate-400 dark:text-slate-400">
-                          {(p.valuationMethod || 'MOVING_AVERAGE') === 'FIFO'
-                            ? 'FIFO'
-                            : 'Moving Avg'}{' '}
+                        <span className="text-[10px] text-slate-400">
+                          {(p.valuationMethod || 'MOVING_AVERAGE') === 'FIFO' ? 'FIFO' : 'Moving Avg'}{' '}
                           ·{' '}
                           {isIndent ? (
                             <span>Tidak Wajib Stok (LT {leadDays} hr)</span>
@@ -824,7 +550,7 @@ export function RealTimeStockTable({
           <Card className="hidden md:block">
             <div className="max-h-[500px] overflow-auto erp-table-scroll">
               <table className="w-full text-left text-xs">
-                <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-[#10213F] text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700">
+                <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 border-b border-slate-200">
                   <tr>
                     <th className="py-3 pl-4 pr-2 w-10">
                       <SelectCheckbox
@@ -838,11 +564,11 @@ export function RealTimeStockTable({
                       <button
                         type="button"
                         onClick={handleHeaderNameSort}
-                        className="inline-flex items-center gap-1 font-semibold hover:text-[#1B5E99] dark:hover:text-sky-300 cursor-pointer"
+                        className="inline-flex items-center gap-1 font-semibold hover:text-[#1B5E99] cursor-pointer"
                       >
                         <span>SKU &amp; Produk</span>
                         {sortBy === 'NAME_ASC' ? (
-                          <ArrowUp className="h-3 w-3 text-[#1B5E99] dark:text-sky-400" />
+                          <ArrowUp className="h-3 w-3 text-[#1B5E99]" />
                         ) : (
                           <ArrowUpDown className="h-3 w-3 text-slate-400" />
                         )}
@@ -857,11 +583,11 @@ export function RealTimeStockTable({
                       <button
                         type="button"
                         onClick={handleHeaderOnHandSort}
-                        className="inline-flex items-center justify-end gap-1 font-semibold hover:text-[#1B5E99] dark:hover:text-sky-300 cursor-pointer ml-auto"
+                        className="inline-flex items-center justify-end gap-1 font-semibold hover:text-[#1B5E99] cursor-pointer ml-auto"
                       >
                         <span>On Hand</span>
                         {sortBy === 'ON_HAND_DESC' ? (
-                          <ArrowDown className="h-3 w-3 text-[#1B5E99] dark:text-sky-400" />
+                          <ArrowDown className="h-3 w-3 text-[#1B5E99]" />
                         ) : (
                           <ArrowUpDown className="h-3 w-3 text-slate-400" />
                         )}
@@ -872,13 +598,13 @@ export function RealTimeStockTable({
                       <button
                         type="button"
                         onClick={handleHeaderAtpSort}
-                        className="inline-flex items-center justify-end gap-1 font-semibold hover:text-[#1B5E99] dark:hover:text-sky-300 cursor-pointer ml-auto"
+                        className="inline-flex items-center justify-end gap-1 font-semibold hover:text-[#1B5E99] cursor-pointer ml-auto"
                       >
                         <span>ATP Tersedia</span>
                         {sortBy === 'ATP_DESC' ? (
-                          <ArrowDown className="h-3 w-3 text-[#1B5E99] dark:text-sky-400" />
+                          <ArrowDown className="h-3 w-3 text-[#1B5E99]" />
                         ) : sortBy === 'ATP_ASC' ? (
-                          <ArrowUp className="h-3 w-3 text-[#1B5E99] dark:text-sky-400" />
+                          <ArrowUp className="h-3 w-3 text-[#1B5E99]" />
                         ) : (
                           <ArrowUpDown className="h-3 w-3 text-slate-400" />
                         )}
@@ -890,7 +616,7 @@ export function RealTimeStockTable({
                     <th className="py-3 px-4 font-semibold text-right sticky-action-col">Aksi</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                <tbody className="divide-y divide-slate-100">
                   {pagedStock.items.map((p) => {
                     const total =
                       selectedWh === 'ALL'
@@ -911,9 +637,7 @@ export function RealTimeStockTable({
                       <tr
                         key={p.id}
                         className={
-                          stockSelection.isSelected(p.id)
-                            ? 'bg-[#F0F6FC] dark:bg-[#13294B]'
-                            : 'hover:bg-slate-50/70 dark:hover:bg-[#112240]/70'
+                          stockSelection.isSelected(p.id) ? 'bg-[#F0F6FC]' : 'hover:bg-slate-50/70'
                         }
                       >
                         <td className="py-2.5 pl-4 pr-2">
@@ -924,13 +648,11 @@ export function RealTimeStockTable({
                           />
                         </td>
                         <td className="py-2.5 px-4">
-                          <div className="font-medium text-slate-900 dark:text-slate-100">
-                            {p.name}
-                          </div>
-                          <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                          <div className="font-medium text-slate-900">{p.name}</div>
+                          <div className="text-[11px] font-mono text-slate-500">
                             {p.sku} · {p.uomCode}
                             {p.brand ? ` · ${p.brand}` : ''} ·{' '}
-                            <span className="text-[#154C7E] dark:text-sky-300 font-semibold">
+                            <span className="text-[#154C7E] font-semibold">
                               {(p.valuationMethod || 'MOVING_AVERAGE') === 'FIFO' ? 'FIFO' : 'AVG'}
                             </span>
                           </div>
@@ -943,25 +665,23 @@ export function RealTimeStockTable({
                         <td className="py-2.5 px-3 text-right font-mono tabular-nums font-semibold">
                           {total}
                         </td>
-                        <td className="py-2.5 px-3 text-right font-mono tabular-nums text-amber-700 dark:text-amber-300">
+                        <td className="py-2.5 px-3 text-right font-mono tabular-nums text-amber-700">
                           {reserved}
                         </td>
                         <td
                           className={cn(
                             'py-2.5 px-3 text-right font-mono tabular-nums font-bold',
-                            atp > 0
-                              ? 'text-emerald-700 dark:text-emerald-300'
-                              : 'text-slate-400 dark:text-slate-500'
+                            atp > 0 ? 'text-emerald-700' : 'text-slate-400'
                           )}
                         >
                           {atp}
                         </td>
-                        <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#0B1B3A] dark:text-slate-100">
+                        <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#0B1B3A]">
                           {formatCurrency(hppUnitIdr, 'IDR')}
                         </td>
-                        <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                        <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-500">
                           {isIndent ? (
-                            <span className="font-sans text-[11px] text-slate-500 dark:text-slate-400">
+                            <span className="font-sans text-[11px] text-slate-500">
                               Indent ({leadDays} hr)
                             </span>
                           ) : (

@@ -27,7 +27,6 @@ import type {
   ChartAccount,
   JournalEntryType,
 } from '../../../models/types';
-import { logger } from '../../../utils/logger';
 import { sanitizeIntegerDigits, type DraftJournalLine } from './accountingShared';
 
 export interface JournalEntryFormProps {
@@ -161,7 +160,7 @@ export function JournalEntryForm({
                 onOpenChange(false);
               }
             } catch (err) {
-              logger.error('Error posting journal:', err);
+              console.error('Error posting journal:', err);
               toast.error('Terjadi kesalahan saat memposting jurnal.');
             } finally {
               setJrnSaving(false);

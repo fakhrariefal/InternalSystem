@@ -75,23 +75,23 @@ export function EmptyState({
       role="status"
       aria-label={resolvedTitle}
       className={cn(
-        'flex flex-col items-center justify-center text-center px-5 py-10 sm:py-12 rounded-xl border border-dashed border-slate-200/90 dark:border-slate-700/90 bg-gradient-to-b from-slate-50/70 to-white dark:from-[#10213F]/70 dark:to-[#0D1A33]',
+        'flex flex-col items-center justify-center text-center px-5 py-10 sm:py-12 rounded-xl border border-dashed border-slate-200/90 bg-gradient-to-b from-slate-50/70 to-white',
         className
       )}
     >
       {icon && (
         <div
           aria-hidden="true"
-          className="mb-3.5 flex h-12 w-12 items-center justify-center rounded-xl border border-[#BFD9EF]/80 dark:border-sky-800/70 bg-[#EBF3FA] dark:bg-sky-950/50 text-[#1B5E99] dark:text-[#D9AA32] shadow-2xs"
+          className="mb-3.5 flex h-12 w-12 items-center justify-center rounded-xl border border-[#BFD9EF]/80 bg-[#EBF3FA] text-[#1B5E99] shadow-2xs"
         >
           {icon}
         </div>
       )}
-      <h4 className="text-sm sm:text-[15px] font-bold tracking-tight text-[#0B1B3A] dark:text-slate-100">
+      <h4 className="text-sm sm:text-[15px] font-bold tracking-tight text-[#0B1B3A]">
         {resolvedTitle}
       </h4>
       {resolvedDescription && (
-        <p className="mt-1.5 max-w-md text-xs sm:text-sm text-slate-500 dark:text-slate-400 leading-relaxed">
+        <p className="mt-1.5 max-w-md text-xs sm:text-sm text-slate-500 leading-relaxed">
           {resolvedDescription}
         </p>
       )}

@@ -60,21 +60,19 @@ export function LoginView({
   };
 
   return (
-    <div className="min-h-dvh flex flex-col bg-[#F4F7FB] dark:bg-[#060E1F] text-[#0B1B3A] dark:text-slate-100 relative overflow-x-hidden">
+    <div className="min-h-dvh flex flex-col bg-[#F4F7FB] text-[#0B1B3A] relative overflow-x-hidden">
       {/* Subtle top corporate hairline */}
-      <div className="h-1 w-full bg-[#0B1B3A] dark:bg-[#1B5E99]" />
+      <div className="h-1 w-full bg-[#0B1B3A]" />
 
       {/* Minimal Top Bar with Language Switcher */}
       <header className="w-full max-w-5xl mx-auto px-4 sm:px-6 pt-4 sm:pt-6 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
-          <div className="rounded bg-white px-1.5 py-0.5 shadow-2xs">
-            <img
-              src="/assets/aistudio/image_adf18c6a.png"
-              alt="DQH"
-              referrerPolicy="no-referrer"
-              className="h-5 w-auto object-contain"
-            />
-          </div>
+        <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
+          <img
+            src="/assets/aistudio/image_adf18c6a.png"
+            alt="DQH"
+            referrerPolicy="no-referrer"
+            className="h-5 w-auto object-contain"
+          />
           <span className="hidden sm:inline text-slate-400">·</span>
           <span className="hidden sm:inline">General Supplier ERP</span>
         </div>
@@ -82,7 +80,7 @@ export function LoginView({
         <div
           role="group"
           aria-label={tr('Pilih bahasa', 'Select language')}
-          className="inline-flex items-center gap-0.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1A33] p-0.5 shadow-2xs"
+          className="inline-flex items-center gap-0.5 rounded-lg border border-slate-200 bg-white p-0.5 shadow-2xs"
         >
           <Languages className="h-3.5 w-3.5 text-slate-400 ml-2 mr-1" aria-hidden="true" />
           {(['id', 'en'] as const).map((code) => (
@@ -93,8 +91,8 @@ export function LoginView({
               className={cn(
                 'min-h-[32px] px-2.5 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer',
                 lang === code
-                  ? 'bg-[#0B1B3A] dark:bg-[#D9AA32] text-white dark:text-[#0B1B3A]'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-[#0B1B3A] dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-800'
+                  ? 'bg-[#0B1B3A] text-white'
+                  : 'text-slate-600 hover:text-[#0B1B3A] hover:bg-slate-50'
               )}
             >
               {code.toUpperCase()}
@@ -106,31 +104,29 @@ export function LoginView({
       {/* Centered Single-Focus Login Card */}
       <main className="flex-1 flex items-center justify-center px-4 py-8 sm:py-10">
         <div className="w-full max-w-[440px]">
-          <div className="rounded-2xl border border-slate-200/90 dark:border-slate-700/80 bg-white dark:bg-[#0D1A33] shadow-[0_12px_36px_-12px_rgba(11,27,58,0.12)] overflow-hidden">
+          <div className="rounded-2xl border border-slate-200/90 bg-white shadow-[0_12px_36px_-12px_rgba(11,27,58,0.12)] overflow-hidden">
             {/* Subtle Gold-to-Navy Accent Bar */}
             <div className="h-[3px] w-full bg-gradient-to-r from-[#0B1B3A] via-[#1B5E99] to-[#D9AA32]" />
 
             <div className="p-6 sm:p-8 space-y-5">
               {/* Brand Logo */}
               <div className="flex justify-center pt-1">
-                <div className="rounded-lg bg-white px-3 py-1.5">
-                  <img
-                    src="/assets/aistudio/image_21c89ab0.png"
-                    alt="PT Domestiq Hub Indonesia"
-                    referrerPolicy="no-referrer"
-                    className="h-10 sm:h-11 w-auto max-w-full object-contain"
-                  />
-                </div>
+                <img
+                  src="/assets/aistudio/image_21c89ab0.png"
+                  alt="PT Domestiq Hub Indonesia"
+                  referrerPolicy="no-referrer"
+                  className="h-10 sm:h-11 w-auto max-w-full object-contain"
+                />
               </div>
 
               {/* Heading */}
               <div className="text-center space-y-1">
-                <h1 className="text-xl sm:text-[22px] font-bold tracking-tight text-[#0B1B3A] dark:text-slate-100">
+                <h1 className="text-xl sm:text-[22px] font-bold tracking-tight text-[#0B1B3A]">
                   {forgotMode
                     ? tr('Atur Ulang Kata Sandi', 'Reset Password')
                     : tr('Portal Internal ERP', 'Internal ERP Portal')}
                 </h1>
-                <p className="text-xs sm:text-[13px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                <p className="text-xs sm:text-[13px] text-slate-500 leading-relaxed">
                   {forgotMode
                     ? tr(
                         'Masukkan email perusahaan terdaftar untuk menerima tautan atur ulang kata sandi.',
@@ -147,7 +143,7 @@ export function LoginView({
               {error && (
                 <div
                   role="alert"
-                  className="rounded-lg border border-red-200 dark:border-red-900 bg-red-50/90 dark:bg-red-950/40 px-3.5 py-2.5 text-xs text-red-700 dark:text-red-300 leading-relaxed"
+                  className="rounded-lg border border-red-200 bg-red-50/90 px-3.5 py-2.5 text-xs text-red-700 leading-relaxed"
                 >
                   {error}
                 </div>
@@ -156,7 +152,7 @@ export function LoginView({
               {infoMessage && (
                 <div
                   role="status"
-                  className="rounded-lg border border-emerald-200 dark:border-emerald-900 bg-emerald-50/90 dark:bg-emerald-950/40 px-3.5 py-2.5 text-xs text-emerald-800 dark:text-emerald-300 leading-relaxed"
+                  className="rounded-lg border border-emerald-200 bg-emerald-50/90 px-3.5 py-2.5 text-xs text-emerald-800 leading-relaxed"
                 >
                   {infoMessage}
                 </div>
@@ -165,7 +161,7 @@ export function LoginView({
               {/* Email / Password or Reset Password Form */}
               <form onSubmit={handleSubmit} className="space-y-3.5">
                 <div className="space-y-1">
-                  <label htmlFor="auth-email" className="block text-xs font-semibold text-[#0B1B3A] dark:text-slate-200">
+                  <label htmlFor="auth-email" className="block text-xs font-semibold text-[#0B1B3A]">
                     {tr('Email Perusahaan', 'Corporate Email')}
                   </label>
                   <input
@@ -176,21 +172,21 @@ export function LoginView({
                     placeholder="nama@perusahaan.co.id"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="w-full min-h-[42px] rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#10213F] px-3 text-sm text-[#0B1B3A] dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#1B5E99]"
+                    className="w-full min-h-[42px] rounded-lg border border-slate-200 bg-white px-3 text-sm text-[#0B1B3A] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#1B5E99]"
                   />
                 </div>
 
                 {!forgotMode && (
                   <div className="space-y-1">
                     <div className="flex items-center justify-between gap-2">
-                      <label htmlFor="auth-password" className="block text-xs font-semibold text-[#0B1B3A] dark:text-slate-200">
+                      <label htmlFor="auth-password" className="block text-xs font-semibold text-[#0B1B3A]">
                         {tr('Kata Sandi', 'Password')}
                       </label>
                       {onResetPassword && (
                         <button
                           type="button"
                           onClick={() => setForgotMode(true)}
-                          className="text-xs font-semibold text-[#1B5E99] dark:text-sky-400 hover:underline cursor-pointer"
+                          className="text-xs font-semibold text-[#1B5E99] hover:underline cursor-pointer"
                         >
                           {tr('Lupa Kata Sandi?', 'Forgot Password?')}
                         </button>
@@ -205,7 +201,7 @@ export function LoginView({
                       placeholder={tr('Minimal 6 karakter', 'Minimum 6 characters')}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      className="w-full min-h-[42px] rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#10213F] px-3 text-sm text-[#0B1B3A] dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#1B5E99]"
+                      className="w-full min-h-[42px] rounded-lg border border-slate-200 bg-white px-3 text-sm text-[#0B1B3A] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#1B5E99]"
                     />
                   </div>
                 )}
@@ -215,7 +211,7 @@ export function LoginView({
                   disabled={busy}
                   className={cn(
                     'w-full min-h-[46px] px-4 py-2.5 rounded-xl font-semibold text-sm',
-                    'bg-[#0B1B3A] dark:bg-[#D9AA32] text-white dark:text-[#0B1B3A] hover:bg-[#13284F] dark:hover:bg-[#E4B844] active:bg-[#08142B]',
+                    'bg-[#0B1B3A] text-white hover:bg-[#13284F] active:bg-[#08142B]',
                     'transition-colors flex items-center justify-center gap-2 cursor-pointer',
                     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B5E99] focus-visible:ring-offset-2',
                     'disabled:opacity-60 disabled:cursor-not-allowed'
@@ -235,7 +231,7 @@ export function LoginView({
                   <button
                     type="button"
                     onClick={() => setForgotMode(false)}
-                    className="w-full py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-[#0B1B3A] dark:hover:text-white cursor-pointer"
+                    className="w-full py-2 text-xs font-semibold text-slate-600 hover:text-[#0B1B3A] cursor-pointer"
                   >
                     {tr('Kembali ke Halaman Login', 'Back to Sign In')}
                   </button>
@@ -245,11 +241,11 @@ export function LoginView({
               {!forgotMode && onGoogleLogin && (
                 <>
                   <div className="relative flex items-center py-0.5">
-                    <div className="flex-grow border-t border-slate-200 dark:border-slate-700" />
+                    <div className="flex-grow border-t border-slate-200" />
                     <span className="mx-3 shrink text-[11px] font-medium text-slate-400 uppercase">
                       {tr('atau', 'or')}
                     </span>
-                    <div className="flex-grow border-t border-slate-200 dark:border-slate-700" />
+                    <div className="flex-grow border-t border-slate-200" />
                   </div>
 
                   <button
@@ -258,7 +254,7 @@ export function LoginView({
                     disabled={busy}
                     className={cn(
                       'w-full min-h-[42px] px-4 py-2 rounded-xl font-semibold text-xs',
-                      'border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#10213F] text-[#0B1B3A] dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800',
+                      'border border-slate-200 bg-white text-[#0B1B3A] hover:bg-slate-50',
                       'transition-colors flex items-center justify-center gap-2.5 cursor-pointer',
                       'disabled:opacity-60 disabled:cursor-not-allowed'
                     )}
@@ -270,8 +266,8 @@ export function LoginView({
               )}
 
               {/* Calm Single-Line Access Note */}
-              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-start gap-2 text-[11.5px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                <Lock className="h-3.5 w-3.5 text-[#1B5E99] dark:text-sky-400 shrink-0 mt-0.5" aria-hidden="true" />
+              <div className="pt-3 border-t border-slate-100 flex items-start gap-2 text-[11.5px] text-slate-500 leading-relaxed">
+                <Lock className="h-3.5 w-3.5 text-[#1B5E99] shrink-0 mt-0.5" aria-hidden="true" />
                 <span>
                   {tr(
                     'Otentikasi & isolasi data multi-tenant diamankan melalui Supabase Auth + Row Level Security (RBAC 8-Role).',
@@ -285,7 +281,7 @@ export function LoginView({
       </main>
 
       {/* Quiet Footer */}
-      <footer className="pb-5 px-4 text-center text-[11px] text-slate-400 dark:text-slate-500">
+      <footer className="pb-5 px-4 text-center text-[11px] text-slate-400">
         © {new Date().getFullYear()} PT Domestiq Hub Indonesia · Internal Procurement, Inventory &amp; Accounting
       </footer>
     </div>

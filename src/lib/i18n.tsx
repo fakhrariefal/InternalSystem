@@ -81,7 +81,6 @@ export const MODULE_LABELS: Record<
   { id: string; en: string; shortId: string; shortEn: string }
 > = {
   dashboard: { id: 'Beranda Eksekutif', en: 'Executive Dashboard', shortId: 'Beranda', shortEn: 'Home' },
-  action_center: { id: 'Perlu Tindakan Saya', en: 'My Action Items', shortId: 'Tindakan', shortEn: 'Actions' },
   master: { id: 'Master Data', en: 'Master Data', shortId: 'Master', shortEn: 'Master' },
   catalog: { id: 'E-Katalog', en: 'E-Catalog', shortId: 'Katalog', shortEn: 'Catalog' },
   purchasing: { id: 'Purchase Order', en: 'Purchase Orders', shortId: 'PO', shortEn: 'PO' },

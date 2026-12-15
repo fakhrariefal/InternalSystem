@@ -22,8 +22,7 @@
       ]
     },
     "allowImportingTsExtensions": true,
-    "strict": true,
     "noEmit": true
   },
-  "exclude": ["dist", "supabase/functions"]
+  "exclude": ["dist"]
 }

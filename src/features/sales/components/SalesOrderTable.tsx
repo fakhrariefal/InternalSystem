@@ -7,12 +7,10 @@ import {
   RotateCcw,
   Search,
   ShoppingBag,
-  SlidersHorizontal,
   Trash2,
   Truck,
   X,
 } from 'lucide-react';
-import { useState } from 'react';
 import { BulkActionBar, SelectCheckbox } from '../../../components/ui/BulkActions';
 import {
   DensityToggleButton,
@@ -25,8 +23,6 @@ import {
   Card,
   CardContent,
   Input,
-  Label,
-  MobileBottomSheet,
   NativeSelect,
   StatusLabel,
 } from '../../../components/ui/primitives';
@@ -61,13 +57,6 @@ const SO_STATUS_FILTER_OPTIONS = [
   { value: 'Invoiced', labelId: 'Invoiced (Sudah Ditagih)', labelEn: 'Invoiced' },
   { value: 'Closed', labelId: 'Closed (Selesai)', labelEn: 'Closed' },
 ];
-
-const PERIOD_LABELS: Record<TablePeriodPreset, { id: string; en: string }> = {
-  all: { id: 'Semua', en: 'All' },
-  month: { id: 'Bulan Ini', en: 'This Month' },
-  '30d': { id: '30 Hari', en: '30 Days' },
-  '90d': { id: '90 Hari', en: '90 Days' },
-};
 
 export interface SalesOrderTableProps {
   soSearch?: string;
@@ -137,8 +126,6 @@ export function SalesOrderTable({
   onResetFilter,
 }: SalesOrderTableProps) {
   const { tr } = useI18n();
-  const [filterSheetOpen, setFilterSheetOpen] = useState(false);
-
   const isFiltered =
     hasActiveFilter ??
     (soPeriod !== 'all' || soStatusFilter !== 'ALL' || Boolean(soSearch.trim()));
@@ -152,23 +139,6 @@ export function SalesOrderTable({
     onSoStatusFilterChange?.('ALL');
     onSoPeriodChange('all');
   };
-
-  const activeFilterChips: Array<{ id: string; label: string; onRemove: () => void }> = [];
-  if (soStatusFilter !== 'ALL' && onSoStatusFilterChange) {
-    const matchedOpt = SO_STATUS_FILTER_OPTIONS.find((o) => o.value === soStatusFilter);
-    activeFilterChips.push({
-      id: 'status',
-      label: `${tr('Status', 'Status')}: ${matchedOpt ? tr(matchedOpt.labelId, matchedOpt.labelEn) : soStatusFilter}`,
-      onRemove: () => onSoStatusFilterChange('ALL'),
-    });
-  }
-  if (soPeriod !== 'all') {
-    activeFilterChips.push({
-      id: 'period',
-      label: `${tr('Periode', 'Period')}: ${tr(PERIOD_LABELS[soPeriod].id, PERIOD_LABELS[soPeriod].en)}`,
-      onRemove: () => onSoPeriodChange('all'),
-    });
-  }
 
   const salesEmptyState = (
     <EmptyState
@@ -223,157 +193,45 @@ export function SalesOrderTable({
     <>
       <div
         data-testid="sales-table-toolbar"
-        className="bg-white dark:bg-[#0D1B35] border border-slate-200 dark:border-slate-700/80 rounded-xl p-3 sm:p-4 space-y-2.5"
+        className="bg-white border border-slate-200 rounded-xl p-3 sm:p-4 flex flex-col xl:flex-row xl:items-center justify-between gap-3"
       >
-        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-0">
-            <div className="flex items-center gap-2 w-full sm:w-auto flex-1 md:flex-initial">
-              {onSoSearchChange && (
-                <div className="relative flex-1 sm:w-60 xl:w-64">
-                  <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <Input
-                    aria-label={tr(
-                      'Cari Sales Order (No. SO, customer, invoice, gudang)',
-                      'Search Sales Orders (SO No., customer, invoice, warehouse)'
-                    )}
-                    placeholder={tr(
-                      'Cari No. SO, customer, gudang...',
-                      'Search SO No., customer, warehouse...'
-                    )}
-                    value={soSearch}
-                    onChange={(e) => onSoSearchChange(e.target.value)}
-                    className="pl-9 pr-8 h-10 md:h-9 min-h-[40px] md:min-h-[36px]"
-                  />
-                  {soSearch.trim() !== '' && (
-                    <button
-                      type="button"
-                      aria-label={tr('Hapus pencarian Sales Order', 'Clear Sales Order search')}
-                      onClick={() => onSoSearchChange('')}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  )}
-                </div>
-              )}
-
-              {/* Mobile Single Filter Button */}
-              <Button
-                type="button"
-                variant={activeFilterChips.length > 0 ? 'accent' : 'outline'}
-                size="sm"
-                data-testid="sales-mobile-filter-btn"
-                onClick={() => setFilterSheetOpen(true)}
-                className="md:hidden min-h-[40px] px-3 shrink-0"
-              >
-                <SlidersHorizontal className="h-4 w-4" />
-                <span>{tr('Filter', 'Filters')}</span>
-                {activeFilterChips.length > 0 && (
-                  <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-[#D9AA32] text-[#0B1B3A] text-[10px] font-bold font-mono tabular-nums">
-                    {activeFilterChips.length}
-                  </span>
+        <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-0">
+          {onSoSearchChange && (
+            <div className="relative w-full sm:w-60 xl:w-64">
+              <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Input
+                aria-label={tr(
+                  'Cari Sales Order (No. SO, customer, invoice, gudang)',
+                  'Search Sales Orders (SO No., customer, invoice, warehouse)'
                 )}
-              </Button>
-            </div>
-
-            {onSoStatusFilterChange && (
-              <div className="hidden md:block w-44 xl:w-48">
-                <NativeSelect
-                  aria-label={tr('Filter status Sales Order', 'Filter Sales Order status')}
-                  value={soStatusFilter}
-                  onChange={(e) => onSoStatusFilterChange(e.target.value)}
-                  className="h-9 min-h-[36px] md:min-h-[36px] text-xs font-medium bg-[#F8FAFC] dark:bg-[#10213F]"
+                placeholder={tr(
+                  'Cari No. SO, customer, gudang...',
+                  'Search SO No., customer, warehouse...'
+                )}
+                value={soSearch}
+                onChange={(e) => onSoSearchChange(e.target.value)}
+                className="pl-9 pr-8 h-9 min-h-[36px] md:min-h-[36px]"
+              />
+              {soSearch.trim() !== '' && (
+                <button
+                  type="button"
+                  aria-label={tr('Hapus pencarian Sales Order', 'Clear Sales Order search')}
+                  onClick={() => onSoSearchChange('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
                 >
-                  {SO_STATUS_FILTER_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {tr(opt.labelId, opt.labelEn)}
-                    </option>
-                  ))}
-                </NativeSelect>
-              </div>
-            )}
-
-            <div className="hidden md:flex">
-              <PeriodFilterChips value={soPeriod} onChange={onSoPeriodChange} />
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
             </div>
-          </div>
+          )}
 
-          <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
-            <DensityToggleButton />
-            {canCreate && onCreateSo && (
-              <Button type="button" variant="accent" size="sm" onClick={onCreateSo}>
-                <Plus className="h-4 w-4" />
-                {tr('Buat Sales Order', 'Create Sales Order')}
-              </Button>
-            )}
-          </div>
-        </div>
-
-        {/* Active Filter Chips directly below search bar */}
-        {activeFilterChips.length > 0 && (
-          <div
-            data-testid="sales-active-filter-chips"
-            className="flex flex-wrap items-center gap-1.5"
-          >
-            {activeFilterChips.map((chip) => (
-              <button
-                key={chip.id}
-                type="button"
-                onClick={chip.onRemove}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#BFD9EF] dark:border-sky-700/80 bg-[#EBF3FA] dark:bg-sky-950/60 px-2.5 py-1 text-[11px] font-medium text-[#0B1B3A] dark:text-sky-100 hover:bg-[#dcebf7] dark:hover:bg-sky-900/70 transition-colors cursor-pointer"
-              >
-                <span>{chip.label}</span>
-                <X className="h-3 w-3 text-[#1B5E99] dark:text-sky-300" aria-hidden="true" />
-              </button>
-            ))}
-            {activeFilterChips.length > 1 && (
-              <button
-                type="button"
-                onClick={handleReset}
-                className="text-[11px] font-semibold text-[#1B5E99] dark:text-[#D9AA32] hover:underline px-1.5 py-1 cursor-pointer"
-              >
-                {tr('Reset semua', 'Reset all')}
-              </button>
-            )}
-          </div>
-        )}
-      </div>
-
-      <MobileBottomSheet
-        open={filterSheetOpen}
-        onOpenChange={setFilterSheetOpen}
-        title={tr('Filter Sales Order', 'Sales Order Filters')}
-        description={tr(
-          'Saring daftar Sales Order berdasarkan status dokumen dan rentang periode.',
-          'Filter Sales Orders by document status and date range.'
-        )}
-        footer={
-          <div className="grid grid-cols-2 gap-2 w-full">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                handleReset();
-                setFilterSheetOpen(false);
-              }}
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              {tr('Reset Filter', 'Reset Filters')}
-            </Button>
-            <Button type="button" variant="accent" onClick={() => setFilterSheetOpen(false)}>
-              {tr('Terapkan', 'Apply')} ({filteredSos.length})
-            </Button>
-          </div>
-        }
-      >
-        <div className="space-y-4">
           {onSoStatusFilterChange && (
-            <div className="space-y-1">
-              <Label htmlFor="m-so-status">{tr('Status Sales Order', 'Sales Order Status')}</Label>
+            <div className="w-full sm:w-44 xl:w-48">
               <NativeSelect
-                id="m-so-status"
+                aria-label={tr('Filter status Sales Order', 'Filter Sales Order status')}
                 value={soStatusFilter}
                 onChange={(e) => onSoStatusFilterChange(e.target.value)}
+                className="h-9 min-h-[36px] md:min-h-[36px] text-xs font-medium bg-[#F8FAFC]"
               >
                 {SO_STATUS_FILTER_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -383,23 +241,31 @@ export function SalesOrderTable({
               </NativeSelect>
             </div>
           )}
-          <div className="space-y-1.5">
-            <Label>{tr('Periode Transaksi', 'Transaction Period')}</Label>
-            <PeriodFilterChips value={soPeriod} onChange={onSoPeriodChange} />
-          </div>
+
+          <PeriodFilterChips value={soPeriod} onChange={onSoPeriodChange} />
         </div>
-      </MobileBottomSheet>
+
+        <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
+          <DensityToggleButton />
+          {canCreate && onCreateSo && (
+            <Button type="button" variant="accent" size="sm" onClick={onCreateSo}>
+              <Plus className="h-4 w-4" />
+              {tr('Buat Sales Order', 'Create Sales Order')}
+            </Button>
+          )}
+        </div>
+      </div>
 
       {filteredSos.length > 0 && (
         <div className="flex items-center justify-between gap-2 md:hidden px-1">
-          <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
+          <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
             <SelectCheckbox
               checked={soSelection.allVisibleSelected}
               indeterminate={soSelection.someVisibleSelected}
               onChange={soSelection.toggleAllVisible}
               ariaLabel="Pilih semua Sales Order"
             />
-            <span>{tr('Pilih Semua', 'Select All')} ({filteredSos.length})</span>
+            <span>Pilih Semua ({filteredSos.length})</span>
           </label>
         </div>
       )}
@@ -462,11 +328,7 @@ export function SalesOrderTable({
             return (
               <Card
                 key={`m_so_${so.id}`}
-                className={
-                  soSelection.isSelected(so.id)
-                    ? 'border-[#1B5E99] bg-[#F4F8FC] dark:bg-sky-950/30'
-                    : ''
-                }
+                className={soSelection.isSelected(so.id) ? 'border-[#1B5E99] bg-[#F4F8FC]' : ''}
               >
                 <CardContent className="p-4 space-y-3 text-xs">
                   <div className="flex items-start justify-between gap-2">
@@ -478,10 +340,10 @@ export function SalesOrderTable({
                         className="mt-0.5"
                       />
                       <div className="min-w-0">
-                        <div className="font-mono font-bold text-[#0B1B3A] dark:text-slate-100 text-sm">
+                        <div className="font-mono font-bold text-[#0B1B3A] text-sm">
                           {so.soNumber}
                         </div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                        <div className="text-[11px] text-slate-500">
                           {so.invoiceNumber
                             ? `Inv: ${so.invoiceNumber}`
                             : `${so.items.length} item`}{' '}
@@ -493,17 +355,13 @@ export function SalesOrderTable({
                   </div>
 
                   <div className="space-y-1">
-                    <div className="font-semibold text-[#0B1B3A] dark:text-slate-100">
-                      {so.customerName}
-                    </div>
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                      {tr('Gudang', 'Warehouse')}: {so.warehouseName}
-                    </div>
+                    <div className="font-semibold text-[#0B1B3A]">{so.customerName}</div>
+                    <div className="text-[11px] text-slate-500">Gudang: {so.warehouseName}</div>
                   </div>
 
-                  <div className="flex items-center justify-between rounded-lg bg-[#F4F7FB] dark:bg-[#0D1A33] px-3 py-2.5">
-                    <span className="text-[11px] text-slate-500 dark:text-slate-400">Total Order</span>
-                    <span className="font-mono tabular-nums font-bold text-[#0B1B3A] dark:text-slate-100 text-sm">
+                  <div className="flex items-center justify-between rounded-lg bg-[#F4F7FB] px-3 py-2.5">
+                    <span className="text-[11px] text-slate-500">Total Order</span>
+                    <span className="font-mono tabular-nums font-bold text-[#0B1B3A] text-sm">
                       {formatCurrency(so.totalAmount, so.currency)}
                     </span>
                   </div>
@@ -531,7 +389,7 @@ export function SalesOrderTable({
                     )}
                   </div>
 
-                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100 dark:border-slate-800">
+                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <Button
                         type="button"
@@ -552,7 +410,7 @@ export function SalesOrderTable({
                           aria-label={`Duplikat SO ${so.soNumber}`}
                           onClick={() => onCloneDraft('so', so.id)}
                         >
-                          <Copy className="h-3.5 w-3.5 text-[#1B5E99] dark:text-sky-400" />
+                          <Copy className="h-3.5 w-3.5 text-[#1B5E99]" />
                           Duplikat
                         </Button>
                       )}
@@ -570,7 +428,7 @@ export function SalesOrderTable({
                           );
                         }}
                       >
-                        <Printer className="h-3.5 w-3.5 text-[#0B1B3A] dark:text-slate-200" />
+                        <Printer className="h-3.5 w-3.5 text-[#0B1B3A]" />
                         Preview SO
                       </Button>
                       <Button
@@ -598,7 +456,7 @@ export function SalesOrderTable({
                         size="sm"
                         aria-label={`Hapus SO ${so.soNumber}`}
                         onClick={() => onRequestDeleteSo(so)}
-                        className="text-red-600 dark:text-red-400 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/40"
+                        className="text-red-600 hover:text-red-700 hover:bg-red-50"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                         Hapus
@@ -629,7 +487,7 @@ export function SalesOrderTable({
       <Card className="hidden md:block">
         <div className="max-h-[500px] overflow-auto erp-table-scroll">
           <table className="w-full text-left text-xs">
-            <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-[#10213F] text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700">
+            <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 border-b border-slate-200">
               <tr>
                 <th className="py-3 pl-4 pr-2 w-10">
                   <SelectCheckbox
@@ -648,7 +506,7 @@ export function SalesOrderTable({
                 <th className="py-3 px-4 font-semibold text-right sticky-action-col">Aksi</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+            <tbody className="divide-y divide-slate-100">
               {pagedSos.items.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="p-4">
@@ -660,9 +518,7 @@ export function SalesOrderTable({
                   <tr
                     key={so.id}
                     className={
-                      soSelection.isSelected(so.id)
-                        ? 'bg-[#F0F6FC] dark:bg-sky-950/35'
-                        : 'hover:bg-slate-50/70 dark:hover:bg-white/5'
+                      soSelection.isSelected(so.id) ? 'bg-[#F0F6FC]' : 'hover:bg-slate-50/70'
                     }
                   >
                     <td className="py-3 pl-4 pr-2">
@@ -673,25 +529,19 @@ export function SalesOrderTable({
                       />
                     </td>
                     <td className="py-3 px-4">
-                      <div className="font-mono font-semibold text-slate-900 dark:text-slate-100">
-                        {so.soNumber}
-                      </div>
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                      <div className="font-mono font-semibold text-slate-900">{so.soNumber}</div>
+                      <div className="text-[11px] text-slate-500">
                         {so.invoiceNumber
                           ? `Invoice: ${so.invoiceNumber}`
                           : `${so.items.length} item`}
                       </div>
                     </td>
-                    <td className="py-3 px-3 font-medium text-slate-800 dark:text-slate-200">
-                      {so.customerName}
-                    </td>
-                    <td className="py-3 px-3 text-slate-600 dark:text-slate-300">
-                      {so.warehouseName}
-                    </td>
-                    <td className="py-3 px-3 font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                    <td className="py-3 px-3 font-medium text-slate-800">{so.customerName}</td>
+                    <td className="py-3 px-3 text-slate-600">{so.warehouseName}</td>
+                    <td className="py-3 px-3 font-mono tabular-nums text-slate-600">
                       {so.dueDate || '-'}
                     </td>
-                    <td className="py-3 px-3 text-right font-mono tabular-nums font-semibold text-[#0B1B3A] dark:text-slate-100">
+                    <td className="py-3 px-3 text-right font-mono tabular-nums font-semibold">
                       {formatCurrency(so.totalAmount, so.currency)}
                     </td>
                     <td className="py-3 px-3">
@@ -717,7 +567,7 @@ export function SalesOrderTable({
                           aria-label={`Duplikat SO ${so.soNumber}`}
                           onClick={() => onCloneDraft('so', so.id)}
                         >
-                          <Copy className="h-3.5 w-3.5 text-[#1B5E99] dark:text-sky-400" />
+                          <Copy className="h-3.5 w-3.5 text-[#1B5E99]" />
                           Duplikat
                         </Button>
                       )}
@@ -735,7 +585,7 @@ export function SalesOrderTable({
                           );
                         }}
                       >
-                        <Printer className="h-3.5 w-3.5 text-[#0B1B3A] dark:text-slate-200" />
+                        <Printer className="h-3.5 w-3.5 text-[#0B1B3A]" />
                         SO
                       </Button>
                       <Button
@@ -782,7 +632,7 @@ export function SalesOrderTable({
                           size="sm"
                           aria-label={`Hapus SO ${so.soNumber}`}
                           onClick={() => onRequestDeleteSo(so)}
-                          className="text-red-600 dark:text-red-400 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/40"
+                          className="text-red-600 hover:text-red-700 hover:bg-red-50"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </Button>

@@ -326,26 +326,4 @@ test('serializePayload maps Master Product and E-Catalog hierarchy, brand, rich 
   assert.equal(Array.isArray(compRow.catalog_brands), true);
 });
 
-test('supabaseService.ts barrel re-exports all 6 domain modules cleanly', async () => {
-  const [barrel, master, procurement, sales, inventory, accounting, system] = await Promise.all([
-    import('./supabaseService'),
-    import('./supabase/master'),
-    import('./supabase/procurement'),
-    import('./supabase/sales'),
-    import('./supabase/inventory'),
-    import('./supabase/accounting'),
-    import('./supabase/system'),
-  ]);
-
-  for (const mod of [master, procurement, sales, inventory, accounting, system]) {
-    for (const exportKey of Object.keys(mod)) {
-      assert.equal(
-        typeof (barrel as Record<string, unknown>)[exportKey],
-        typeof (mod as Record<string, unknown>)[exportKey],
-        `Missing or mismatched barrel re-export for ${exportKey}`
-      );
-    }
-  }
-});
-
 

@@ -133,7 +133,7 @@ export function AccountingPeriodManager({
         <CardContent className="space-y-4">
           {canClosePeriod && (
             <form
-              className="space-y-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-[#F4F7FB] dark:bg-[#10213F] p-3.5"
+              className="space-y-3 rounded-xl border border-slate-200 bg-[#F4F7FB] p-3.5"
               onSubmit={async (e) => {
                 e.preventDefault();
                 setPpBusy(true);
@@ -236,276 +236,148 @@ export function AccountingPeriodManager({
           )}
 
           {sortedPostingPeriods.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-slate-200 dark:border-slate-700 p-6 text-center text-xs text-slate-500 dark:text-slate-400">
+            <div className="rounded-lg border border-dashed border-slate-200 p-6 text-center text-xs text-slate-500">
               Belum ada Posting Period terdaftar. Tambahkan periode bulanan di atas untuk mengaktifkan kontrol tanggal posting.
             </div>
           ) : (
-            <>
-              {/* Mobile Posting Periods Cards */}
-              <div className="space-y-2.5 md:hidden">
-                {sortedPostingPeriods.map((period) => (
-                  <div
-                    key={`m_pp_${period.id}`}
-                    className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1A33] p-3.5 space-y-2.5 text-xs"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <div className="font-mono font-bold text-[#0B1B3A] dark:text-slate-100">
-                          {period.periodCode} · {period.periodName}
-                        </div>
-                        <div className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                          {period.startDate} s/d {period.endDate}
-                        </div>
-                      </div>
-                      <StatusLabel
-                        status={period.status}
-                        tone={getPostingPeriodTone(period.status)}
-                      />
-                    </div>
-                    {(period.notes || period.closedByName || period.lockedByName) && (
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                        <div>{period.notes || '-'}</div>
+            <div className="border border-slate-200 rounded-xl overflow-x-auto bg-white">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                  <tr>
+                    <th className="py-2.5 px-2.5 font-semibold whitespace-nowrap">Kode</th>
+                    <th className="py-2.5 px-2.5 font-semibold whitespace-nowrap">Nama Periode</th>
+                    <th className="py-2.5 px-2.5 font-semibold whitespace-nowrap">Rentang Tanggal</th>
+                    <th className="py-2.5 px-2.5 font-semibold whitespace-nowrap">Status</th>
+                    <th className="py-2.5 px-2.5 font-semibold">Audit &amp; Catatan</th>
+                    <th className="py-2.5 px-2.5 font-semibold text-right whitespace-nowrap">Aksi Periode</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {sortedPostingPeriods.map((period) => (
+                    <tr key={period.id} className="hover:bg-[#F4F7FB]">
+                      <td className="py-2.5 px-2.5 font-mono font-bold text-[#0B1B3A] whitespace-nowrap">
+                        {period.periodCode}
+                      </td>
+                      <td className="py-2.5 px-2.5 font-medium text-[#0B1B3A] whitespace-nowrap">
+                        {period.periodName}
+                      </td>
+                      <td className="py-2.5 px-2.5 font-mono tabular-nums text-slate-600 whitespace-nowrap">
+                        {period.startDate} s/d {period.endDate}
+                      </td>
+                      <td className="py-2.5 px-2.5 whitespace-nowrap">
+                        <StatusLabel
+                          status={period.status}
+                          tone={getPostingPeriodTone(period.status)}
+                        />
+                      </td>
+                      <td className="py-2.5 px-2.5 text-[11px] text-slate-500 max-w-[190px]">
+                        <div className="truncate">{period.notes || '-'}</div>
                         {(period.closedByName || period.lockedByName) && (
-                          <div className="text-[10px]">
+                          <div className="text-[10px] text-slate-400 truncate">
                             Oleh {period.closedByName || period.lockedByName} ·{' '}
                             {(period.closedAt || period.lockedAt || '').slice(0, 10)}
                           </div>
                         )}
-                      </div>
-                    )}
-                    <div className="flex flex-wrap items-center justify-end gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
-                      {canClosePeriod && period.status === 'Open' && (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800 hover:bg-amber-50 dark:hover:bg-amber-950/40"
-                          onClick={() => void onTransitionPostingPeriodStatus(period.id, 'Locked')}
-                        >
-                          <Lock className="h-3.5 w-3.5" />
-                          Kunci
-                        </Button>
-                      )}
-                      {canClosePeriod && period.status === 'Locked' && (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40"
-                          onClick={() =>
-                            void onTransitionPostingPeriodStatus(
-                              period.id,
-                              'Open',
-                              'Dibuka kembali untuk penyesuaian audit'
-                            )
-                          }
-                        >
-                          <Unlock className="h-3.5 w-3.5" />
-                          Buka
-                        </Button>
-                      )}
-                      {canClosePeriod &&
-                        period.status !== 'Closed' &&
-                        canTransitionPostingPeriodStatus(period.status, 'Closed') && (
-                          <Button
-                            type="button"
-                            variant="destructive"
-                            size="sm"
-                            onClick={() =>
-                              onRequestConfirm({
-                                title: `Tutup Permanen Periode ${period.periodCode}?`,
-                                description:
-                                  'Periode berstatus Closed akan mengunci permanen seluruh transaksi di rentang tanggal ini pada database trigger dan TIDAK DAPAT dibuka kembali.',
-                                confirmLabel: 'Ya, Tutup Permanen',
-                                tone: 'danger',
-                                onConfirm: async () => {
-                                  await onTransitionPostingPeriodStatus(
-                                    period.id,
-                                    'Closed',
-                                    period.notes || 'Tutup buku permanen'
-                                  );
-                                },
-                              })
-                            }
-                          >
-                            <ShieldCheck className="h-3.5 w-3.5" />
-                            Tutup Permanen
-                          </Button>
-                        )}
-                      {period.status === 'Closed' && (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-red-700 dark:text-red-400 px-2">
-                          <Lock className="h-3 w-3" />
-                          Permanen
-                        </span>
-                      )}
-                      {isDirektur && period.status !== 'Closed' && (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          aria-label={`Hapus periode ${period.periodCode}`}
-                          onClick={() =>
-                            onRequestConfirm({
-                              title: `Hapus Posting Period ${period.periodCode}?`,
-                              description:
-                                'Data periode posting ini akan dihapus permanen dari pengaturan tutup buku.',
-                              confirmLabel: 'Hapus',
-                              tone: 'danger',
-                              onConfirm: async () => {
-                                await onDeletePostingPeriod(period.id);
-                              },
-                            })
-                          }
-                          className="text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              {/* Desktop Posting Periods Table */}
-              <div className="hidden md:block border border-slate-200 dark:border-slate-700 rounded-xl overflow-x-auto bg-white dark:bg-[#0D1A33]">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-50 dark:bg-[#10213F] border-b border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300">
-                    <tr>
-                      <th className="py-2.5 px-2.5 font-semibold whitespace-nowrap">Kode</th>
-                      <th className="py-2.5 px-2.5 font-semibold whitespace-nowrap">Nama Periode</th>
-                      <th className="py-2.5 px-2.5 font-semibold whitespace-nowrap">Rentang Tanggal</th>
-                      <th className="py-2.5 px-2.5 font-semibold whitespace-nowrap">Status</th>
-                      <th className="py-2.5 px-2.5 font-semibold">Audit &amp; Catatan</th>
-                      <th className="py-2.5 px-2.5 font-semibold text-right whitespace-nowrap">Aksi Periode</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {sortedPostingPeriods.map((period) => (
-                      <tr key={period.id} className="hover:bg-[#F4F7FB] dark:hover:bg-white/5">
-                        <td className="py-2.5 px-2.5 font-mono font-bold text-[#0B1B3A] dark:text-slate-100 whitespace-nowrap">
-                          {period.periodCode}
-                        </td>
-                        <td className="py-2.5 px-2.5 font-medium text-[#0B1B3A] dark:text-slate-200 whitespace-nowrap">
-                          {period.periodName}
-                        </td>
-                        <td className="py-2.5 px-2.5 font-mono tabular-nums text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                          {period.startDate} s/d {period.endDate}
-                        </td>
-                        <td className="py-2.5 px-2.5 whitespace-nowrap">
-                          <StatusLabel
-                            status={period.status}
-                            tone={getPostingPeriodTone(period.status)}
-                          />
-                        </td>
-                        <td className="py-2.5 px-2.5 text-[11px] text-slate-500 dark:text-slate-400 max-w-[190px]">
-                          <div className="truncate">{period.notes || '-'}</div>
-                          {(period.closedByName || period.lockedByName) && (
-                            <div className="text-[10px] text-slate-400 truncate">
-                              Oleh {period.closedByName || period.lockedByName} ·{' '}
-                              {(period.closedAt || period.lockedAt || '').slice(0, 10)}
-                            </div>
+                      </td>
+                      <td className="py-2.5 px-2.5 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
+                          {canClosePeriod && period.status === 'Open' && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="text-amber-800 border-amber-200 hover:bg-amber-50"
+                              onClick={() =>
+                                void onTransitionPostingPeriodStatus(period.id, 'Locked')
+                              }
+                            >
+                              <Lock className="h-3.5 w-3.5" />
+                              Kunci
+                            </Button>
                           )}
-                        </td>
-                        <td className="py-2.5 px-2.5 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center gap-1.5">
-                            {canClosePeriod && period.status === 'Open' && (
+                          {canClosePeriod && period.status === 'Locked' && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="text-emerald-700 border-emerald-200 hover:bg-emerald-50"
+                              onClick={() =>
+                                void onTransitionPostingPeriodStatus(
+                                  period.id,
+                                  'Open',
+                                  'Dibuka kembali untuk penyesuaian audit'
+                                )
+                              }
+                            >
+                              <Unlock className="h-3.5 w-3.5" />
+                              Buka
+                            </Button>
+                          )}
+                          {canClosePeriod &&
+                            period.status !== 'Closed' &&
+                            canTransitionPostingPeriodStatus(period.status, 'Closed') && (
                               <Button
                                 type="button"
-                                variant="outline"
+                                variant="destructive"
                                 size="sm"
-                                className="text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800 hover:bg-amber-50 dark:hover:bg-amber-950/40"
-                                onClick={() =>
-                                  void onTransitionPostingPeriodStatus(period.id, 'Locked')
-                                }
-                              >
-                                <Lock className="h-3.5 w-3.5" />
-                                Kunci
-                              </Button>
-                            )}
-                            {canClosePeriod && period.status === 'Locked' && (
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                className="text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40"
-                                onClick={() =>
-                                  void onTransitionPostingPeriodStatus(
-                                    period.id,
-                                    'Open',
-                                    'Dibuka kembali untuk penyesuaian audit'
-                                  )
-                                }
-                              >
-                                <Unlock className="h-3.5 w-3.5" />
-                                Buka
-                              </Button>
-                            )}
-                            {canClosePeriod &&
-                              period.status !== 'Closed' &&
-                              canTransitionPostingPeriodStatus(period.status, 'Closed') && (
-                                <Button
-                                  type="button"
-                                  variant="destructive"
-                                  size="sm"
-                                  onClick={() =>
-                                    onRequestConfirm({
-                                      title: `Tutup Permanen Periode ${period.periodCode}?`,
-                                      description:
-                                        'Periode berstatus Closed akan mengunci permanen seluruh transaksi di rentang tanggal ini pada database trigger dan TIDAK DAPAT dibuka kembali.',
-                                      confirmLabel: 'Ya, Tutup Permanen',
-                                      tone: 'danger',
-                                      onConfirm: async () => {
-                                        await onTransitionPostingPeriodStatus(
-                                          period.id,
-                                          'Closed',
-                                          period.notes || 'Tutup buku permanen'
-                                        );
-                                      },
-                                    })
-                                  }
-                                >
-                                  <ShieldCheck className="h-3.5 w-3.5" />
-                                  Tutup Permanen
-                                </Button>
-                              )}
-                            {period.status === 'Closed' && (
-                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-red-700 dark:text-red-400 px-2">
-                                <Lock className="h-3 w-3" />
-                                Permanen
-                              </span>
-                            )}
-                            {isDirektur && period.status !== 'Closed' && (
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                aria-label={`Hapus periode ${period.periodCode}`}
-                                title="Hapus posting period"
-                                className="text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40"
                                 onClick={() =>
                                   onRequestConfirm({
-                                    title: `Hapus Posting Period ${period.periodCode}?`,
+                                    title: `Tutup Permanen Periode ${period.periodCode}?`,
                                     description:
-                                      'Data periode posting ini akan dihapus permanen dari pengaturan tutup buku.',
-                                    confirmLabel: 'Hapus',
+                                      'Periode berstatus Closed akan mengunci permanen seluruh transaksi di rentang tanggal ini pada database trigger dan TIDAK DAPAT dibuka kembali.',
+                                    confirmLabel: 'Ya, Tutup Permanen',
                                     tone: 'danger',
                                     onConfirm: async () => {
-                                      await onDeletePostingPeriod(period.id);
+                                      await onTransitionPostingPeriodStatus(
+                                        period.id,
+                                        'Closed',
+                                        period.notes || 'Tutup buku permanen'
+                                      );
                                     },
                                   })
                                 }
                               >
-                                <Trash2 className="h-3.5 w-3.5" />
+                                <ShieldCheck className="h-3.5 w-3.5" />
+                                Tutup Permanen
                               </Button>
                             )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </>
+                          {period.status === 'Closed' && (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-red-700 px-2">
+                              <Lock className="h-3 w-3" />
+                              Permanen
+                            </span>
+                          )}
+                          {isDirektur && period.status !== 'Closed' && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              aria-label={`Hapus periode ${period.periodCode}`}
+                              title="Hapus posting period"
+                              className="text-red-600 hover:bg-red-50"
+                              onClick={() =>
+                                onRequestConfirm({
+                                  title: `Hapus Posting Period ${period.periodCode}?`,
+                                  description:
+                                    'Data periode posting ini akan dihapus permanen dari pengaturan tutup buku.',
+                                  confirmLabel: 'Hapus',
+                                  tone: 'danger',
+                                  onConfirm: async () => {
+                                    await onDeletePostingPeriod(period.id);
+                                  },
+                                })
+                              }
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </CardContent>
       </Card>

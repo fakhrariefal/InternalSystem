@@ -1379,7 +1379,7 @@ export function AccountingView({ erp }: { erp: ErpController }) {
           periodStatusCounts={periodStatusCounts}
           sortedAccounts={sortedAccounts}
           cashBankAccounts={cashBankAccounts}
-          glAccountDeterminations={state.glAccountDeterminations ?? undefined}
+          glAccountDeterminations={state.glAccountDeterminations}
           resolvedGlMapping={resolvedGlMapping}
           budgets={state.budgets}
           budgetRows={budgetRows}

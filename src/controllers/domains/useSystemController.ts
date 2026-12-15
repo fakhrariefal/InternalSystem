@@ -21,13 +21,10 @@ import {
   deleteSupabaseRecord,
   markNotificationReadInSupabase,
   processApprovalDecisionRpc,
-  requestDatabaseResetRpc,
   resetTotalDatabaseInSupabase,
   saveSupabaseRecord,
   upsertApprovalRuleInSupabase,
 } from '../../services/supabaseService';
-import type { DatabaseResetChallenge } from '../../models/executiveSummary';
-import { logger } from '../../utils/logger';
 import type { DomainControllerDeps } from './controllerTypes';
 
 export function useSystemController(deps: DomainControllerDeps) {
@@ -136,7 +133,7 @@ export function useSystemController(deps: DomainControllerDeps) {
           await markNotificationReadInSupabase(notifId, readBy, activeCompanyId);
         } catch (err) {
           setState((prev) => ({ ...prev, notifications: prevSnap }));
-          logger.warn('[Notification read error]', err);
+          console.warn('[Notification read error]', err);
         }
       }
     },
@@ -389,7 +386,7 @@ export function useSystemController(deps: DomainControllerDeps) {
             activeCompanyId
           );
         } catch (notifErr) {
-          logger.warn('[decideApprovalRequest] notification insert warning:', notifErr);
+          console.warn('[decideApprovalRequest] notification insert warning:', notifErr);
         }
       }
 
@@ -608,81 +605,36 @@ export function useSystemController(deps: DomainControllerDeps) {
     [activeCompanyId, authMode, currentUser, recordAudit, setState, state.approvalRules]
   );
 
-  const requestDatabaseResetChallenge =
-    useCallback(async (): Promise<DatabaseResetChallenge | null> => {
-      if (!currentUser || !hasPermission(currentUser.role, 'master:users')) {
-        toast.error('Hanya Direktur yang berhak meminta token pengosongan database.');
-        return null;
+  const resetTotalDatabase = useCallback(async (): Promise<boolean> => {
+    if (!currentUser || !hasPermission(currentUser.role, 'master:users')) {
+      toast.error('Hanya Direktur yang berhak mengosongkan seluruh database.');
+      return false;
+    }
+    const targetCompanyId = activeCompanyId || state.settings.id || 'company';
+    try {
+      if (authMode === 'supabase' && activeCompanyId) {
+        await resetTotalDatabaseInSupabase(activeCompanyId, currentUser.uid, state.settings);
       }
-      const targetCompanyId = activeCompanyId || state.settings.id || 'company';
-      try {
-        if (authMode === 'supabase' && activeCompanyId) {
-          return await requestDatabaseResetRpc(activeCompanyId);
-        }
-        return {
-          companyId: targetCompanyId,
-          challengeToken: makeId('rst'),
-          expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
-          requiredPhrase: 'KOSONGKAN',
-          source: 'preview',
-        };
-      } catch (err) {
-        toast.error(
-          err instanceof Error
-            ? err.message
-            : 'Gagal menerbitkan token konfirmasi pengosongan database.'
-        );
-        return null;
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.removeItem('domestiq_preview_catalog_customized');
+        window.localStorage.removeItem('domestiq_public_catalog_v1');
       }
-    }, [activeCompanyId, authMode, currentUser, makeId, state.settings.id]);
-
-  const resetTotalDatabase = useCallback(
-    async (confirmation?: {
-      confirmationPhrase: string;
-      challengeToken: string;
-    }): Promise<boolean> => {
-      if (!currentUser || !hasPermission(currentUser.role, 'master:users')) {
-        toast.error('Hanya Direktur yang berhak mengosongkan seluruh database.');
-        return false;
-      }
-      const phrase = (confirmation?.confirmationPhrase || '').trim().toUpperCase();
-      const token = (confirmation?.challengeToken || '').trim();
-      if (phrase !== 'KOSONGKAN' || !token) {
-        toast.error('Selesaikan langkah 1 (token konfirmasi) dan ketik KOSONGKAN terlebih dahulu.');
-        return false;
-      }
-      const targetCompanyId = activeCompanyId || state.settings.id || 'company';
-      try {
-        if (authMode === 'supabase' && activeCompanyId) {
-          await resetTotalDatabaseInSupabase(activeCompanyId, currentUser.uid, state.settings, {
-            confirmationPhrase: phrase,
-            challengeToken: token,
-          });
-        }
-        if (typeof window !== 'undefined' && window.localStorage) {
-          window.localStorage.removeItem('domestiq_preview_catalog_customized');
-          window.localStorage.removeItem('domestiq_public_catalog_v1');
-        }
-        setState((prev) => ({
-          ...createEmptyErpState(),
-          users: prev.users,
-          settings: {
-            ...prev.settings,
-            id: targetCompanyId,
-            initialSeedCompleted: true,
-          },
-        }));
-        toast.success(
-          'Seluruh database transaksi, master, gudang, & akuntansi berhasil dikosongkan total secara atomik.'
-        );
-        return true;
-      } catch (err) {
-        toast.error(err instanceof Error ? err.message : 'Gagal mengosongkan database total.');
-        return false;
-      }
-    },
-    [activeCompanyId, authMode, currentUser, setState, state.settings]
-  );
+      setState((prev) => ({
+        ...createEmptyErpState(),
+        users: prev.users,
+        settings: {
+          ...prev.settings,
+          id: targetCompanyId,
+          initialSeedCompleted: true,
+        },
+      }));
+      toast.success('Seluruh database transaksi, master, gudang, & akuntansi berhasil dikosongkan total.');
+      return true;
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Gagal mengosongkan database total.');
+      return false;
+    }
+  }, [activeCompanyId, authMode, currentUser, setState, state.settings]);
 
   return {
     updateCompanySettings,
@@ -695,7 +647,6 @@ export function useSystemController(deps: DomainControllerDeps) {
     decideApprovalRequest,
     toggleApprovalRule,
     saveApprovalRule,
-    requestDatabaseResetChallenge,
     resetTotalDatabase,
   };
 }

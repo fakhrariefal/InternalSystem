@@ -251,12 +251,12 @@ export function LandedCostTab({
               </div>
 
               {/* Cost Components */}
-              <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-[#F4F7FB] dark:bg-[#10213F] p-4 space-y-3">
+              <div className="rounded-xl border border-slate-200 bg-[#F4F7FB] p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-[#0B1B3A] dark:text-slate-100 uppercase tracking-wider">
+                  <span className="text-xs font-bold text-[#0B1B3A] uppercase tracking-wider">
                     Komponen Biaya Tambahan (IDR)
                   </span>
-                  <span className="text-sm font-mono font-bold text-[#154C7E] dark:text-sky-300">
+                  <span className="text-sm font-mono font-bold text-[#154C7E]">
                     Total Landed Cost: {formatCurrency(lcTotalChargeIdr, 'IDR')}
                   </span>
                 </div>
@@ -270,7 +270,7 @@ export function LandedCostTab({
                       pattern="[0-9]*"
                       value={lcCustomsDuty}
                       onChange={(e) => setLcCustomsDuty(sanitizeDigits(e.target.value) || '0')}
-                      className="font-mono tabular-nums text-right"
+                      className="font-mono tabular-nums text-right bg-white"
                     />
                   </div>
                   <div className="space-y-1">
@@ -282,7 +282,7 @@ export function LandedCostTab({
                       pattern="[0-9]*"
                       value={lcFreight}
                       onChange={(e) => setLcFreight(sanitizeDigits(e.target.value) || '0')}
-                      className="font-mono tabular-nums text-right"
+                      className="font-mono tabular-nums text-right bg-white"
                     />
                   </div>
                   <div className="space-y-1">
@@ -294,7 +294,7 @@ export function LandedCostTab({
                       pattern="[0-9]*"
                       value={lcInsurance}
                       onChange={(e) => setLcInsurance(sanitizeDigits(e.target.value) || '0')}
-                      className="font-mono tabular-nums text-right"
+                      className="font-mono tabular-nums text-right bg-white"
                     />
                   </div>
                   <div className="space-y-1">
@@ -306,7 +306,7 @@ export function LandedCostTab({
                       pattern="[0-9]*"
                       value={lcOtherCharges}
                       onChange={(e) => setLcOtherCharges(sanitizeDigits(e.target.value) || '0')}
-                      className="font-mono tabular-nums text-right"
+                      className="font-mono tabular-nums text-right bg-white"
                     />
                   </div>
                 </div>
@@ -317,6 +317,7 @@ export function LandedCostTab({
                     placeholder="Catatan B/L, nomor kontainer, atau rincian dokumen impor..."
                     value={lcNotes}
                     onChange={(e) => setLcNotes(e.target.value)}
+                    className="bg-white"
                   />
                 </div>
               </div>
@@ -325,10 +326,10 @@ export function LandedCostTab({
               {selectedLcGrpo && (
                 <div className="space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">
                       Pratinjau Alokasi Proporsional per Item ({selectedLcGrpo.grpoNumber})
                     </h4>
-                    <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                    <span className="text-[11px] text-slate-500">
                       Metode:{' '}
                       {lcMethod === 'VALUE'
                         ? 'Nilai Barang (IDR)'
@@ -338,54 +339,9 @@ export function LandedCostTab({
                     </span>
                   </div>
 
-                  {/* Mobile Allocation Preview Cards */}
-                  <div className="space-y-2 md:hidden">
-                    {lcPreviewAllocation.allocations.length === 0 ? (
-                      <div className="rounded-lg border border-slate-200 dark:border-slate-700 p-4 text-center text-xs text-slate-500 dark:text-slate-400">
-                        Masukkan nominal biaya (Bea Masuk / Ongkir / Asuransi / Lainnya) untuk melihat simulasi alokasi HPP.
-                      </div>
-                    ) : (
-                      lcPreviewAllocation.allocations.map((alloc) => (
-                        <div
-                          key={`m_alloc_${alloc.id}`}
-                          className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1A33] p-3 space-y-2 text-xs"
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0">
-                              <div className="font-semibold text-slate-900 dark:text-slate-100 truncate">
-                                {alloc.productName}
-                              </div>
-                              <div className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
-                                {alloc.sku} · Qty {alloc.qty} · {alloc.weightKg.toFixed(2)} Kg
-                              </div>
-                            </div>
-                            <span className="font-mono text-xs font-bold text-[#154C7E] dark:text-sky-300 shrink-0">
-                              {(alloc.allocationRatio * 100).toFixed(2)}%
-                            </span>
-                          </div>
-                          <div className="grid grid-cols-2 gap-2 rounded-md bg-[#F4F7FB] dark:bg-[#10213F] p-2 text-[11px]">
-                            <div>
-                              <span className="text-slate-500 dark:text-slate-400 block">Alokasi (+HPP/Unit)</span>
-                              <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400">
-                                +{formatCurrency(alloc.allocatedCostIdr, 'IDR')} (+{formatCurrency(alloc.allocatedUnitCostIdr, 'IDR')})
-                              </span>
-                            </div>
-                            <div className="text-right">
-                              <span className="text-slate-500 dark:text-slate-400 block">HPP Baru / Unit</span>
-                              <span className="font-mono font-bold text-[#0B1B3A] dark:text-slate-100">
-                                {formatCurrency(alloc.newUnitCostIdr, 'IDR')}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                      ))
-                    )}
-                  </div>
-
-                  {/* Desktop Allocation Preview Table */}
-                  <div className="hidden md:block border border-slate-200 dark:border-slate-700 rounded-lg overflow-x-auto">
+                  <div className="border border-slate-200 rounded-lg overflow-x-auto">
                     <table className="w-full text-left text-xs">
-                      <thead className="bg-slate-50 dark:bg-[#10213F] text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700">
+                      <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
                         <tr>
                           <th className="py-2.5 px-3 font-semibold">SKU &amp; Produk</th>
                           <th className="py-2.5 px-3 font-semibold text-right">Qty</th>
@@ -397,10 +353,10 @@ export function LandedCostTab({
                           <th className="py-2.5 px-3 font-semibold text-right">HPP Baru / Unit</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                      <tbody className="divide-y divide-slate-100">
                         {lcPreviewAllocation.allocations.length === 0 ? (
                           <tr>
-                            <td colSpan={8} className="py-5 text-center text-slate-500 dark:text-slate-400">
+                            <td colSpan={8} className="py-5 text-center text-slate-500">
                               Masukkan nominal biaya (Bea Masuk / Ongkir / Asuransi / Lainnya) untuk
                               melihat simulasi alokasi HPP.
                             </td>
@@ -409,10 +365,10 @@ export function LandedCostTab({
                           lcPreviewAllocation.allocations.map((alloc) => (
                             <tr key={alloc.id}>
                               <td className="py-2 px-3">
-                                <div className="font-medium text-slate-900 dark:text-slate-100">
+                                <div className="font-medium text-slate-900">
                                   {alloc.productName}
                                 </div>
-                                <div className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                                <div className="font-mono text-[11px] text-slate-500">
                                   {alloc.sku}
                                 </div>
                               </td>
@@ -425,16 +381,16 @@ export function LandedCostTab({
                               <td className="py-2 px-3 text-right font-mono tabular-nums">
                                 {formatCurrency(alloc.baseValueIdr, 'IDR')}
                               </td>
-                              <td className="py-2 px-3 text-right font-mono tabular-nums text-[#154C7E] dark:text-sky-300">
+                              <td className="py-2 px-3 text-right font-mono tabular-nums text-[#154C7E]">
                                 {(alloc.allocationRatio * 100).toFixed(2)}%
                               </td>
-                              <td className="py-2 px-3 text-right font-mono tabular-nums font-semibold text-emerald-700 dark:text-emerald-400">
+                              <td className="py-2 px-3 text-right font-mono tabular-nums font-semibold text-emerald-700">
                                 +{formatCurrency(alloc.allocatedCostIdr, 'IDR')}
                               </td>
-                              <td className="py-2 px-3 text-right font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
+                              <td className="py-2 px-3 text-right font-mono tabular-nums text-emerald-700">
                                 +{formatCurrency(alloc.allocatedUnitCostIdr, 'IDR')}
                               </td>
-                              <td className="py-2 px-3 text-right font-mono tabular-nums font-bold text-[#0B1B3A] dark:text-slate-100">
+                              <td className="py-2 px-3 text-right font-mono tabular-nums font-bold text-[#0B1B3A]">
                                 {formatCurrency(alloc.newUnitCostIdr, 'IDR')}
                               </td>
                             </tr>
@@ -445,8 +401,8 @@ export function LandedCostTab({
                   </div>
 
                   {lcJournalPreview.length > 0 && (
-                    <div className="rounded-lg border border-[#BFD9EF] dark:border-sky-800 bg-[#EBF3FA]/60 dark:bg-sky-950/30 p-3 text-xs space-y-1.5">
-                      <div className="flex items-center justify-between font-semibold text-[#0B1B3A] dark:text-slate-100">
+                    <div className="rounded-lg border border-[#BFD9EF] bg-[#EBF3FA]/60 p-3 text-xs space-y-1.5">
+                      <div className="flex items-center justify-between font-semibold text-[#0B1B3A]">
                         <span>Pratinjau Jurnal Otomatis (GL Balanced Check)</span>
                         <StatusLabel
                           status={
@@ -467,10 +423,10 @@ export function LandedCostTab({
                             key={`${jl.accountId}_${idx}`}
                             className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono"
                           >
-                            <span className="text-slate-700 dark:text-slate-300">
+                            <span className="text-slate-700">
                               {jl.accountCode} — {jl.accountName}
                             </span>
-                            <span className="text-[#0B1B3A] dark:text-slate-100">
+                            <span>
                               {jl.debitIdr > 0
                                 ? `Dr ${formatCurrency(jl.debitIdr, 'IDR')}`
                                 : `Cr ${formatCurrency(jl.creditIdr, 'IDR')}`}
@@ -508,7 +464,7 @@ export function LandedCostTab({
         </CardHeader>
         <CardContent className="space-y-3">
           {landedCosts.length === 0 ? (
-            <p className="text-xs text-slate-500 dark:text-slate-400 py-4 text-center">
+            <p className="text-xs text-slate-500 py-4 text-center">
               Belum ada dokumen Landed Cost yang diposting.
             </p>
           ) : (
@@ -516,20 +472,20 @@ export function LandedCostTab({
               {landedCosts.map((lc) => (
                 <div
                   key={lc.id}
-                  className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1A33] p-4 space-y-3 text-xs"
+                  className="rounded-xl border border-slate-200 bg-white p-4 space-y-3 text-xs"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono font-bold text-sm text-[#0B1B3A] dark:text-slate-100">
+                        <span className="font-mono font-bold text-sm text-[#0B1B3A]">
                           {lc.landedCostNumber}
                         </span>
                         <StatusLabel status={lc.status} tone="success" />
                         <StatusLabel status={`Alokasi: ${lc.allocationMethod}`} tone="info" />
                       </div>
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      <div className="text-[11px] text-slate-500 mt-0.5">
                         GRPO:{' '}
-                        <span className="font-mono font-semibold text-slate-700 dark:text-slate-200">
+                        <span className="font-mono font-semibold text-slate-700">
                           {lc.goodsReceiptNumber}
                         </span>{' '}
                         · {lc.vendorName || '-'} · Ref:{' '}
@@ -538,112 +494,82 @@ export function LandedCostTab({
                       </div>
                     </div>
                     <div className="text-right">
-                      <span className="text-[10px] text-slate-500 dark:text-slate-400 block">
+                      <span className="text-[10px] text-slate-500 block">
                         Total Biaya Landed Cost
                       </span>
-                      <span className="font-mono text-sm font-bold text-[#154C7E] dark:text-sky-300">
+                      <span className="font-mono text-sm font-bold text-[#154C7E]">
                         {formatCurrency(lc.totalLandedCostIdr, 'IDR')}
                       </span>
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 rounded-lg bg-[#F4F7FB] dark:bg-[#10213F] p-2.5 text-[11px]">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 rounded-lg bg-[#F4F7FB] p-2.5 text-[11px]">
                     <div>
-                      <span className="text-slate-500 dark:text-slate-400 block">Bea Masuk</span>
-                      <span className="font-mono font-semibold text-[#0B1B3A] dark:text-slate-100">
+                      <span className="text-slate-500 block">Bea Masuk</span>
+                      <span className="font-mono font-semibold">
                         {formatCurrency(lc.customsDutyIdr, 'IDR')}
                       </span>
                     </div>
                     <div>
-                      <span className="text-slate-500 dark:text-slate-400 block">Freight / Kapal</span>
-                      <span className="font-mono font-semibold text-[#0B1B3A] dark:text-slate-100">
+                      <span className="text-slate-500 block">Freight / Kapal</span>
+                      <span className="font-mono font-semibold">
                         {formatCurrency(lc.oceanFreightIdr, 'IDR')}
                       </span>
                     </div>
                     <div>
-                      <span className="text-slate-500 dark:text-slate-400 block">Asuransi</span>
-                      <span className="font-mono font-semibold text-[#0B1B3A] dark:text-slate-100">
+                      <span className="text-slate-500 block">Asuransi</span>
+                      <span className="font-mono font-semibold">
                         {formatCurrency(lc.insuranceIdr, 'IDR')}
                       </span>
                     </div>
                     <div>
-                      <span className="text-slate-500 dark:text-slate-400 block">Lainnya</span>
-                      <span className="font-mono font-semibold text-[#0B1B3A] dark:text-slate-100">
+                      <span className="text-slate-500 block">Lainnya</span>
+                      <span className="font-mono font-semibold">
                         {formatCurrency(lc.otherChargesIdr, 'IDR')}
                       </span>
                     </div>
                   </div>
 
                   {lc.allocations.length > 0 && (
-                    <>
-                      {/* Mobile History Allocations */}
-                      <div className="space-y-1.5 md:hidden">
-                        {lc.allocations.map((al) => (
-                          <div
-                            key={`m_al_${al.id}`}
-                            className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-[#10213F]/70 p-2.5 space-y-1 text-[11px]"
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-mono font-semibold text-[#0B1B3A] dark:text-slate-100 truncate">
-                                {al.sku} — {al.productName}
-                              </span>
-                              <span className="font-mono shrink-0 text-slate-600 dark:text-slate-300">
-                                {al.qty} unit · {(al.allocationRatio * 100).toFixed(1)}%
-                              </span>
-                            </div>
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-mono text-emerald-700 dark:text-emerald-400 font-semibold">
-                                +{formatCurrency(al.allocatedCostIdr, 'IDR')} (+{formatCurrency(al.allocatedUnitCostIdr, 'IDR')}/u)
-                              </span>
-                              <span className="font-mono font-bold text-[#0B1B3A] dark:text-slate-100">
-                                HPP: {formatCurrency(al.newUnitCostIdr, 'IDR')}
-                              </span>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-
-                      {/* Desktop History Allocations Table */}
-                      <div className="hidden md:block border border-slate-200 dark:border-slate-700 rounded-lg overflow-x-auto">
-                        <table className="w-full text-left text-[11px]">
-                          <thead className="bg-slate-50 dark:bg-[#10213F] text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700">
-                            <tr>
-                              <th className="py-2 px-3 font-semibold">SKU &amp; Item</th>
-                              <th className="py-2 px-3 font-semibold text-right">Qty</th>
-                              <th className="py-2 px-3 font-semibold text-right">Rasio</th>
-                              <th className="py-2 px-3 font-semibold text-right">Alokasi (IDR)</th>
-                              <th className="py-2 px-3 font-semibold text-right">+HPP / Unit</th>
-                              <th className="py-2 px-3 font-semibold text-right">HPP Baru / Unit</th>
+                    <div className="border border-slate-200 rounded-lg overflow-x-auto">
+                      <table className="w-full text-left text-[11px]">
+                        <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                          <tr>
+                            <th className="py-2 px-3 font-semibold">SKU &amp; Item</th>
+                            <th className="py-2 px-3 font-semibold text-right">Qty</th>
+                            <th className="py-2 px-3 font-semibold text-right">Rasio</th>
+                            <th className="py-2 px-3 font-semibold text-right">Alokasi (IDR)</th>
+                            <th className="py-2 px-3 font-semibold text-right">+HPP / Unit</th>
+                            <th className="py-2 px-3 font-semibold text-right">HPP Baru / Unit</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {lc.allocations.map((al) => (
+                            <tr key={al.id}>
+                              <td className="py-1.5 px-3">
+                                <span className="font-mono font-semibold text-[#0B1B3A]">
+                                  {al.sku}
+                                </span>{' '}
+                                — {al.productName}
+                              </td>
+                              <td className="py-1.5 px-3 text-right font-mono">{al.qty}</td>
+                              <td className="py-1.5 px-3 text-right font-mono">
+                                {(al.allocationRatio * 100).toFixed(2)}%
+                              </td>
+                              <td className="py-1.5 px-3 text-right font-mono text-emerald-700 font-semibold">
+                                +{formatCurrency(al.allocatedCostIdr, 'IDR')}
+                              </td>
+                              <td className="py-1.5 px-3 text-right font-mono text-emerald-700">
+                                +{formatCurrency(al.allocatedUnitCostIdr, 'IDR')}
+                              </td>
+                              <td className="py-1.5 px-3 text-right font-mono font-bold text-[#0B1B3A]">
+                                {formatCurrency(al.newUnitCostIdr, 'IDR')}
+                              </td>
                             </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                            {lc.allocations.map((al) => (
-                              <tr key={al.id}>
-                                <td className="py-1.5 px-3">
-                                  <span className="font-mono font-semibold text-[#0B1B3A] dark:text-slate-100">
-                                    {al.sku}
-                                  </span>{' '}
-                                  — {al.productName}
-                                </td>
-                                <td className="py-1.5 px-3 text-right font-mono">{al.qty}</td>
-                                <td className="py-1.5 px-3 text-right font-mono">
-                                  {(al.allocationRatio * 100).toFixed(2)}%
-                                </td>
-                                <td className="py-1.5 px-3 text-right font-mono text-emerald-700 dark:text-emerald-400 font-semibold">
-                                  +{formatCurrency(al.allocatedCostIdr, 'IDR')}
-                                </td>
-                                <td className="py-1.5 px-3 text-right font-mono text-emerald-700 dark:text-emerald-400">
-                                  +{formatCurrency(al.allocatedUnitCostIdr, 'IDR')}
-                                </td>
-                                <td className="py-1.5 px-3 text-right font-mono font-bold text-[#0B1B3A] dark:text-slate-100">
-                                  {formatCurrency(al.newUnitCostIdr, 'IDR')}
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    </>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
                   )}
                 </div>
               ))}

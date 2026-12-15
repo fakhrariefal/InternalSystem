@@ -571,39 +571,37 @@ export function FinancialStatementsSection({
             monthlyPerformance.months.map((m) => (
               <div key={`m_mp_${m.monthKey}`} className="p-4 space-y-2.5 text-xs">
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-sm text-[#0B1B3A] dark:text-slate-100">{m.monthLabel}</span>
+                  <span className="font-bold text-sm text-[#0B1B3A]">{m.monthLabel}</span>
                   <span
                     className={`font-mono tabular-nums font-bold ${
-                      m.netIncomeIdr >= 0
-                        ? 'text-emerald-700 dark:text-emerald-400'
-                        : 'text-red-700 dark:text-red-400'
+                      m.netIncomeIdr >= 0 ? 'text-emerald-700' : 'text-red-700'
                     }`}
                   >
                     Laba: {formatCurrency(m.netIncomeIdr)}
                   </span>
                 </div>
-                <div className="grid grid-cols-2 gap-2 rounded-lg bg-[#F4F7FB] dark:bg-[#10213F] p-2.5">
+                <div className="grid grid-cols-2 gap-2 rounded-lg bg-[#F4F7FB] p-2.5">
                   <div>
-                    <span className="text-[10px] text-slate-500 dark:text-slate-400 block">Omzet</span>
-                    <span className="font-mono tabular-nums font-semibold text-[#154C7E] dark:text-sky-300">
+                    <span className="text-[10px] text-slate-500 block">Omzet</span>
+                    <span className="font-mono tabular-nums font-semibold text-[#154C7E]">
                       {formatCompactIdr(m.revenueIdr)}
                     </span>
                   </div>
                   <div className="text-right">
-                    <span className="text-[10px] text-slate-500 dark:text-slate-400 block">Margin Kotor</span>
-                    <span className="font-mono tabular-nums font-semibold text-emerald-700 dark:text-emerald-400">
+                    <span className="text-[10px] text-slate-500 block">Margin Kotor</span>
+                    <span className="font-mono tabular-nums font-semibold text-emerald-700">
                       {m.grossMarginPercent.toFixed(1)}%
                     </span>
                   </div>
                   <div>
-                    <span className="text-[10px] text-slate-500 dark:text-slate-400 block">Nilai PO ({m.poCount})</span>
-                    <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300">
+                    <span className="text-[10px] text-slate-500 block">Nilai PO ({m.poCount})</span>
+                    <span className="font-mono tabular-nums text-slate-700">
                       {formatCompactIdr(m.poTotalIdr)}
                     </span>
                   </div>
                   <div className="text-right">
-                    <span className="text-[10px] text-slate-500 dark:text-slate-400 block">Nilai SO ({m.soCount})</span>
-                    <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300">
+                    <span className="text-[10px] text-slate-500 block">Nilai SO ({m.soCount})</span>
+                    <span className="font-mono tabular-nums text-slate-700">
                       {formatCompactIdr(m.soTotalIdr)}
                     </span>
                   </div>
@@ -616,7 +614,7 @@ export function FinancialStatementsSection({
         {/* Desktop Monthly Performance Table */}
         <div className="max-h-[480px] overflow-auto hidden md:block">
           <table className="w-full text-left text-xs">
-            <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-[#10213F] text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700 shadow-[0_1px_0_0_rgba(226,232,240,1)] dark:shadow-none">
+            <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 border-b border-slate-200 shadow-[0_1px_0_0_rgba(226,232,240,1)]">
               <tr>
                 <th className="py-3 px-4 font-semibold">Bulan</th>
                 <th className="py-3 px-3 font-semibold text-right">Omzet (Revenue)</th>
@@ -629,50 +627,48 @@ export function FinancialStatementsSection({
                 <th className="py-3 px-4 font-semibold text-right">Nilai SO</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+            <tbody className="divide-y divide-slate-100">
               {monthlyPerformance.months.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="py-8 text-center text-slate-500 dark:text-slate-400">
+                  <td colSpan={9} className="py-8 text-center text-slate-500">
                     Belum ada transaksi jurnal maupun order untuk dihitung per bulan.
                   </td>
                 </tr>
               ) : (
                 monthlyPerformance.months.map((m) => (
-                  <tr key={m.monthKey} className="hover:bg-[#F4F7FB] dark:hover:bg-white/5">
-                    <td className="py-2.5 px-4 font-semibold text-[#0B1B3A] dark:text-slate-100 whitespace-nowrap">
+                  <tr key={m.monthKey} className="hover:bg-[#F4F7FB]">
+                    <td className="py-2.5 px-4 font-semibold text-[#0B1B3A] whitespace-nowrap">
                       {m.monthLabel}
                     </td>
-                    <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#154C7E] dark:text-sky-300 font-medium">
+                    <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#154C7E] font-medium">
                       {formatCurrency(m.revenueIdr)}
                     </td>
-                    <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                    <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-600">
                       {formatCurrency(m.cogsIdr)}
                     </td>
-                    <td className="py-2.5 px-3 text-right font-mono tabular-nums font-semibold text-[#0B1B3A] dark:text-slate-100">
+                    <td className="py-2.5 px-3 text-right font-mono tabular-nums font-semibold text-[#0B1B3A]">
                       {formatCurrency(m.grossProfitIdr)}
                     </td>
-                    <td className="py-2.5 px-3 text-right font-mono tabular-nums text-emerald-700 dark:text-emerald-400 font-semibold">
+                    <td className="py-2.5 px-3 text-right font-mono tabular-nums text-emerald-700 font-semibold">
                       {m.grossMarginPercent.toFixed(1)}%
                     </td>
-                    <td className="py-2.5 px-3 text-right font-mono tabular-nums text-red-700 dark:text-red-400">
+                    <td className="py-2.5 px-3 text-right font-mono tabular-nums text-red-700">
                       {formatCurrency(m.operatingExpensesIdr)}
                     </td>
                     <td
                       className={`py-2.5 px-3 text-right font-mono tabular-nums font-bold ${
-                        m.netIncomeIdr >= 0
-                          ? 'text-emerald-700 dark:text-emerald-400'
-                          : 'text-red-700 dark:text-red-400'
+                        m.netIncomeIdr >= 0 ? 'text-emerald-700' : 'text-red-700'
                       }`}
                     >
                       {formatCurrency(m.netIncomeIdr)}
                     </td>
-                    <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                    <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-600">
                       <div>{formatCurrency(m.poTotalIdr)}</div>
-                      <div className="text-[10px] text-slate-400 dark:text-slate-500">{m.poCount} PO</div>
+                      <div className="text-[10px] text-slate-400">{m.poCount} PO</div>
                     </td>
-                    <td className="py-2.5 px-4 text-right font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                    <td className="py-2.5 px-4 text-right font-mono tabular-nums text-slate-600">
                       <div>{formatCurrency(m.soTotalIdr)}</div>
-                      <div className="text-[10px] text-slate-400 dark:text-slate-500">{m.soCount} SO</div>
+                      <div className="text-[10px] text-slate-400">{m.soCount} SO</div>
                     </td>
                   </tr>
                 ))
@@ -736,23 +732,23 @@ export function AgingReportSection({
           </CardHeader>
           <CardContent className="p-0">
             <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 dark:bg-[#10213F] border-b border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300">
+              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
                 <tr>
                   <th className="py-3 px-4">Kategori Umur</th>
                   <th className="py-3 px-4 text-right">Nominal Sisa</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody className="divide-y divide-slate-100">
                 {agingBuckets.map((b) => (
                   <tr key={b}>
-                    <td className="py-3 px-4 font-medium text-slate-800 dark:text-slate-200">{b}</td>
-                    <td className="py-3 px-4 text-right font-mono tabular-nums font-semibold text-[#0B1B3A] dark:text-slate-100">
+                    <td className="py-3 px-4 font-medium text-slate-800">{b}</td>
+                    <td className="py-3 px-4 text-right font-mono tabular-nums font-semibold">
                       {formatCurrency(apAging[b], 'IDR')}
                     </td>
                   </tr>
                 ))}
               </tbody>
-              <tfoot className="bg-slate-100 dark:bg-[#10213F] border-t border-slate-200 dark:border-slate-700 font-bold text-[#0B1B3A] dark:text-slate-100">
+              <tfoot className="bg-slate-100 border-t border-slate-200 font-bold text-[#0B1B3A]">
                 <tr>
                   <td className="py-3 px-4">Total Hutang (AP)</td>
                   <td className="py-3 px-4 text-right font-mono tabular-nums">
@@ -773,23 +769,23 @@ export function AgingReportSection({
           </CardHeader>
           <CardContent className="p-0">
             <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 dark:bg-[#10213F] border-b border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300">
+              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
                 <tr>
                   <th className="py-3 px-4">Kategori Umur</th>
                   <th className="py-3 px-4 text-right">Nominal Sisa</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody className="divide-y divide-slate-100">
                 {agingBuckets.map((b) => (
                   <tr key={b}>
-                    <td className="py-3 px-4 font-medium text-slate-800 dark:text-slate-200">{b}</td>
-                    <td className="py-3 px-4 text-right font-mono tabular-nums font-semibold text-[#0B1B3A] dark:text-slate-100">
+                    <td className="py-3 px-4 font-medium text-slate-800">{b}</td>
+                    <td className="py-3 px-4 text-right font-mono tabular-nums font-semibold">
                       {formatCurrency(arAging[b], 'IDR')}
                     </td>
                   </tr>
                 ))}
               </tbody>
-              <tfoot className="bg-slate-100 dark:bg-[#10213F] border-t border-slate-200 dark:border-slate-700 font-bold text-[#0B1B3A] dark:text-slate-100">
+              <tfoot className="bg-slate-100 border-t border-slate-200 font-bold text-[#0B1B3A]">
                 <tr>
                   <td className="py-3 px-4">Total Piutang (AR)</td>
                   <td className="py-3 px-4 text-right font-mono tabular-nums">

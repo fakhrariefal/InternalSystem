@@ -44,7 +44,6 @@ import { useMasterDataController } from './domains/useMasterDataController';
 import { useProcurementController } from './domains/useProcurementController';
 import { useSalesController } from './domains/useSalesController';
 import { useSystemController } from './domains/useSystemController';
-import { logger } from '../utils/logger';
 
 export type { AuthMode } from './domains/controllerTypes';
 
@@ -154,7 +153,7 @@ export function useErpController() {
     const bootTimeoutId = window.setTimeout(() => {
       if (cancelled) return;
       if (authModeRef.current === 'loading') {
-        logger.warn('[Domestiq Hub] Supabase Auth boot timeout — showing login screen');
+        console.warn('[Domestiq Hub] Supabase Auth boot timeout — showing login screen');
         setAuthBusy(false);
         setSupabaseUser(null);
         setCurrentUser(null);
@@ -623,7 +622,7 @@ export function useErpController() {
             });
           }
         } catch (err) {
-          logger.warn('[Audit log insert warning]', err);
+          console.warn('[Audit log insert warning]', err);
         }
       }
     },

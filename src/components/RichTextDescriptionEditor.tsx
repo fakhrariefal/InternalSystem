@@ -42,9 +42,7 @@ export function RichTextDescriptionEditor({
   const isDirtyRef = useRef(false);
   const [showColorPicker, setShowColorPicker] = useState(false);
 
-  useEffect(() => {
-    onChangeRef.current = onChange;
-  }, [onChange]);
+  onChangeRef.current = onChange;
 
   const flushChange = useCallback(() => {
     if (debounceTimerRef.current) {

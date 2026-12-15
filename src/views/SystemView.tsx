@@ -11,11 +11,8 @@ import {
   Lock,
   Mail,
   MessageSquare,
-  Monitor,
-  Moon,
   ShieldCheck,
   Sliders,
-  Sun,
   Trash2,
   XCircle,
 } from 'lucide-react';
@@ -67,7 +64,6 @@ import {
   type TablePeriodPreset,
 } from '../models/erpUpgrades';
 import { canDecideApproval, hasPermission, ROLE_MAX_DISCOUNT_PERCENT } from '../models/rbac';
-import type { DatabaseResetChallenge } from '../models/executiveSummary';
 import type { ApprovalRequest, ApprovalRequestStatus, ApprovalRule, UserRole } from '../models/types';
 import { exportTableToCsv } from '../services/exportService';
 
@@ -81,8 +77,7 @@ export function SystemView({ erp }: { erp: ErpController }) {
   const { state, currentUser, authMode } = erp;
   const companyId = currentUser?.companyId || state.settings.id || '';
   const { lang, tr } = useI18n();
-  const { openDetailDrawer, getModuleTab, setModuleTab, themePreference, setThemePreference, resolvedTheme } =
-    useUiPreferences();
+  const { openDetailDrawer, getModuleTab, setModuleTab } = useUiPreferences();
   const canEditSettings = hasPermission(currentUser?.role, 'system:settings');
   const isDirektur = hasPermission(currentUser?.role, 'master:users');
   const canManageApprovalRules = hasPermission(currentUser?.role, 'approval:rules');
@@ -113,9 +108,6 @@ export function SystemView({ erp }: { erp: ErpController }) {
   } | null>(null);
   const [deletingItem, setDeletingItem] = useState(false);
   const [resetModalOpen, setResetModalOpen] = useState(false);
-  const [resetStep, setResetStep] = useState<1 | 2>(1);
-  const [resetChallenge, setResetChallenge] = useState<DatabaseResetChallenge | null>(null);
-  const [requestingResetChallenge, setRequestingResetChallenge] = useState(false);
   const [resetPhrase, setResetPhrase] = useState('');
   const [resettingDb, setResettingDb] = useState(false);
 
@@ -294,8 +286,8 @@ export function SystemView({ erp }: { erp: ErpController }) {
             <Card>
               <CardContent className="p-4 flex items-center justify-between">
                 <div>
-                  <div className="text-xs text-slate-500 dark:text-slate-400">Menunggu Persetujuan</div>
-                  <div className="text-2xl font-bold text-[#8F670D] dark:text-[#D9AA32] tabular-nums mt-0.5">
+                  <div className="text-xs text-slate-500">Menunggu Persetujuan</div>
+                  <div className="text-2xl font-bold text-[#8F670D] tabular-nums mt-0.5">
                     {pendingApprovalsCount}
                   </div>
                 </div>
@@ -305,23 +297,23 @@ export function SystemView({ erp }: { erp: ErpController }) {
             <Card>
               <CardContent className="p-4 flex items-center justify-between">
                 <div>
-                  <div className="text-xs text-slate-500 dark:text-slate-400">Dokumen Disetujui</div>
-                  <div className="text-2xl font-bold text-emerald-700 dark:text-emerald-400 tabular-nums mt-0.5">
+                  <div className="text-xs text-slate-500">Dokumen Disetujui</div>
+                  <div className="text-2xl font-bold text-emerald-700 tabular-nums mt-0.5">
                     {approvedApprovalsCount}
                   </div>
                 </div>
-                <CheckCircle2 className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
+                <CheckCircle2 className="h-5 w-5 text-emerald-600" />
               </CardContent>
             </Card>
             <Card>
               <CardContent className="p-4 flex items-center justify-between">
                 <div>
-                  <div className="text-xs text-slate-500 dark:text-slate-400">Aturan Approval Aktif</div>
-                  <div className="text-2xl font-bold text-[#1B5E99] dark:text-sky-300 tabular-nums mt-0.5">
+                  <div className="text-xs text-slate-500">Aturan Approval Aktif</div>
+                  <div className="text-2xl font-bold text-[#1B5E99] tabular-nums mt-0.5">
                     {activeRulesCount} / {state.approvalRules.length}
                   </div>
                 </div>
-                <Sliders className="h-5 w-5 text-[#1B5E99] dark:text-sky-400" />
+                <Sliders className="h-5 w-5 text-[#1B5E99]" />
               </CardContent>
             </Card>
           </div>
@@ -333,7 +325,7 @@ export function SystemView({ erp }: { erp: ErpController }) {
                 <CardTitle className="text-base">
                   Antrean Permintaan Persetujuan ({filteredApprovalRequests.length})
                 </CardTitle>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                <p className="text-xs text-slate-500 mt-0.5">
                   SO dengan piutang jatuh tempo, melebihi Credit Limit, diskon di atas batas role, dan pengajuan PO di atas ambang otoritas.
                 </p>
               </div>
@@ -345,8 +337,8 @@ export function SystemView({ erp }: { erp: ErpController }) {
                     onClick={() => setApprovalStatusFilter(st)}
                     className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
                       approvalStatusFilter === st
-                        ? 'bg-[#0B1B3A] dark:bg-[#1B5E99] text-white border-[#0B1B3A] dark:border-[#1B5E99]'
-                        : 'bg-white dark:bg-[#10213F] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-white/10'
+                        ? 'bg-[#0B1B3A] text-white border-[#0B1B3A]'
+                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
                     }`}
                   >
                     {st === 'ALL' ? 'Semua' : st}
@@ -354,9 +346,9 @@ export function SystemView({ erp }: { erp: ErpController }) {
                 ))}
               </div>
             </CardHeader>
-            <CardContent className="p-0 divide-y divide-slate-100 dark:divide-slate-800">
+            <CardContent className="p-0 divide-y divide-slate-100">
               {filteredApprovalRequests.length === 0 ? (
-                <div className="p-8 text-center text-xs text-slate-500 dark:text-slate-400">
+                <div className="p-8 text-center text-xs text-slate-500">
                   Tidak ada permintaan approval dengan status {approvalStatusFilter === 'ALL' ? 'apa pun' : approvalStatusFilter}.
                 </div>
               ) : (
@@ -367,11 +359,11 @@ export function SystemView({ erp }: { erp: ErpController }) {
                   return (
                     <div
                       key={req.id}
-                      className="p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-slate-50/60 dark:hover:bg-white/5"
+                      className="p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-slate-50/60"
                     >
                       <div className="space-y-1.5 min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-mono text-xs font-bold text-[#1B5E99] dark:text-[#D9AA32]">
+                          <span className="font-mono text-xs font-bold text-[#1B5E99]">
                             {req.requestNumber}
                           </span>
                           <button
@@ -385,7 +377,7 @@ export function SystemView({ erp }: { erp: ErpController }) {
                                 id: req.documentId,
                               })
                             }
-                            className="inline-flex items-center gap-1 font-mono text-xs font-bold text-[#0B1B3A] dark:text-slate-100 hover:text-[#1B5E99] dark:hover:text-sky-300 hover:underline cursor-pointer"
+                            className="inline-flex items-center gap-1 font-mono text-xs font-bold text-[#0B1B3A] hover:text-[#1B5E99] hover:underline cursor-pointer"
                           >
                             <span>{req.documentNumber}</span>
                             <ExternalLink className="h-3 w-3" />
@@ -406,19 +398,19 @@ export function SystemView({ erp }: { erp: ErpController }) {
                           />
                         </div>
 
-                        <div className="text-xs text-slate-700 dark:text-slate-300 flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <div className="text-xs text-slate-700 flex flex-wrap items-center gap-x-3 gap-y-1">
                           <span>
-                            Partner: <strong className="text-[#0B1B3A] dark:text-slate-100">{req.counterpartyName}</strong>
+                            Partner: <strong className="text-[#0B1B3A]">{req.counterpartyName}</strong>
                           </span>
-                          <span className="text-slate-300 dark:text-slate-600">·</span>
+                          <span className="text-slate-300">·</span>
                           <span>
                             Nominal:{' '}
-                            <strong className="font-mono tabular-nums text-[#0B1B3A] dark:text-slate-100">
+                            <strong className="font-mono tabular-nums text-[#0B1B3A]">
                               {formatCurrency(req.documentAmountIdr, 'IDR')}
                             </strong>
                           </span>
-                          <span className="text-slate-300 dark:text-slate-600">·</span>
-                          <span className="text-slate-500 dark:text-slate-400">
+                          <span className="text-slate-300">·</span>
+                          <span className="text-slate-500">
                             Diajukan oleh {req.requestedByName} ({req.requestedByRole}) pada{' '}
                             <span className="font-mono tabular-nums">
                               {(req.requestedAt || '').slice(0, 10)}
@@ -431,20 +423,20 @@ export function SystemView({ erp }: { erp: ErpController }) {
                             {req.triggerReasons.map((reason, rIdx) => (
                               <span
                                 key={`${req.id}_reason_${rIdx}`}
-                                className="inline-flex items-center gap-1 rounded border border-amber-200 dark:border-amber-800/70 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 text-[11px] font-medium text-amber-900 dark:text-amber-300"
+                                className="inline-flex items-center gap-1 rounded border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-900"
                               >
-                                <AlertTriangle className="h-3 w-3 text-amber-600 dark:text-amber-400 shrink-0" />
+                                <AlertTriangle className="h-3 w-3 text-amber-600 shrink-0" />
                                 <span>{formatApprovalTriggerReasonLabel(reason)}</span>
                               </span>
                             ))}
                             {req.triggerSummary && (
-                              <span className="text-[11px] text-slate-600 dark:text-slate-400">{req.triggerSummary}</span>
+                              <span className="text-[11px] text-slate-600">{req.triggerSummary}</span>
                             )}
                           </div>
                         )}
 
                         {req.status !== 'Pending' && req.decidedByName && (
-                          <div className="text-[11px] text-slate-600 dark:text-slate-400 pt-0.5">
+                          <div className="text-[11px] text-slate-600 pt-0.5">
                             Keputusan oleh <strong>{req.decidedByName}</strong> ({req.decidedByRole}) pada{' '}
                             <span className="font-mono tabular-nums">
                               {(req.decidedAt || '').slice(0, 16).replace('T', ' ')}
@@ -469,7 +461,7 @@ export function SystemView({ erp }: { erp: ErpController }) {
                             })
                           }
                         >
-                          <History className="h-3.5 w-3.5 text-[#1B5E99] dark:text-sky-400" />
+                          <History className="h-3.5 w-3.5 text-[#1B5E99]" />
                           Detail &amp; Log
                         </Button>
                         {req.status === 'Pending' && (
@@ -495,14 +487,14 @@ export function SystemView({ erp }: { erp: ErpController }) {
                                   setApprovalDecisionNotes('');
                                   setApprovalDecisionTarget({ request: req, decision: 'Rejected' });
                                 }}
-                                className="border-red-200 dark:border-red-800/70 text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/40"
+                                className="border-red-200 text-red-700 hover:bg-red-50"
                               >
                                 <XCircle className="h-3.5 w-3.5" />
                                 Reject
                               </Button>
                             </>
                           ) : (
-                            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 px-2">
+                            <span className="text-[11px] font-semibold text-slate-500 px-2">
                               Menunggu Otoritas {req.requiredApproverRole}
                             </span>
                           )
@@ -526,184 +518,106 @@ export function SystemView({ erp }: { erp: ErpController }) {
                   Parameter ambang batas transaksi yang memicu persetujuan bertingkat sebelum dokumen dapat diproses.
                 </p>
               </CardHeader>
-              <CardContent className="p-0">
-                <div className="divide-y divide-slate-100 dark:divide-slate-800 md:hidden">
-                  {state.approvalRules.map((rule) => (
-                    <div key={`m_rule_${rule.id}`} className="p-3.5 space-y-2 text-xs">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="font-mono text-[11px] font-bold text-[#1B5E99] dark:text-[#D9AA32]">
-                            {rule.ruleCode} · {rule.documentType === 'PURCHASE_ORDER' ? 'PO' : 'SO'}
-                          </div>
-                          <div className="font-semibold text-[#0B1B3A] dark:text-slate-100">{rule.ruleName}</div>
-                          {rule.description && (
-                            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                              {rule.description}
-                            </div>
-                          )}
-                        </div>
-                        <StatusLabel
-                          status={rule.active ? 'Aktif' : 'Non-Aktif'}
-                          tone={rule.active ? 'success' : 'neutral'}
-                        />
-                      </div>
-                      <div className="flex items-center justify-between gap-2 text-[11px] text-slate-600 dark:text-slate-300">
-                        <span>
-                          {tr('Ambang', 'Threshold')}:{' '}
-                          <strong className="font-mono tabular-nums text-[#0B1B3A] dark:text-slate-100">
-                            {rule.triggerType === 'SO_DISCOUNT_EXCEEDED'
-                              ? `${rule.maxDiscountPercent}%`
-                              : rule.thresholdAmountIdr > 0
-                                ? formatCurrency(rule.thresholdAmountIdr, 'IDR')
-                                : 'Otomatis'}
-                          </strong>
-                        </span>
-                        <span>
-                          Approver: <strong className="text-[#0B1B3A] dark:text-slate-100">{rule.requiredApproverRole}</strong>
-                        </span>
-                      </div>
+              <CardContent className="p-0 overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                    <tr>
+                      <th className="py-2.5 px-3.5 font-semibold">Kode &amp; Aturan</th>
+                      <th className="py-2.5 px-3 font-semibold">Dokumen</th>
+                      <th className="py-2.5 px-3 font-semibold text-right">Ambang / Batas</th>
+                      <th className="py-2.5 px-3 font-semibold">Approver</th>
+                      <th className="py-2.5 px-3 font-semibold">Status</th>
                       {canManageApprovalRules && (
-                        <div className="flex items-center justify-end gap-2 pt-1">
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={() => {
-                              setEditingRule(rule);
-                              setRuleThresholdInput(String(rule.thresholdAmountIdr || 0));
-                              setRuleDiscountInput(String(rule.maxDiscountPercent || 0));
-                              setRuleApproverRole(rule.requiredApproverRole);
-                              setRuleDescriptionInput(rule.description || '');
-                            }}
-                          >
-                            Edit
-                          </Button>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => void erp.toggleApprovalRule(rule.id)}
-                          >
-                            {rule.active ? 'Matikan' : 'Aktifkan'}
-                          </Button>
-                        </div>
+                        <th className="py-2.5 px-3.5 font-semibold text-right">Aksi</th>
                       )}
-                    </div>
-                  ))}
-                </div>
-                <div className="hidden md:block overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-50 dark:bg-[#10213F] text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700">
-                      <tr>
-                        <th className="py-2.5 px-3.5 font-semibold">Kode &amp; Aturan</th>
-                        <th className="py-2.5 px-3 font-semibold">Dokumen</th>
-                        <th className="py-2.5 px-3 font-semibold text-right">Ambang / Batas</th>
-                        <th className="py-2.5 px-3 font-semibold">Approver</th>
-                        <th className="py-2.5 px-3 font-semibold">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {state.approvalRules.map((rule) => (
+                      <tr key={rule.id} className="hover:bg-slate-50/70">
+                        <td className="py-2.5 px-3.5">
+                          <div className="font-mono text-[11px] font-bold text-[#1B5E99]">
+                            {rule.ruleCode}
+                          </div>
+                          <div className="font-semibold text-[#0B1B3A]">{rule.ruleName}</div>
+                          <div className="text-[11px] text-slate-500">{rule.description}</div>
+                        </td>
+                        <td className="py-2.5 px-3 uppercase font-mono text-[11px] text-slate-600">
+                          {rule.documentType === 'PURCHASE_ORDER' ? 'PO' : 'SO'}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#0B1B3A]">
+                          {rule.triggerType === 'SO_DISCOUNT_EXCEEDED'
+                            ? `${rule.maxDiscountPercent}%`
+                            : rule.thresholdAmountIdr > 0
+                              ? formatCurrency(rule.thresholdAmountIdr, 'IDR')
+                              : 'Otomatis'}
+                        </td>
+                        <td className="py-2.5 px-3 font-semibold text-[#0B1B3A]">
+                          {rule.requiredApproverRole}
+                          {rule.triggerType === 'PO_AMOUNT_THRESHOLD' && rule.escalationAmountIdr > 0
+                            ? ' → Direktur'
+                            : ''}
+                        </td>
+                        <td className="py-2.5 px-3">
+                          <StatusLabel
+                            status={rule.active ? 'Aktif' : 'Non-Aktif'}
+                            tone={rule.active ? 'success' : 'neutral'}
+                          />
+                        </td>
                         {canManageApprovalRules && (
-                          <th className="py-2.5 px-3.5 font-semibold text-right">Aksi</th>
+                          <td className="py-2.5 px-3.5 text-right whitespace-nowrap space-x-1">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => {
+                                setEditingRule(rule);
+                                setRuleThresholdInput(String(rule.thresholdAmountIdr || 0));
+                                setRuleDiscountInput(String(rule.maxDiscountPercent || 0));
+                                setRuleApproverRole(rule.requiredApproverRole);
+                                setRuleDescriptionInput(rule.description || '');
+                              }}
+                            >
+                              Edit
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => void erp.toggleApprovalRule(rule.id)}
+                            >
+                              {rule.active ? 'Matikan' : 'Aktifkan'}
+                            </Button>
+                          </td>
                         )}
                       </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                      {state.approvalRules.map((rule) => (
-                        <tr key={rule.id} className="hover:bg-slate-50/70 dark:hover:bg-white/5">
-                          <td className="py-2.5 px-3.5">
-                            <div className="font-mono text-[11px] font-bold text-[#1B5E99] dark:text-[#D9AA32]">
-                              {rule.ruleCode}
-                            </div>
-                            <div className="font-semibold text-[#0B1B3A] dark:text-slate-100">{rule.ruleName}</div>
-                            <div className="text-[11px] text-slate-500 dark:text-slate-400">{rule.description}</div>
-                          </td>
-                          <td className="py-2.5 px-3 uppercase font-mono text-[11px] text-slate-600 dark:text-slate-300">
-                            {rule.documentType === 'PURCHASE_ORDER' ? 'PO' : 'SO'}
-                          </td>
-                          <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#0B1B3A] dark:text-slate-100">
-                            {rule.triggerType === 'SO_DISCOUNT_EXCEEDED'
-                              ? `${rule.maxDiscountPercent}%`
-                              : rule.thresholdAmountIdr > 0
-                                ? formatCurrency(rule.thresholdAmountIdr, 'IDR')
-                                : 'Otomatis'}
-                          </td>
-                          <td className="py-2.5 px-3 font-semibold text-[#0B1B3A] dark:text-slate-100">
-                            {rule.requiredApproverRole}
-                            {rule.triggerType === 'PO_AMOUNT_THRESHOLD' && rule.escalationAmountIdr > 0
-                              ? ' → Direktur'
-                              : ''}
-                          </td>
-                          <td className="py-2.5 px-3">
-                            <StatusLabel
-                              status={rule.active ? 'Aktif' : 'Non-Aktif'}
-                              tone={rule.active ? 'success' : 'neutral'}
-                            />
-                          </td>
-                          {canManageApprovalRules && (
-                            <td className="py-2.5 px-3.5 text-right whitespace-nowrap space-x-1">
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                onClick={() => {
-                                  setEditingRule(rule);
-                                  setRuleThresholdInput(String(rule.thresholdAmountIdr || 0));
-                                  setRuleDiscountInput(String(rule.maxDiscountPercent || 0));
-                                  setRuleApproverRole(rule.requiredApproverRole);
-                                  setRuleDescriptionInput(rule.description || '');
-                                }}
-                              >
-                                Edit
-                              </Button>
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="ghost"
-                                onClick={() => void erp.toggleApprovalRule(rule.id)}
-                              >
-                                {rule.active ? 'Matikan' : 'Aktifkan'}
-                              </Button>
-                            </td>
-                          )}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                    ))}
+                  </tbody>
+                </table>
               </CardContent>
             </Card>
 
             <Card className="xl:col-span-4">
               <CardHeader>
                 <CardTitle className="text-base">Batas Diskon Maksimal per Role</CardTitle>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+                <p className="text-xs text-slate-500">
                   Diskon item melebihi batas role otomatis membutuhkan approval atasan.
                 </p>
               </CardHeader>
               <CardContent className="p-0">
-                <div className="divide-y divide-slate-100 dark:divide-slate-800 md:hidden">
-                  {(Object.entries(ROLE_MAX_DISCOUNT_PERCENT) as Array<[UserRole, number]>).map(
-                    ([role, maxPct]) => (
-                      <div key={`m_disc_${role}`} className="flex items-center justify-between px-4 py-2.5 text-xs">
-                        <span className="font-semibold text-[#0B1B3A] dark:text-slate-100">{role}</span>
-                        <span className="font-mono tabular-nums font-bold text-[#1B5E99] dark:text-[#D9AA32]">
-                          {maxPct}%
-                        </span>
-                      </div>
-                    )
-                  )}
-                </div>
-                <table className="w-full text-xs hidden md:table">
-                  <thead className="bg-slate-50 dark:bg-[#10213F] text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700">
+                <table className="w-full text-xs">
+                  <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
                     <tr>
                       <th className="py-2 px-4 text-left font-semibold">Role Pengguna</th>
                       <th className="py-2 px-4 text-right font-semibold">Maks Diskon Tanpa Approval</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  <tbody className="divide-y divide-slate-100">
                     {(Object.entries(ROLE_MAX_DISCOUNT_PERCENT) as Array<[UserRole, number]>).map(
                       ([role, maxPct]) => (
                         <tr key={role}>
-                          <td className="py-2 px-4 font-semibold text-[#0B1B3A] dark:text-slate-100">{role}</td>
-                          <td className="py-2 px-4 text-right font-mono tabular-nums font-bold text-[#1B5E99] dark:text-[#D9AA32]">
+                          <td className="py-2 px-4 font-semibold text-[#0B1B3A]">{role}</td>
+                          <td className="py-2 px-4 text-right font-mono tabular-nums font-bold text-[#1B5E99]">
                             {maxPct}%
                           </td>
                         </tr>
@@ -730,7 +644,7 @@ export function SystemView({ erp }: { erp: ErpController }) {
 
           {filteredAuditLogs.length > 0 && (
             <div className="flex items-center justify-between gap-2 md:hidden px-1">
-              <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
+              <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
                 <SelectCheckbox
                   checked={auditSelection.allVisibleSelected}
                   indeterminate={auditSelection.someVisibleSelected}
@@ -777,7 +691,7 @@ export function SystemView({ erp }: { erp: ErpController }) {
           <div className="space-y-2.5 md:hidden max-h-[540px] overflow-y-auto pr-1">
             {pagedAuditLogs.items.length === 0 ? (
               <Card>
-                <CardContent className="py-8 text-center text-xs text-slate-500 dark:text-slate-400">
+                <CardContent className="py-8 text-center text-xs text-slate-500">
                   Belum ada catatan audit sistem pada periode ini.
                 </CardContent>
               </Card>
@@ -796,7 +710,7 @@ export function SystemView({ erp }: { erp: ErpController }) {
                   log.tableName || (log.changedFields && Object.keys(log.changedFields).length > 0)
                 );
                 return (
-                <Card key={`m_aud_${log.id}`} className={auditSelection.isSelected(log.id) ? 'border-[#1B5E99] bg-[#F4F8FC] dark:bg-[#10213F]' : ''}>
+                <Card key={`m_aud_${log.id}`} className={auditSelection.isSelected(log.id) ? 'border-[#1B5E99] bg-[#F4F8FC]' : ''}>
                   <CardContent className="p-3.5 space-y-1.5 text-xs">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2 min-w-0">
@@ -805,27 +719,27 @@ export function SystemView({ erp }: { erp: ErpController }) {
                           onChange={() => auditSelection.toggleOne(log.id)}
                           ariaLabel={`Pilih log audit ${log.action}`}
                         />
-                        <span className="font-semibold text-[#0B1B3A] dark:text-slate-100 truncate">{log.action}</span>
+                        <span className="font-semibold text-[#0B1B3A] truncate">{log.action}</span>
                       </div>
                       <StatusLabel status={log.tableName || log.module} tone="info" />
                     </div>
-                    <div className="text-[11px] text-slate-600 dark:text-slate-300">{parsed.summary || '-'}</div>
+                    <div className="text-[11px] text-slate-600">{parsed.summary || '-'}</div>
                     {displayDiffs.length > 0 && (
                       <div className="flex flex-wrap gap-1.5 pt-0.5">
                         {displayDiffs.map((d, di) => (
                           <span
                             key={di}
-                            className="inline-flex items-center gap-1 rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#10213F] px-1.5 py-0.5 text-[10px] font-mono"
+                            className="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-mono"
                           >
-                            <span className="font-semibold text-slate-600 dark:text-slate-300">{d.field}:</span>
-                            <span className="line-through text-red-600 dark:text-red-400">{d.before}</span>
+                            <span className="font-semibold text-slate-600">{d.field}:</span>
+                            <span className="line-through text-red-600">{d.before}</span>
                             <span aria-hidden="true">→</span>
-                            <span className="font-semibold text-emerald-700 dark:text-emerald-400">{d.after}</span>
+                            <span className="font-semibold text-emerald-700">{d.after}</span>
                           </span>
                         ))}
                       </div>
                     )}
-                    <div className="flex items-center justify-between gap-2 text-[10px] text-slate-500 dark:text-slate-400 pt-1 border-t border-slate-100 dark:border-slate-800">
+                    <div className="flex items-center justify-between gap-2 text-[10px] text-slate-500 pt-1 border-t border-slate-100">
                       <span className="truncate">
                         {log.actorEmail || log.actorId} ({log.actorRole})
                       </span>
@@ -854,7 +768,7 @@ export function SystemView({ erp }: { erp: ErpController }) {
                                   },
                                 })
                               }
-                              className="text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 h-7 px-2"
+                              className="text-red-600 hover:bg-red-50 h-7 px-2"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </Button>
@@ -886,7 +800,7 @@ export function SystemView({ erp }: { erp: ErpController }) {
           <Card className="hidden md:block">
             <div className="max-h-[500px] overflow-auto erp-table-scroll">
               <table className="w-full text-left text-xs">
-                <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-[#10213F] text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700 shadow-[0_1px_0_0_rgba(226,232,240,1)] dark:shadow-none">
+                <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 border-b border-slate-200 shadow-[0_1px_0_0_rgba(226,232,240,1)]">
                   <tr>
                     <th className="py-3 pl-4 pr-2 w-10">
                       <SelectCheckbox
@@ -904,10 +818,10 @@ export function SystemView({ erp }: { erp: ErpController }) {
                     {isDirektur && <th className="py-3 px-4 font-semibold text-right sticky-action-col">Aksi</th>}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                <tbody className="divide-y divide-slate-100">
                   {pagedAuditLogs.items.length === 0 ? (
                     <tr>
-                      <td colSpan={isDirektur ? 7 : 6} className="py-8 text-center text-slate-500 dark:text-slate-400">
+                      <td colSpan={isDirektur ? 7 : 6} className="py-8 text-center text-slate-500">
                         Belum ada catatan audit sistem pada periode ini.
                       </td>
                     </tr>
@@ -928,7 +842,7 @@ export function SystemView({ erp }: { erp: ErpController }) {
                       return (
                       <tr
                         key={log.id}
-                        className={auditSelection.isSelected(log.id) ? 'bg-[#EFF5FB]/70 dark:bg-[#10213F]' : 'hover:bg-slate-50/70 dark:hover:bg-white/5'}
+                        className={auditSelection.isSelected(log.id) ? 'bg-[#EFF5FB]/70' : 'hover:bg-slate-50/70'}
                       >
                         <td className="py-2.5 pl-4 pr-2">
                           <SelectCheckbox
@@ -937,33 +851,33 @@ export function SystemView({ erp }: { erp: ErpController }) {
                             ariaLabel={`Pilih log audit ${log.action}`}
                           />
                         </td>
-                        <td className="py-2.5 px-3 font-mono tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                        <td className="py-2.5 px-3 font-mono tabular-nums text-slate-500 whitespace-nowrap">
                           {(log.createdAt || '').slice(0, 19).replace('T', ' ') || '-'}
                         </td>
-                        <td className="py-2.5 px-3 font-medium text-slate-800 dark:text-slate-200">
+                        <td className="py-2.5 px-3 font-medium text-slate-800">
                           <div>{log.module}</div>
                           {log.tableName && (
-                            <div className="font-mono text-[10px] text-slate-500 dark:text-slate-400">{log.tableName}</div>
+                            <div className="font-mono text-[10px] text-slate-500">{log.tableName}</div>
                           )}
                         </td>
-                        <td className="py-2.5 px-3 font-semibold text-slate-900 dark:text-slate-100">{log.action}</td>
+                        <td className="py-2.5 px-3 font-semibold text-slate-900">{log.action}</td>
                         <td className="py-2.5 px-3">
-                          <span className="text-slate-700 dark:text-slate-300">{log.actorEmail || log.actorId}</span>{' '}
-                          <span className="text-[#1B5E99] dark:text-[#D9AA32] font-semibold">({log.actorRole})</span>
+                          <span className="text-slate-700">{log.actorEmail || log.actorId}</span>{' '}
+                          <span className="text-[#1B5E99] font-semibold">({log.actorRole})</span>
                         </td>
-                        <td className="py-2.5 px-4 text-slate-600 dark:text-slate-300 space-y-1">
+                        <td className="py-2.5 px-4 text-slate-600 space-y-1">
                           <div>{parsed.summary || '-'}</div>
                           {displayDiffs.length > 0 && (
                             <div className="flex flex-wrap gap-1.5">
                               {displayDiffs.map((d, di) => (
                                 <span
                                   key={di}
-                                  className="inline-flex items-center gap-1 rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#10213F] px-1.5 py-0.5 text-[10px] font-mono"
+                                  className="inline-flex items-center gap-1 rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-mono"
                                 >
-                                  <span className="font-semibold text-slate-600 dark:text-slate-300">{d.field}:</span>
-                                  <span className="line-through text-red-600 dark:text-red-400">{d.before}</span>
+                                  <span className="font-semibold text-slate-600">{d.field}:</span>
+                                  <span className="line-through text-red-600">{d.before}</span>
                                   <span aria-hidden="true">→</span>
-                                  <span className="font-semibold text-emerald-700 dark:text-emerald-400">{d.after}</span>
+                                  <span className="font-semibold text-emerald-700">{d.after}</span>
                                 </span>
                               ))}
                             </div>
@@ -995,7 +909,7 @@ export function SystemView({ erp }: { erp: ErpController }) {
                                     },
                                   })
                                 }
-                                className="text-red-600 dark:text-red-400 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/40"
+                                className="text-red-600 hover:text-red-700 hover:bg-red-50"
                               >
                                 <Trash2 className="h-3.5 w-3.5" />
                               </Button>
@@ -1031,13 +945,13 @@ export function SystemView({ erp }: { erp: ErpController }) {
               <CardTitle>
                 Smart Follow-Up Draft Composer ({reminderDrafts.length})
               </CardTitle>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-slate-500">
                 Draft pengingat otomatis untuk piutang jatuh tempo, approval PO, stok minimum, dan batch mendekati expired.
               </p>
             </CardHeader>
-            <CardContent className="p-0 divide-y divide-slate-100 dark:divide-slate-800 max-h-[440px] overflow-y-auto">
+            <CardContent className="p-0 divide-y divide-slate-100 max-h-[440px] overflow-y-auto">
               {reminderDrafts.length === 0 ? (
-                <div className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">
+                <div className="p-6 text-center text-xs text-slate-500">
                   Tidak ada follow-up mendesak saat ini.
                 </div>
               ) : (
@@ -1055,13 +969,13 @@ export function SystemView({ erp }: { erp: ErpController }) {
                               : 'info'
                           }
                         />
-                        <span className="text-xs font-bold text-[#0B1B3A] dark:text-slate-100">{d.subject}</span>
+                        <span className="text-xs font-bold text-[#0B1B3A]">{d.subject}</span>
                       </div>
-                      <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                        PIC: <strong className="text-slate-700 dark:text-slate-200">{d.recipientName}</strong>
+                      <span className="text-[11px] text-slate-500">
+                        PIC: <strong className="text-slate-700">{d.recipientName}</strong>
                       </span>
                     </div>
-                    <pre className="whitespace-pre-wrap font-sans text-xs text-slate-700 dark:text-slate-200 bg-[#F4F7FB] dark:bg-[#10213F] border border-slate-200/80 dark:border-slate-700 rounded-lg p-3">
+                    <pre className="whitespace-pre-wrap font-sans text-xs text-slate-700 bg-[#F4F7FB] border border-slate-200/80 rounded-lg p-3">
                       {d.message}
                     </pre>
                     <div className="flex flex-wrap items-center gap-2">
@@ -1072,7 +986,7 @@ export function SystemView({ erp }: { erp: ErpController }) {
                         onClick={() => void copyDraft(d.id, d.message)}
                       >
                         {copiedId === d.id ? (
-                          <Check className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
+                          <Check className="h-3.5 w-3.5 text-emerald-700" />
                         ) : (
                           <Copy className="h-3.5 w-3.5" />
                         )}
@@ -1083,7 +997,7 @@ export function SystemView({ erp }: { erp: ErpController }) {
                           href={d.whatsappUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50 dark:bg-emerald-950/40 px-3 min-h-[36px] text-xs font-semibold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition-colors"
+                          className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 min-h-[36px] text-xs font-semibold text-emerald-800 hover:bg-emerald-100 transition-colors"
                         >
                           <MessageSquare className="h-3.5 w-3.5" />
                           Kirim WhatsApp
@@ -1092,7 +1006,7 @@ export function SystemView({ erp }: { erp: ErpController }) {
                       {d.mailtoUrl && (
                         <a
                           href={d.mailtoUrl}
-                          className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#BFD9EF] dark:border-sky-800/70 bg-[#EBF3FA] dark:bg-sky-950/40 px-3 min-h-[36px] text-xs font-semibold text-[#154C7E] dark:text-sky-300 hover:bg-[#dcebf7] dark:hover:bg-sky-900/50 transition-colors"
+                          className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#BFD9EF] bg-[#EBF3FA] px-3 min-h-[36px] text-xs font-semibold text-[#154C7E] hover:bg-[#dcebf7] transition-colors"
                         >
                           <Mail className="h-3.5 w-3.5" />
                           Kirim Email
@@ -1117,7 +1031,7 @@ export function SystemView({ erp }: { erp: ErpController }) {
             <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
               <CardTitle>Notifikasi Internal Sistem ({state.notifications.length})</CardTitle>
               {state.notifications.length > 0 && (
-                <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300 cursor-pointer">
+                <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-600 cursor-pointer">
                   <SelectCheckbox
                     checked={notifSelection.allVisibleSelected}
                     indeterminate={notifSelection.someVisibleSelected}
@@ -1165,9 +1079,9 @@ export function SystemView({ erp }: { erp: ErpController }) {
                 />
               </div>
             )}
-            <CardContent className="p-0 divide-y divide-slate-100 dark:divide-slate-800 max-h-[440px] overflow-y-auto">
+            <CardContent className="p-0 divide-y divide-slate-100 max-h-[440px] overflow-y-auto">
               {state.notifications.length === 0 ? (
-                <div className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">
+                <div className="p-6 text-center text-xs text-slate-500">
                   Belum ada notifikasi internal tersimpan.
                 </div>
               ) : (
@@ -1177,7 +1091,7 @@ export function SystemView({ erp }: { erp: ErpController }) {
                     <div
                       key={n.id}
                       className={`p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                        notifSelection.isSelected(n.id) ? 'bg-[#EFF5FB]/70 dark:bg-[#10213F]' : ''
+                        notifSelection.isSelected(n.id) ? 'bg-[#EFF5FB]/70' : ''
                       }`}
                     >
                       <div className="flex items-start gap-2.5 min-w-0">
@@ -1189,7 +1103,7 @@ export function SystemView({ erp }: { erp: ErpController }) {
                         />
                         <div className="space-y-1 min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-sm font-semibold text-[#0B1B3A] dark:text-slate-100">{n.title}</span>
+                            <span className="text-sm font-semibold text-[#0B1B3A]">{n.title}</span>
                             <StatusLabel
                               status={n.severity}
                               tone={
@@ -1201,7 +1115,7 @@ export function SystemView({ erp }: { erp: ErpController }) {
                               }
                             />
                           </div>
-                          <p className="text-xs text-slate-600 dark:text-slate-300">{n.message}</p>
+                          <p className="text-xs text-slate-600">{n.message}</p>
                         </div>
                       </div>
                       <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -1243,7 +1157,7 @@ export function SystemView({ erp }: { erp: ErpController }) {
                                 },
                               })
                             }
-                            className="text-red-600 dark:text-red-400 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/40"
+                            className="text-red-600 hover:text-red-700 hover:bg-red-50"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </Button>
@@ -1257,94 +1171,7 @@ export function SystemView({ erp }: { erp: ErpController }) {
           </Card>
         </TabsContent>
 
-        <TabsContent value="company" className="space-y-5">
-          <Card>
-            <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div>
-                <CardTitle>
-                  {tr('Preferensi Tampilan & Mode Warna', 'Appearance & Color Theme')}
-                </CardTitle>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  {tr(
-                    'Pilih tampilan terang, gelap, atau mengikuti pengaturan sistem perangkat (prefers-color-scheme).',
-                    'Choose light, dark, or follow your device system appearance.'
-                  )}
-                </p>
-              </div>
-              <StatusLabel
-                tone="info"
-                status={
-                  resolvedTheme === 'dark'
-                    ? tr('Aktif: Mode Gelap', 'Active: Dark Mode')
-                    : tr('Aktif: Mode Terang', 'Active: Light Mode')
-                }
-              />
-            </CardHeader>
-            <CardContent>
-              <div
-                role="radiogroup"
-                aria-label={tr('Pilih mode tema tampilan', 'Select appearance mode')}
-                className="grid grid-cols-1 sm:grid-cols-3 gap-3 max-w-2xl"
-              >
-                {(
-                  [
-                    {
-                      id: 'system' as const,
-                      title: tr('Ikuti Sistem', 'Follow System'),
-                      desc: tr('Otomatis sesuai prefers-color-scheme', 'Syncs with device theme'),
-                      Icon: Monitor,
-                    },
-                    {
-                      id: 'light' as const,
-                      title: tr('Mode Terang', 'Light Mode'),
-                      desc: tr('Kanvas cerah untuk ruang kerja terang', 'Bright canvas for daylight work'),
-                      Icon: Sun,
-                    },
-                    {
-                      id: 'dark' as const,
-                      title: tr('Mode Gelap', 'Dark Mode'),
-                      desc: tr('Kontras lembut untuk cahaya redup', 'Low-glare dark workspace'),
-                      Icon: Moon,
-                    },
-                  ]
-                ).map(({ id, title, desc, Icon }) => {
-                  const selected = themePreference === id;
-                  return (
-                    <button
-                      key={id}
-                      type="button"
-                      role="radio"
-                      aria-checked={selected}
-                      data-testid={`settings-theme-${id}`}
-                      onClick={() => setThemePreference(id)}
-                      className={`flex items-start gap-3 rounded-xl border p-3.5 text-left transition-colors cursor-pointer ${
-                        selected
-                          ? 'border-[#1B5E99] dark:border-[#D9AA32] bg-[#EBF3FA]/70 dark:bg-[#13284F]'
-                          : 'border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-white/5'
-                      }`}
-                    >
-                      <Icon
-                        className={`h-4 w-4 mt-0.5 shrink-0 ${
-                          selected
-                            ? 'text-[#1B5E99] dark:text-[#D9AA32]'
-                            : 'text-slate-500 dark:text-slate-400'
-                        }`}
-                      />
-                      <div className="min-w-0">
-                        <div className="text-xs font-bold text-[#0B1B3A] dark:text-slate-100">
-                          {title}
-                        </div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                          {desc}
-                        </div>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </CardContent>
-          </Card>
-
+        <TabsContent value="company">
           <Card>
             <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <CardTitle>
@@ -1582,14 +1409,14 @@ export function SystemView({ erp }: { erp: ErpController }) {
           </Card>
 
           {isDirektur && (
-            <Card className="mt-5 border-sky-200 dark:border-sky-800/70 bg-sky-50/40 dark:bg-sky-950/25">
+            <Card className="mt-5 border-sky-200 bg-sky-50/40">
               <CardHeader>
-                <CardTitle className="text-[#0B1B3A] dark:text-slate-100 flex items-center gap-2 text-base">
-                  <Database className="h-4 w-4 text-[#1B5E99] dark:text-[#D9AA32] shrink-0" />
+                <CardTitle className="text-[#0B1B3A] flex items-center gap-2 text-base">
+                  <Database className="h-4 w-4 text-[#1B5E99] shrink-0" />
                   Inisialisasi &amp; Data Awal Database ERP
                 </CardTitle>
               </CardHeader>
-              <CardContent className="space-y-3 text-xs text-slate-700 dark:text-slate-300">
+              <CardContent className="space-y-3 text-xs text-slate-700">
                 <p>
                   Jika tabel Supabase Anda masih kosong, klik tombol di bawah untuk mengisi otomatis 16 Daftar Akun (CoA Standar Indonesia), gudang, satuan, kategori, master vendor/customer/produk, serta contoh transaksi awal ke workspace perusahaan Anda.
                 </p>
@@ -1616,22 +1443,20 @@ export function SystemView({ erp }: { erp: ErpController }) {
           )}
 
           {isDirektur && (
-            <Card className="mt-5 border-red-200 dark:border-red-900/70 bg-red-50/40 dark:bg-red-950/25">
+            <Card className="mt-5 border-red-200 bg-red-50/40">
               <CardHeader>
-                <CardTitle className="text-red-800 dark:text-red-300 flex items-center gap-2 text-base">
-                  <AlertTriangle className="h-4 w-4 text-red-600 dark:text-red-400 shrink-0" />
+                <CardTitle className="text-red-800 flex items-center gap-2 text-base">
+                  <AlertTriangle className="h-4 w-4 text-red-600 shrink-0" />
                   Zona Berbahaya — Kosongkan / Reset Database Total (Khusus Direktur)
                 </CardTitle>
               </CardHeader>
-              <CardContent className="space-y-3 text-xs text-red-900 dark:text-red-200">
+              <CardContent className="space-y-3 text-xs text-red-900">
                 <p>
                   Tindakan ini akan menghapus permanen <strong>seluruh data</strong> di semua modul (Master Produk, Supplier, Buyer, Gudang, Kategori/UoM, Purchase Order, Vendor RFQ, Sales Order, Quotation, Retur, Inventory &amp; Batch, Invoice AP/AR, Buku Besar/CoA/Jurnal, Target Budget, Period Closing, Notifikasi, dan Audit Log). Akun Pengguna (RBAC) dan Profil Perusahaan tetap dipertahankan agar Anda tidak terkunci, serta database tidak akan diisi ulang data contoh secara otomatis.
                 </p>
                 <Button
                   type="button"
                   onClick={() => {
-                    setResetStep(1);
-                    setResetChallenge(null);
                     setResetPhrase('');
                     setResetModalOpen(true);
                   }}
@@ -1688,142 +1513,56 @@ export function SystemView({ erp }: { erp: ErpController }) {
         </DialogContent>
       </Dialog>
 
-      {/* CONFIRM TOTAL DATABASE RESET DIALOG (2-STEP ATOMIC) */}
-      <Dialog
-        open={resetModalOpen}
-        onOpenChange={(open) => {
-          setResetModalOpen(open);
-          if (!open) {
-            setResetStep(1);
-            setResetChallenge(null);
-            setResetPhrase('');
-          }
-        }}
-      >
+      {/* CONFIRM TOTAL DATABASE RESET DIALOG */}
+      <Dialog open={resetModalOpen} onOpenChange={setResetModalOpen}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle className="text-red-700 flex items-center gap-2">
               <AlertTriangle className="h-5 w-5 text-red-600" />
-              {resetStep === 1
-                ? 'Langkah 1/2 — Verifikasi Otoritas Direktur'
-                : 'Langkah 2/2 — Konfirmasi Eksekusi Atomik'}
+              Konfirmasi Kosongkan Database Total
             </DialogTitle>
             <DialogDescription>
-              {resetStep === 1
-                ? 'Operasi ini bersifat atomik (all-or-nothing) di server dan hanya boleh dijalankan oleh Direktur. Terbitkan token konfirmasi sekali pakai terlebih dahulu.'
-                : 'Token konfirmasi sekali pakai aktif selama 10 menit. Ketik kata KOSONGKAN untuk mengeksekusi pengosongan database secara atomik.'}
+              Seluruh data operasional, master partner/produk, inventory, jurnal akuntansi, dan histori akan dihapus permanen. Ketik kata <strong>KOSONGKAN</strong> untuk melanjutkan.
             </DialogDescription>
           </DialogHeader>
-
-          {resetStep === 1 ? (
-            <div className="space-y-3 text-xs">
-              <div className="rounded-lg border border-red-200 bg-red-50/70 p-3 text-red-900 space-y-1">
-                <div className="font-bold">Dampak Operasi Atomik:</div>
-                <p>
-                  Seluruh transaksi PO/SO/RFQ, Invoice AP/AR, Jurnal GL, Master Produk/Partner/Gudang, Stok, dan Audit Log perusahaan akan dikosongkan dalam 1 transaksi database.
-                </p>
-                <p className="font-semibold">
-                  Tetap dipertahankan: Akun Pengguna (RBAC) dan Profil Perusahaan.
-                </p>
-              </div>
-              <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-1">
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={requestingResetChallenge}
-                  onClick={() => setResetModalOpen(false)}
-                >
-                  Batal
-                </Button>
-                <Button
-                  type="button"
-                  disabled={requestingResetChallenge}
-                  onClick={async () => {
-                    setRequestingResetChallenge(true);
-                    try {
-                      const challenge = await erp.requestDatabaseResetChallenge();
-                      if (challenge) {
-                        setResetChallenge(challenge);
-                        setResetStep(2);
-                      }
-                    } finally {
-                      setRequestingResetChallenge(false);
+          <div className="space-y-3">
+            <Input
+              aria-label="Ketik KOSONGKAN"
+              placeholder="Ketik KOSONGKAN"
+              value={resetPhrase}
+              onChange={(e) => setResetPhrase(e.target.value)}
+              className="font-mono uppercase"
+            />
+            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-1">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={resettingDb}
+                onClick={() => setResetModalOpen(false)}
+              >
+                Batal
+              </Button>
+              <Button
+                type="button"
+                disabled={resettingDb || resetPhrase.trim().toUpperCase() !== 'KOSONGKAN'}
+                onClick={async () => {
+                  setResettingDb(true);
+                  try {
+                    const ok = await erp.resetTotalDatabase();
+                    if (ok) {
+                      setResetModalOpen(false);
+                      setResetPhrase('');
                     }
-                  }}
-                  className="bg-red-600 text-white hover:bg-red-700"
-                >
-                  {requestingResetChallenge
-                    ? 'Menerbitkan Token...'
-                    : 'Lanjut ke Langkah 2 (Terbitkan Token)'}
-                </Button>
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {resetChallenge && (
-                <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950 space-y-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold">Token Konfirmasi Aktif</span>
-                    <span className="font-mono font-bold">
-                      {resetChallenge.challengeToken.slice(0, 8)}...
-                    </span>
-                  </div>
-                  <div className="text-[11px] text-amber-800">
-                    Berlaku hingga {new Date(resetChallenge.expiresAt).toLocaleTimeString('id-ID')}
-                  </div>
-                </div>
-              )}
-              <Input
-                aria-label="Ketik KOSONGKAN"
-                placeholder="Ketik KOSONGKAN"
-                value={resetPhrase}
-                onChange={(e) => setResetPhrase(e.target.value)}
-                className="font-mono uppercase"
-              />
-              <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-1">
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={resettingDb}
-                  onClick={() => {
-                    setResetStep(1);
-                    setResetPhrase('');
-                  }}
-                >
-                  Kembali
-                </Button>
-                <Button
-                  type="button"
-                  disabled={
-                    resettingDb ||
-                    !resetChallenge ||
-                    resetPhrase.trim().toUpperCase() !== 'KOSONGKAN'
+                  } finally {
+                    setResettingDb(false);
                   }
-                  onClick={async () => {
-                    if (!resetChallenge) return;
-                    setResettingDb(true);
-                    try {
-                      const ok = await erp.resetTotalDatabase({
-                        confirmationPhrase: resetPhrase,
-                        challengeToken: resetChallenge.challengeToken,
-                      });
-                      if (ok) {
-                        setResetModalOpen(false);
-                        setResetStep(1);
-                        setResetChallenge(null);
-                        setResetPhrase('');
-                      }
-                    } finally {
-                      setResettingDb(false);
-                    }
-                  }}
-                  className="bg-red-600 text-white hover:bg-red-700"
-                >
-                  {resettingDb ? 'Mengosongkan Atomik...' : 'Eksekusi Reset Atomik'}
-                </Button>
-              </div>
+                }}
+                className="bg-red-600 text-white hover:bg-red-700"
+              >
+                {resettingDb ? 'Mengosongkan Database...' : 'Ya, Kosongkan Total'}
+              </Button>
             </div>
-          )}
+          </div>
         </DialogContent>
       </Dialog>
       {/* APPROVAL DECISION DIALOG */}

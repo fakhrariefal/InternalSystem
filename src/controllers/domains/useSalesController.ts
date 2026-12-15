@@ -71,7 +71,6 @@ import {
   upsertApprovalRequestInSupabase,
   upsertInventoryCostLayerInSupabase,
 } from '../../services/supabaseService';
-import { logger } from '../../utils/logger';
 import type { DomainControllerDeps } from './controllerTypes';
 
 export function useSalesController(deps: DomainControllerDeps) {
@@ -355,7 +354,7 @@ export function useSalesController(deps: DomainControllerDeps) {
             await createImmutableRecord('notifications', approvalNotif.id, { ...approvalNotif }, activeCompanyId);
           }
         } catch (dbErr) {
-          logger.error('[SO save error]', dbErr);
+          console.error('[SO save error]', dbErr);
           toast.error(
             `Gagal menyimpan Sales Order ke database: ${dbErr instanceof Error ? dbErr.message : 'Kesalahan jaringan'}`
           );
@@ -400,7 +399,7 @@ export function useSalesController(deps: DomainControllerDeps) {
           }
         );
       } catch (audErr) {
-        logger.warn('[SO audit warning]', audErr);
+        console.warn('[SO audit warning]', audErr);
       }
       if (approvalEval.needsApproval) {
         toast.warning(
@@ -657,8 +656,8 @@ export function useSalesController(deps: DomainControllerDeps) {
       const soTransitionNotif = buildSoTransitionNotification({
         id: makeId('ntf'),
         soNumber: so.soNumber,
-        customerName: so.customerName || '-',
-        warehouseName: so.warehouseName || '',
+        customerName: so.customerName,
+        warehouseName: so.warehouseName,
         nextStatus,
         actorName: currentUser.displayName,
         invoiceNumber,
@@ -705,11 +704,11 @@ export function useSalesController(deps: DomainControllerDeps) {
                 activeCompanyId
               );
             } catch (notifErr) {
-              logger.warn('[SO transition] notification insert warning:', notifErr);
+              console.warn('[SO transition] notification insert warning:', notifErr);
             }
           }
         } catch (dbErr) {
-          logger.error('[SO transition error]', dbErr);
+          console.error('[SO transition error]', dbErr);
           setState(prevSnapshot);
           toast.error(
             `Gagal menyimpan perubahan SO ke database: ${dbErr instanceof Error ? dbErr.message : 'Kesalahan jaringan'}`
@@ -951,11 +950,11 @@ export function useSalesController(deps: DomainControllerDeps) {
             try {
               await createImmutableRecord('notifications', alert.id, { ...alert }, activeCompanyId);
             } catch (notifErr) {
-              logger.warn('[SO deliver] stock alert sync warning:', notifErr);
+              console.warn('[SO deliver] stock alert sync warning:', notifErr);
             }
           }
         } catch (dbErr) {
-          logger.error('[SO deliver error]', dbErr);
+          console.error('[SO deliver error]', dbErr);
           setState(prevSnapshot);
           toast.error(
             `Gagal menyimpan pengiriman SO ke database: ${dbErr instanceof Error ? dbErr.message : 'Kesalahan jaringan'}`
@@ -1503,13 +1502,13 @@ export function useSalesController(deps: DomainControllerDeps) {
         return false;
       }
 
-      let refNumber: string;
-      let counterpartyId: string;
-      let counterpartyName: string;
-      let warehouseId: string;
-      let warehouseName: string;
-      let currency: CurrencyCode;
-      let sourceItems: OrderItem[];
+      let refNumber = '';
+      let counterpartyId = '';
+      let counterpartyName = '';
+      let warehouseId = '';
+      let warehouseName = '';
+      let currency: CurrencyCode = 'IDR';
+      let sourceItems: OrderItem[] = [];
 
       if (input.returnType === 'PURCHASE_RETURN') {
         const po = state.purchaseOrders.find((p) => p.id === input.referenceOrderId);
@@ -1942,11 +1941,11 @@ export function useSalesController(deps: DomainControllerDeps) {
             try {
               await createImmutableRecord('notifications', alert.id, { ...alert }, activeCompanyId);
             } catch (notifErr) {
-              logger.warn('[completeGoodsReturn] stock alert sync warning:', notifErr);
+              console.warn('[completeGoodsReturn] stock alert sync warning:', notifErr);
             }
           }
         } catch (dbErr) {
-          logger.error('[Goods return error]', dbErr);
+          console.error('[Goods return error]', dbErr);
           setState(prevSnapshot);
           toast.error(
             `Gagal menyimpan penyelesaian retur ke database: ${dbErr instanceof Error ? dbErr.message : 'Kesalahan jaringan'}`

@@ -1,4 +1,3 @@
-import { buildActionCenterItems } from './actionCenterModel';
 import { isLowStockProduct } from './erpLogic';
 import { canAccessModule, canDecideApproval, hasPermission } from './rbac';
 import type { AppModule, ErpState, UserRole } from './types';
@@ -17,7 +16,7 @@ export const NAV_GROUPS: NavGroupDefinition[] = [
     id: 'overview',
     labelId: 'Ringkasan',
     labelEn: 'Overview',
-    modules: ['dashboard', 'action_center', 'reports'],
+    modules: ['dashboard', 'reports'],
   },
   {
     id: 'operations',
@@ -149,26 +148,10 @@ export interface ModuleBadgeInfo {
 }
 
 export function getModuleBadges(
-  state: Pick<
-    ErpState,
-    'purchaseOrders' | 'salesOrders' | 'products' | 'approvalRequests' | 'invoices' | 'settings'
-  >,
+  state: Pick<ErpState, 'purchaseOrders' | 'salesOrders' | 'products' | 'approvalRequests'>,
   role: UserRole | string | undefined
 ): Partial<Record<AppModule, ModuleBadgeInfo>> {
   const badges: Partial<Record<AppModule, ModuleBadgeInfo>> = {};
-
-  if (canAccessModule(role, 'action_center')) {
-    const actionItems = buildActionCenterItems(state, role);
-    if (actionItems.length > 0) {
-      const hasCritical = actionItems.some((item) => item.urgency === 'critical');
-      badges.action_center = {
-        count: actionItems.length,
-        tone: hasCritical ? 'danger' : 'warning',
-        tooltipId: `${actionItems.length} item perlu tindakan Anda`,
-        tooltipEn: `${actionItems.length} items need your action`,
-      };
-    }
-  }
 
   if (canAccessModule(role, 'purchasing')) {
     const pendingPoCount = state.purchaseOrders.filter((po) => po.status === 'Submitted').length;

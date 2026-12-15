@@ -4,8 +4,6 @@ import type { QuickCreateKind } from '../models/navigationModel';
 import type { AppModule } from '../models/types';
 
 export type TableDensity = 'comfortable' | 'compact';
-export type ThemePreference = 'system' | 'light' | 'dark';
-export type ResolvedTheme = 'light' | 'dark';
 
 export interface DrawerTarget {
   entityType: GlobalSearchEntityType;
@@ -27,10 +25,6 @@ interface UiPreferencesContextValue {
   density: TableDensity;
   setDensity: (d: TableDensity) => void;
   toggleDensity: () => void;
-  themePreference: ThemePreference;
-  resolvedTheme: ResolvedTheme;
-  setThemePreference: (pref: ThemePreference) => void;
-  toggleTheme: () => void;
   sidebarCollapsed: boolean;
   setSidebarCollapsed: (collapsed: boolean) => void;
   toggleSidebarCollapsed: () => void;
@@ -55,17 +49,9 @@ interface UiPreferencesContextValue {
 const UiPreferencesContext = createContext<UiPreferencesContextValue | null>(null);
 
 const DENSITY_STORAGE_KEY = 'dqh_table_density_v1';
-const THEME_STORAGE_KEY = 'dqh_theme_pref_v1';
 const SIDEBAR_STORAGE_KEY = 'dqh_sidebar_collapsed_v1';
 const MODULE_TABS_STORAGE_KEY = 'dqh_module_tabs_v1';
 const RECENT_MODULES_STORAGE_KEY = 'dqh_recent_modules_v1';
-
-function readSystemPrefersDark(): boolean {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-    return false;
-  }
-  return window.matchMedia('(prefers-color-scheme: dark)').matches;
-}
 
 export function UiPreferencesProvider({ children }: { children: React.ReactNode }) {
   const [density, setDensityState] = useState<TableDensity>(() => {
@@ -76,62 +62,6 @@ export function UiPreferencesProvider({ children }: { children: React.ReactNode 
       return 'comfortable';
     }
   });
-
-  const [themePreference, setThemePreferenceState] = useState<ThemePreference>(() => {
-    try {
-      const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
-      if (saved === 'light' || saved === 'dark' || saved === 'system') {
-        return saved;
-      }
-      return 'system';
-    } catch {
-      return 'system';
-    }
-  });
-
-  const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(readSystemPrefersDark);
-
-  const resolvedTheme: ResolvedTheme =
-    themePreference === 'system' ? (systemPrefersDark ? 'dark' : 'light') : themePreference;
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
-    const mql = window.matchMedia('(prefers-color-scheme: dark)');
-    const onChange = (event: MediaQueryListEvent) => {
-      setSystemPrefersDark(event.matches);
-    };
-    setSystemPrefersDark(mql.matches);
-    if (typeof mql.addEventListener === 'function') {
-      mql.addEventListener('change', onChange);
-      return () => mql.removeEventListener('change', onChange);
-    }
-    return undefined;
-  }, []);
-
-  useEffect(() => {
-    if (typeof document === 'undefined') return;
-    const root = document.documentElement;
-    if (resolvedTheme === 'dark') {
-      root.classList.add('dark');
-      root.setAttribute('data-theme', 'dark');
-    } else {
-      root.classList.remove('dark');
-      root.setAttribute('data-theme', 'light');
-    }
-  }, [resolvedTheme]);
-
-  const setThemePreference = useCallback((pref: ThemePreference) => {
-    setThemePreferenceState(pref);
-    try {
-      window.localStorage.setItem(THEME_STORAGE_KEY, pref);
-    } catch {
-      // ignore storage quota errors
-    }
-  }, []);
-
-  const toggleTheme = useCallback(() => {
-    setThemePreference(resolvedTheme === 'dark' ? 'light' : 'dark');
-  }, [resolvedTheme, setThemePreference]);
 
   const [sidebarCollapsed, setSidebarCollapsedState] = useState<boolean>(() => {
     try {
@@ -265,10 +195,6 @@ export function UiPreferencesProvider({ children }: { children: React.ReactNode 
         density,
         setDensity,
         toggleDensity,
-        themePreference,
-        resolvedTheme,
-        setThemePreference,
-        toggleTheme,
         sidebarCollapsed,
         setSidebarCollapsed,
         toggleSidebarCollapsed,

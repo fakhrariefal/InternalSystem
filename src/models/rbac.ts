@@ -174,7 +174,6 @@ const OPERATIONAL_ROLES: UserRole[] = ALL_ROLES.filter((r) => r !== 'Angel Inves
 
 export const MODULE_ACCESS: Record<AppModule, UserRole[]> = {
   dashboard: ALL_ROLES,
-  action_center: OPERATIONAL_ROLES,
   master: OPERATIONAL_ROLES,
   catalog: OPERATIONAL_ROLES,
   purchasing: OPERATIONAL_ROLES,

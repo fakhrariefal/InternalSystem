@@ -183,8 +183,8 @@ export function PurchaseOrderView({ erp }: { erp: ErpController }) {
       if (!q) return true;
       return (
         p.poNumber.toLowerCase().includes(q) ||
-        (p.supplierName || '').toLowerCase().includes(q) ||
-        (p.warehouseName || '').toLowerCase().includes(q) ||
+        p.supplierName.toLowerCase().includes(q) ||
+        p.warehouseName.toLowerCase().includes(q) ||
         (p.notes || '').toLowerCase().includes(q)
       );
     });
@@ -469,9 +469,7 @@ export function PurchaseOrderView({ erp }: { erp: ErpController }) {
   };
 
   const openCreateModalRef = useRef(openCreateModal);
-  useEffect(() => {
-    openCreateModalRef.current = openCreateModal;
-  });
+  openCreateModalRef.current = openCreateModal;
 
   useEffect(() => {
     if (!quickCreateIntent || quickCreateIntent.kind !== 'create_po') return;

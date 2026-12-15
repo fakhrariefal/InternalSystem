@@ -78,7 +78,6 @@ import {
   upsertApprovalRequestInSupabase,
   upsertInventoryCostLayerInSupabase,
 } from '../../services/supabaseService';
-import { logger } from '../../utils/logger';
 import type { DomainControllerDeps } from './controllerTypes';
 
 export function useProcurementController(deps: DomainControllerDeps) {
@@ -359,7 +358,7 @@ export function useProcurementController(deps: DomainControllerDeps) {
           try {
             await appendPoLog(poId, initialLog, activeCompanyId);
           } catch (logErr) {
-            logger.warn('[PO log insert warning]', logErr);
+            console.warn('[PO log insert warning]', logErr);
           }
           if (newApprovalReq) {
             await upsertApprovalRequestInSupabase(newApprovalReq, activeCompanyId);
@@ -371,7 +370,7 @@ export function useProcurementController(deps: DomainControllerDeps) {
             activeCompanyId
           );
         } catch (dbErr) {
-          logger.error('[PO save error]', dbErr);
+          console.error('[PO save error]', dbErr);
           toast.error(
             `Gagal menyimpan PO ke database: ${dbErr instanceof Error ? dbErr.message : 'Kesalahan jaringan'}`
           );
@@ -405,7 +404,7 @@ export function useProcurementController(deps: DomainControllerDeps) {
           ),
         });
       } catch (audErr) {
-        logger.warn('[Audit log warning]', audErr);
+        console.warn('[Audit log warning]', audErr);
       }
       toast.success(`${poNumber} berhasil dibuat (${status}).`);
       return true;
@@ -714,7 +713,7 @@ export function useProcurementController(deps: DomainControllerDeps) {
               documentId: po.id,
               documentNumber: po.poNumber,
               counterpartyId: po.supplierId,
-              counterpartyName: po.supplierName || '-',
+              counterpartyName: po.supplierName,
               currency: po.currency,
               documentAmount: po.totalAmount,
               documentAmountIdr: poTotalIdr,
@@ -754,8 +753,8 @@ export function useProcurementController(deps: DomainControllerDeps) {
       const transitionNotif = buildPoTransitionNotification({
         id: makeId('ntf'),
         poNumber: po.poNumber,
-        supplierName: po.supplierName || '-',
-        warehouseName: po.warehouseName || '',
+        supplierName: po.supplierName,
+        warehouseName: po.warehouseName,
         totalAmountIdr: poTotalIdr,
         nextStatus,
         requiredApproverRole: resolvedTierRequired,
@@ -869,7 +868,7 @@ export function useProcurementController(deps: DomainControllerDeps) {
             );
           }
         } catch (dbErr) {
-          logger.error('[PO transition error]', dbErr);
+          console.error('[PO transition error]', dbErr);
           setState(prevSnapshot);
           toast.error(
             `Gagal menyinkronkan perubahan PO ke database: ${dbErr instanceof Error ? dbErr.message : 'Kesalahan jaringan'}`
@@ -1182,9 +1181,9 @@ export function useProcurementController(deps: DomainControllerDeps) {
         purchaseOrderId: po.id,
         purchaseOrderNumber: po.poNumber,
         supplierId: po.supplierId,
-        supplierName: po.supplierName || '-',
+        supplierName: po.supplierName,
         warehouseId: po.warehouseId,
-        warehouseName: po.warehouseName || '',
+        warehouseName: po.warehouseName,
         currency: po.currency,
         exchangeRate: fxRate,
         receiptDate: now.slice(0, 10),
@@ -1289,8 +1288,8 @@ export function useProcurementController(deps: DomainControllerDeps) {
       const grNotif = buildPoTransitionNotification({
         id: makeId('ntf'),
         poNumber: po.poNumber,
-        supplierName: po.supplierName || '-',
-        warehouseName: po.warehouseName || '',
+        supplierName: po.supplierName,
+        warehouseName: po.warehouseName,
         totalAmountIdr: poTotalIdr,
         nextStatus,
         requiredApproverRole: po.approvalTierRequired || 'Manager',
@@ -1364,7 +1363,7 @@ export function useProcurementController(deps: DomainControllerDeps) {
             await createImmutableRecord('notifications', grNotif.id, { ...grNotif }, activeCompanyId);
           }
         } catch (dbErr) {
-          logger.error('[Goods Receipt error]', dbErr);
+          console.error('[Goods Receipt error]', dbErr);
           setState(prevSnapshot);
           toast.error(
             `Gagal menyimpan Goods Receipt ke database: ${dbErr instanceof Error ? dbErr.message : 'Kesalahan jaringan'}`
@@ -1728,7 +1727,7 @@ export function useProcurementController(deps: DomainControllerDeps) {
           try {
             await appendPoLog(poId, initialLog, activeCompanyId);
           } catch (logErr) {
-            logger.warn('[awardRfqToPo] appendPoLog non-fatal:', logErr);
+            console.warn('[awardRfqToPo] appendPoLog non-fatal:', logErr);
           }
           await saveSupabaseRecord(
             'vendorRfqs',
@@ -1874,9 +1873,9 @@ export function useProcurementController(deps: DomainControllerDeps) {
             purchaseOrderId: po.id,
             purchaseOrderNumber: po.poNumber,
             supplierId: po.supplierId,
-            supplierName: po.supplierName || '-',
+            supplierName: po.supplierName,
             warehouseId: po.warehouseId,
-            warehouseName: po.warehouseName || '',
+            warehouseName: po.warehouseName,
             currency: po.currency,
             exchangeRate: po.exchangeRate,
             receiptDate: postingDate,
@@ -1904,8 +1903,8 @@ export function useProcurementController(deps: DomainControllerDeps) {
                 unitWeightKg: prod?.unitWeightKg ?? 1,
               };
             }),
-            subtotal: po.subtotal ?? 0,
-            taxAmount: po.taxAmount ?? 0,
+            subtotal: po.subtotal,
+            taxAmount: po.taxAmount,
             totalAmount: po.totalAmount,
             createdBy: currentUser.uid,
             createdByName: currentUser.displayName,
@@ -2268,7 +2267,7 @@ export function useProcurementController(deps: DomainControllerDeps) {
             try {
               await appendPoLog(poId, logEntry, activeCompanyId);
             } catch (logErr) {
-              logger.warn('[bulkApprovePurchaseOrders] appendPoLog non-fatal:', logErr);
+              console.warn('[bulkApprovePurchaseOrders] appendPoLog non-fatal:', logErr);
             }
           } catch (err) {
             toast.error(
@@ -2327,7 +2326,7 @@ export function useProcurementController(deps: DomainControllerDeps) {
             }
             await createImmutableRecord('notifications', bulkNotif.id, { ...bulkNotif }, activeCompanyId);
           } catch (notifErr) {
-            logger.warn('[bulkApprovePurchaseOrders] notification/approval sync warning:', notifErr);
+            console.warn('[bulkApprovePurchaseOrders] notification/approval sync warning:', notifErr);
           }
         }
         setState((prev) => ({
@@ -2409,7 +2408,7 @@ export function useProcurementController(deps: DomainControllerDeps) {
             return { items: rpcItems, source: 'supabase_rpc' };
           }
         } catch (err) {
-          logger.warn('[MRP RPC fallback to client engine]', err);
+          console.warn('[MRP RPC fallback to client engine]', err);
         }
       }
 
@@ -2626,7 +2625,7 @@ export function useProcurementController(deps: DomainControllerDeps) {
                 try {
                   await appendPoLog(po.id, po.logs[0], activeCompanyId);
                 } catch (logErr) {
-                  logger.warn('[createDraftPurchaseOrdersFromMrp] appendPoLog non-fatal:', logErr);
+                  console.warn('[createDraftPurchaseOrdersFromMrp] appendPoLog non-fatal:', logErr);
                 }
               }
             }
@@ -2641,7 +2640,7 @@ export function useProcurementController(deps: DomainControllerDeps) {
         try {
           await createImmutableRecord('notifications', mrpNotif.id, { ...mrpNotif }, activeCompanyId);
         } catch (notifErr) {
-          logger.warn('[createDraftPurchaseOrdersFromMrp] notification sync non-fatal:', notifErr);
+          console.warn('[createDraftPurchaseOrdersFromMrp] notification sync non-fatal:', notifErr);
         }
       }
 

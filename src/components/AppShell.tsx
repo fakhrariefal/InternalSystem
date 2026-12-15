@@ -12,25 +12,21 @@ import {
   Globe,
   LayoutDashboard,
   LayoutGrid,
-  ListChecks,
   LogOut,
   Menu,
-  Monitor,
-  Moon,
   Plus,
   ReceiptText,
   Rows3,
   Search,
   Settings,
   ShoppingCart,
-  Sun,
   UserCheck,
   X,
 } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
 import type { AuthMode } from '../controllers/useErpController';
 import { MODULE_LABELS, useI18n } from '../lib/i18n';
-import { useUiPreferences, type ThemePreference } from '../lib/uiPreferences';
+import { useUiPreferences } from '../lib/uiPreferences';
 import { cn } from '../lib/utils';
 import {
   getMobilePrimaryTabsForRole,
@@ -40,13 +36,7 @@ import {
   type ModuleBadgeInfo,
 } from '../models/navigationModel';
 import { ALL_ROLES, canAccessModule } from '../models/rbac';
-import type {
-  AppModule,
-  AppNotification,
-  CompanySettings,
-  UserProfile,
-  UserRole,
-} from '../models/types';
+import type { AppModule, AppNotification, CompanySettings, UserProfile, UserRole } from '../models/types';
 import { OfflineIndicator, PWAInstallButton } from './PWAInstallControl';
 import { Button, NativeSelect } from './ui/primitives';
 
@@ -66,7 +56,6 @@ interface AppShellProps {
 
 const MODULE_ICONS: Record<AppModule, React.ComponentType<{ className?: string }>> = {
   dashboard: LayoutDashboard,
-  action_center: ListChecks,
   master: Database,
   catalog: BookOpen,
   purchasing: ShoppingCart,
@@ -98,8 +87,6 @@ export function AppShell({
     moduleTabs,
     density,
     setDensity,
-    themePreference,
-    setThemePreference,
     triggerQuickCreate,
     setGlobalSearchOpen,
   } = useUiPreferences();
@@ -113,8 +100,6 @@ export function AppShell({
   const notifRef = useRef<HTMLDivElement | null>(null);
   const quickCreateRef = useRef<HTMLDivElement | null>(null);
   const accountMenuRef = useRef<HTMLDivElement | null>(null);
-
-  const isPreviewMode = authMode === 'preview';
 
   useEffect(() => {
     const handlePointerDown = (e: MouseEvent) => {
@@ -179,22 +164,12 @@ export function AppShell({
     .map((part) => part[0]?.toUpperCase() || '')
     .join('');
 
-  const themeOptions: Array<{
-    id: ThemePreference;
-    label: string;
-    Icon: React.ComponentType<{ className?: string }>;
-  }> = [
-    { id: 'system', label: tr('Sistem', 'Auto'), Icon: Monitor },
-    { id: 'light', label: tr('Terang', 'Light'), Icon: Sun },
-    { id: 'dark', label: tr('Gelap', 'Dark'), Icon: Moon },
-  ];
-
   return (
-    <div className="min-h-screen flex bg-[#F4F7FB] dark:bg-[#060E1F] text-[#0B1B3A] dark:text-slate-100">
+    <div className="min-h-screen flex bg-[#F4F7FB] text-[#0B1B3A]">
       {/* Mobile Sidebar Backdrop */}
       {mobileMenuOpen && (
         <div
-          className="fixed inset-0 z-40 bg-[#0B1B3A]/65 backdrop-blur-[1px] lg:hidden"
+          className="fixed inset-0 z-40 bg-[#0B1B3A]/60 backdrop-blur-[1px] lg:hidden"
           onClick={() => setMobileMenuOpen(false)}
           aria-hidden="true"
         />
@@ -349,7 +324,7 @@ export function AppShell({
             ))}
           </nav>
 
-          {/* Mobile Drawer Preferences & User Identity (Logout lives exclusively in header Profile menu) */}
+          {/* Mobile Drawer User, Density, Language & Role Switch Section */}
           <div className="lg:hidden mt-auto p-3 border-t border-white/10 space-y-3 bg-[#091630]">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] text-slate-300">{tr('Bahasa', 'Language')}</span>
@@ -374,7 +349,7 @@ export function AppShell({
               </div>
             </div>
 
-            {isPreviewMode && (
+            {authMode === 'preview' && (
               <div className="space-y-1">
                 <label htmlFor="mobile-role-switch" className="text-[11px] text-slate-300 block">
                   {tr('Simulasi Role Preview', 'Preview Role Simulation')}
@@ -394,17 +369,21 @@ export function AppShell({
               </div>
             )}
 
-            <div className="flex items-center gap-2.5 rounded-lg bg-white/5 p-2.5">
-              <div
-                aria-hidden="true"
-                className="h-8 w-8 rounded-lg bg-[#13284F] text-[#D9AA32] border border-white/15 flex items-center justify-center text-xs font-bold shrink-0"
-              >
-                {initials || 'DH'}
-              </div>
-              <div className="min-w-0 flex-1">
+            <div className="flex items-center justify-between gap-2 rounded-lg bg-white/5 p-2.5">
+              <div className="min-w-0">
                 <div className="text-xs font-semibold text-white truncate">{user.displayName}</div>
                 <div className="text-[11px] text-[#D9AA32] truncate">{user.role}</div>
               </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={onLogout}
+                className="bg-transparent border-white/20 text-white hover:bg-white/10 hover:text-white"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                {tr('Keluar', 'Sign Out')}
+              </Button>
             </div>
           </div>
         </div>
@@ -432,31 +411,25 @@ export function AppShell({
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Clean 3-Zone Top Header */}
-        <header className="sticky top-0 z-30 min-h-14 py-1.5 bg-white/95 dark:bg-[#0B1B3A]/95 backdrop-blur-md border-b border-slate-200/90 dark:border-slate-800 px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-2 sm:gap-6">
-          {/* Left Zone: Mobile Trigger + Full Unclipped Title + Desktop Sub-tab Breadcrumb */}
-          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
+        <header className="sticky top-0 z-30 h-14 bg-white/95 backdrop-blur-md border-b border-slate-200/90 px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-3 sm:gap-6">
+          {/* Left Zone: Mobile Trigger + Contextual Module / Sub-tab Breadcrumb */}
+          <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label={tr('Buka menu navigasi', 'Open navigation menu')}
-              className="lg:hidden min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 text-[#0B1B3A] dark:text-slate-100 hover:bg-[#F4F7FB] dark:hover:bg-white/10 cursor-pointer shrink-0"
+              className="lg:hidden min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg border border-slate-200 text-[#0B1B3A] hover:bg-[#F4F7FB] cursor-pointer shrink-0"
             >
               <Menu className="h-5 w-5" />
             </button>
-            <div className="flex items-center gap-1.5 text-sm min-w-0 flex-1">
-              <h1
-                data-testid="app-header-title"
-                className="text-[13px] sm:text-[15px] font-bold text-[#0B1B3A] dark:text-slate-100 leading-tight whitespace-normal break-words"
-              >
+            <div className="flex items-center gap-1.5 text-sm min-w-0">
+              <h1 className="text-sm sm:text-[15px] font-bold text-[#0B1B3A] truncate">
                 {activeTitle}
               </h1>
               {activeSubTabLabel && (
                 <>
-                  <ChevronRight
-                    className="h-3.5 w-3.5 text-slate-400 dark:text-slate-500 shrink-0 hidden md:inline"
-                    aria-hidden="true"
-                  />
-                  <span className="text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400 truncate hidden md:inline">
+                  <ChevronRight className="h-3.5 w-3.5 text-slate-400 shrink-0 hidden sm:inline" aria-hidden="true" />
+                  <span className="text-xs sm:text-sm font-medium text-slate-500 truncate hidden sm:inline">
                     {activeSubTabLabel}
                   </span>
                 </>
@@ -465,21 +438,21 @@ export function AppShell({
           </div>
 
           {/* Right Zone: Search Command + Quick Create + Notifications + Unified Account Menu */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             {/* Global Quick Search Command Bar */}
             <button
               type="button"
               onClick={() => setGlobalSearchOpen(true)}
               aria-label={tr('Pencarian cepat global (Ctrl+K)', 'Global quick search (Ctrl+K)')}
-              className="inline-flex items-center justify-between gap-2 sm:gap-3 min-h-[36px] px-2 sm:px-3 md:w-52 lg:w-64 rounded-lg border border-slate-200 dark:border-slate-700 bg-[#F4F7FB]/80 dark:bg-[#10213F] hover:bg-white dark:hover:bg-[#172C52] hover:border-slate-300 dark:hover:border-slate-600 text-xs text-slate-500 dark:text-slate-300 hover:text-[#0B1B3A] dark:hover:text-white transition-colors cursor-pointer"
+              className="inline-flex items-center justify-between gap-3 min-h-[36px] px-2.5 sm:px-3 md:w-56 lg:w-64 rounded-lg border border-slate-200 bg-[#F4F7FB]/80 hover:bg-white hover:border-slate-300 text-xs text-slate-500 hover:text-[#0B1B3A] transition-colors cursor-pointer"
             >
               <span className="inline-flex items-center gap-2 min-w-0">
-                <Search className="h-3.5 w-3.5 text-[#1B5E99] dark:text-[#D9AA32] shrink-0" />
+                <Search className="h-3.5 w-3.5 text-[#1B5E99] shrink-0" />
                 <span className="hidden md:inline truncate">
                   {tr('Cari PO, SO, SKU, Partner...', 'Search PO, SO, SKU...')}
                 </span>
               </span>
-              <kbd className="hidden lg:inline-flex items-center px-1.5 py-0.5 rounded bg-white dark:bg-[#0B1B3A] border border-slate-200 dark:border-slate-700 text-[10px] font-mono font-semibold text-slate-500 dark:text-slate-300 shrink-0">
+              <kbd className="hidden lg:inline-flex items-center px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-mono font-semibold text-slate-500 shrink-0">
                 Ctrl+K
               </kbd>
             </button>
@@ -499,7 +472,7 @@ export function AppShell({
                     setNotifOpen(false);
                     setAccountMenuOpen(false);
                   }}
-                  className="min-h-[36px] px-2 sm:px-3 whitespace-nowrap"
+                  className="min-h-[36px] px-2.5 sm:px-3 whitespace-nowrap"
                 >
                   <Plus className="h-4 w-4" />
                   <span className="hidden sm:inline">{tr('Buat', 'Create')}</span>
@@ -510,9 +483,9 @@ export function AppShell({
                   <div
                     role="menu"
                     aria-label={tr('Menu buat cepat', 'Quick create menu')}
-                    className="absolute right-0 mt-2 w-64 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1B35] shadow-xl z-50 py-1.5"
+                    className="absolute right-0 mt-2 w-64 rounded-xl border border-slate-200 bg-white shadow-xl z-50 py-1.5"
                   >
-                    <div className="px-3 py-1.5 text-[11px] font-semibold text-slate-400 border-b border-slate-100 dark:border-slate-800">
+                    <div className="px-3 py-1.5 text-[11px] font-semibold text-slate-400 border-b border-slate-100">
                       {tr('Buat Dokumen Cepat', 'Quick Create')}
                     </div>
                     {quickCreateActions.map((act) => (
@@ -525,14 +498,14 @@ export function AppShell({
                           onSelectModule(act.targetModule);
                           triggerQuickCreate(act.kind);
                         }}
-                        className="w-full px-3 py-2 text-left hover:bg-[#F4F7FB] dark:hover:bg-white/5 transition-colors flex items-start gap-2.5 cursor-pointer"
+                        className="w-full px-3 py-2 text-left hover:bg-[#F4F7FB] transition-colors flex items-start gap-2.5 cursor-pointer"
                       >
-                        <Plus className="h-4 w-4 text-[#1B5E99] dark:text-[#D9AA32] shrink-0 mt-0.5" />
+                        <Plus className="h-4 w-4 text-[#1B5E99] shrink-0 mt-0.5" />
                         <div className="min-w-0">
-                          <div className="text-xs font-semibold text-[#0B1B3A] dark:text-slate-100">
+                          <div className="text-xs font-semibold text-[#0B1B3A]">
                             {lang === 'en' ? act.labelEn : act.labelId}
                           </div>
-                          <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                          <div className="text-[11px] text-slate-500 truncate">
                             {lang === 'en' ? act.descriptionEn : act.descriptionId}
                           </div>
                         </div>
@@ -561,7 +534,7 @@ export function AppShell({
                 }}
                 className="relative h-9 w-9"
               >
-                <Bell className="h-4 w-4 text-[#0B1B3A] dark:text-slate-200" />
+                <Bell className="h-4 w-4 text-[#0B1B3A]" />
                 {unreadCount > 0 && (
                   <span className="absolute -top-1 -right-1 h-4 min-w-[16px] px-1 rounded-full bg-[#D9AA32] text-[#0B1B3A] text-[10px] font-bold flex items-center justify-center tabular-nums">
                     {unreadCount}
@@ -570,9 +543,9 @@ export function AppShell({
               </Button>
 
               {notifOpen && (
-                <div className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-15 sm:top-auto sm:mt-2 sm:w-96 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1B35] shadow-xl z-50">
-                  <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
-                    <span className="text-sm font-semibold text-[#0B1B3A] dark:text-slate-100">
+                <div className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-15 sm:top-auto sm:mt-2 sm:w-96 rounded-xl border border-slate-200 bg-white shadow-xl z-50">
+                  <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2">
+                    <span className="text-sm font-semibold text-[#0B1B3A]">
                       {tr('Notifikasi Operasional', 'Operational Notifications')}
                     </span>
                     <div className="flex items-center gap-1.5">
@@ -582,7 +555,7 @@ export function AppShell({
                           onClick={() => {
                             unreadVisibleNotifications.forEach((n) => onMarkNotifRead(n.id));
                           }}
-                          className="text-[11px] font-medium text-[#1B5E99] dark:text-sky-400 hover:underline px-1.5 py-1 cursor-pointer"
+                          className="text-[11px] font-medium text-[#1B5E99] hover:underline px-1.5 py-1 cursor-pointer"
                         >
                           {tr('Baca Semua', 'Read All')}
                         </button>
@@ -590,15 +563,15 @@ export function AppShell({
                       <button
                         type="button"
                         onClick={() => setNotifOpen(false)}
-                        className="text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-[#0B1B3A] dark:hover:text-white px-2 py-1 cursor-pointer"
+                        className="text-xs font-medium text-slate-500 hover:text-[#0B1B3A] px-2 py-1 cursor-pointer"
                       >
                         {tr('Tutup', 'Close')}
                       </button>
                     </div>
                   </div>
-                  <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+                  <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
                     {visibleNotifications.length === 0 ? (
-                      <p className="p-4 text-xs text-slate-500 dark:text-slate-400">
+                      <p className="p-4 text-xs text-slate-500">
                         {tr('Tidak ada notifikasi.', 'No notifications.')}
                       </p>
                     ) : (
@@ -609,21 +582,21 @@ export function AppShell({
                             key={n.id}
                             className={cn(
                               'p-3.5 space-y-1',
-                              !isRead ? 'bg-[#EBF3FA]/50 dark:bg-sky-950/35' : 'bg-white dark:bg-[#0D1B35]'
+                              !isRead ? 'bg-[#EBF3FA]/50' : 'bg-white'
                             )}
                           >
                             <div className="flex items-start justify-between gap-2">
-                              <span className="text-xs font-semibold text-[#0B1B3A] dark:text-slate-100">
+                              <span className="text-xs font-semibold text-[#0B1B3A]">
                                 {n.title}
                               </span>
                               <span
                                 className={cn(
                                   'text-[11px] font-medium shrink-0',
                                   n.severity === 'critical'
-                                    ? 'text-red-700 dark:text-red-400'
+                                    ? 'text-red-700'
                                     : n.severity === 'warning'
-                                    ? 'text-[#8F670D] dark:text-[#D9AA32]'
-                                    : 'text-[#1B5E99] dark:text-sky-400'
+                                    ? 'text-[#8F670D]'
+                                    : 'text-[#1B5E99]'
                                 )}
                               >
                                 {n.severity === 'critical'
@@ -633,7 +606,7 @@ export function AppShell({
                                   : 'Info'}
                               </span>
                             </div>
-                            <p className="text-xs text-slate-600 dark:text-slate-300">{n.message}</p>
+                            <p className="text-xs text-slate-600">{n.message}</p>
                             <div className="flex items-center gap-3 pt-1">
                               {n.linkModule && canAccessModule(user.role, n.linkModule) && (
                                 <button
@@ -643,7 +616,7 @@ export function AppShell({
                                     onMarkNotifRead(n.id);
                                     setNotifOpen(false);
                                   }}
-                                  className="text-xs font-semibold text-[#1B5E99] dark:text-sky-400 hover:underline cursor-pointer"
+                                  className="text-xs font-semibold text-[#1B5E99] hover:underline cursor-pointer"
                                 >
                                   {tr('Buka Modul', 'Open Module')}
                                 </button>
@@ -652,7 +625,7 @@ export function AppShell({
                                 <button
                                   type="button"
                                   onClick={() => onMarkNotifRead(n.id)}
-                                  className="text-xs text-slate-500 dark:text-slate-400 hover:text-[#0B1B3A] dark:hover:text-white cursor-pointer"
+                                  className="text-xs text-slate-500 hover:text-[#0B1B3A] cursor-pointer"
                                 >
                                   {tr('Tandai Dibaca', 'Mark as Read')}
                                 </button>
@@ -667,20 +640,19 @@ export function AppShell({
               )}
             </div>
 
-            {/* Unified Account, Theme, Preview Role & Logout Menu */}
-            <div className="relative pl-1.5 sm:pl-2 border-l border-slate-200 dark:border-slate-700" ref={accountMenuRef}>
+            {/* Unified Account & Workspace Preferences Dropdown */}
+            <div className="relative pl-2 border-l border-slate-200" ref={accountMenuRef}>
               <button
                 type="button"
                 aria-expanded={accountMenuOpen}
                 aria-haspopup="menu"
                 aria-label={tr('Menu akun & preferensi', 'Account & preferences menu')}
-                data-testid="account-menu-trigger"
                 onClick={() => {
                   setAccountMenuOpen((prev) => !prev);
                   setNotifOpen(false);
                   setQuickCreateOpen(false);
                 }}
-                className="inline-flex items-center gap-2 min-h-[36px] px-1 sm:px-2 py-1 rounded-lg hover:bg-[#F4F7FB] dark:hover:bg-white/10 transition-colors cursor-pointer"
+                className="inline-flex items-center gap-2 min-h-[36px] px-1.5 sm:px-2 py-1 rounded-lg hover:bg-[#F4F7FB] transition-colors cursor-pointer"
               >
                 {user.photoURL && !user.photoURL.startsWith('/src/assets/') && !avatarFailed ? (
                   <img
@@ -688,21 +660,21 @@ export function AppShell({
                     alt={user.displayName}
                     referrerPolicy="no-referrer"
                     onError={() => setAvatarFailed(true)}
-                    className="h-8 w-8 rounded-lg object-cover border border-slate-200 dark:border-slate-700"
+                    className="h-8 w-8 rounded-lg object-cover border border-slate-200"
                   />
                 ) : (
                   <div
                     aria-hidden="true"
-                    className="h-8 w-8 rounded-lg bg-[#0B1B3A] dark:bg-[#13284F] text-[#D9AA32] border border-[#1B5E99]/40 flex items-center justify-center text-xs font-bold shrink-0"
+                    className="h-8 w-8 rounded-lg bg-[#0B1B3A] text-[#D9AA32] border border-[#1B5E99]/40 flex items-center justify-center text-xs font-bold shrink-0"
                   >
                     {initials || 'DH'}
                   </div>
                 )}
                 <div className="hidden md:block text-left leading-tight">
-                  <div className="text-xs font-semibold text-[#0B1B3A] dark:text-slate-100 max-w-[120px] truncate">
+                  <div className="text-xs font-semibold text-[#0B1B3A] max-w-[120px] truncate">
                     {user.displayName}
                   </div>
-                  <div className="text-[11px] text-[#1B5E99] dark:text-[#D9AA32] font-medium truncate">
+                  <div className="text-[11px] text-[#1B5E99] font-medium truncate">
                     {user.role}
                   </div>
                 </div>
@@ -713,70 +685,32 @@ export function AppShell({
                 <div
                   role="menu"
                   aria-label={tr('Preferensi akun', 'Account preferences')}
-                  className="absolute right-0 mt-2 w-72 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1B35] shadow-xl z-50 overflow-hidden"
+                  className="absolute right-0 mt-2 w-72 rounded-xl border border-slate-200 bg-white shadow-xl z-50 overflow-hidden"
                 >
                   {/* User Identity Header */}
-                  <div className="px-4 py-3 bg-[#F4F7FB]/80 dark:bg-[#10213F] border-b border-slate-100 dark:border-slate-800">
-                    <div className="text-xs font-bold text-[#0B1B3A] dark:text-slate-100 truncate">
+                  <div className="px-4 py-3 bg-[#F4F7FB]/80 border-b border-slate-100">
+                    <div className="text-xs font-bold text-[#0B1B3A] truncate">
                       {user.displayName}
                     </div>
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                      {user.email}
-                    </div>
-                    <div className="mt-1 text-[11px] font-semibold text-[#1B5E99] dark:text-[#D9AA32]">
+                    <div className="text-[11px] text-slate-500 truncate">{user.email}</div>
+                    <div className="mt-1 text-[11px] font-semibold text-[#1B5E99]">
                       {user.role}
                       {user.department ? ` · ${user.department}` : ''}
                     </div>
                   </div>
 
                   {/* Workspace Preferences */}
-                  <div className="p-3 space-y-3 border-b border-slate-100 dark:border-slate-800">
-                    {/* Theme Toggle (System / Light / Dark) */}
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-300">
-                        <Moon className="h-3.5 w-3.5 text-slate-400" />
-                        {tr('Tema', 'Theme')}
-                      </span>
-                      <div
-                        role="group"
-                        aria-label={tr('Pilih tema warna', 'Select color theme')}
-                        className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#10213F] p-0.5"
-                      >
-                        {themeOptions.map((opt) => {
-                          const ThemeIcon = opt.Icon;
-                          const active = themePreference === opt.id;
-                          return (
-                            <button
-                              key={opt.id}
-                              type="button"
-                              onClick={() => setThemePreference(opt.id)}
-                              aria-pressed={active}
-                              data-testid={`theme-option-${opt.id}`}
-                              className={cn(
-                                'inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded-md transition-colors cursor-pointer',
-                                active
-                                  ? 'bg-[#0B1B3A] dark:bg-[#1B5E99] text-white'
-                                  : 'text-slate-600 dark:text-slate-300 hover:text-[#0B1B3A] dark:hover:text-white'
-                              )}
-                            >
-                              <ThemeIcon className="h-3 w-3" />
-                              <span>{opt.label}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-
+                  <div className="p-3 space-y-3 border-b border-slate-100">
                     {/* Bilingual Language Toggle */}
                     <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-300">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700">
                         <Globe className="h-3.5 w-3.5 text-slate-400" />
                         {tr('Bahasa', 'Language')}
                       </span>
                       <div
                         role="group"
                         aria-label={tr('Pilih bahasa aplikasi', 'Select application language')}
-                        className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#10213F] p-0.5"
+                        className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5"
                       >
                         {(['id', 'en'] as const).map((code) => (
                           <button
@@ -787,8 +721,8 @@ export function AppShell({
                             className={cn(
                               'px-2.5 py-1 text-[11px] font-bold rounded-md transition-colors cursor-pointer',
                               lang === code
-                                ? 'bg-[#0B1B3A] dark:bg-[#1B5E99] text-white'
-                                : 'text-slate-600 dark:text-slate-300 hover:text-[#0B1B3A] dark:hover:text-white'
+                                ? 'bg-[#0B1B3A] text-white'
+                                : 'text-slate-600 hover:text-[#0B1B3A]'
                             )}
                           >
                             {code.toUpperCase()}
@@ -799,14 +733,14 @@ export function AppShell({
 
                     {/* Table Density Switch */}
                     <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-300">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700">
                         <Rows3 className="h-3.5 w-3.5 text-slate-400" />
                         {tr('Kerapatan Tabel', 'Table Density')}
                       </span>
                       <div
                         role="group"
                         aria-label={tr('Kerapatan tabel', 'Table density')}
-                        className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#10213F] p-0.5"
+                        className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5"
                       >
                         {(['comfortable', 'compact'] as const).map((mode) => (
                           <button
@@ -817,8 +751,8 @@ export function AppShell({
                             className={cn(
                               'px-2 py-1 text-[11px] font-semibold rounded-md transition-colors cursor-pointer',
                               density === mode
-                                ? 'bg-[#0B1B3A] dark:bg-[#1B5E99] text-white'
-                                : 'text-slate-600 dark:text-slate-300 hover:text-[#0B1B3A] dark:hover:text-white'
+                                ? 'bg-[#0B1B3A] text-white'
+                                : 'text-slate-600 hover:text-[#0B1B3A]'
                             )}
                           >
                             {mode === 'comfortable'
@@ -829,14 +763,14 @@ export function AppShell({
                       </div>
                     </div>
 
-                    {/* Preview Role Simulator (STRICTLY preview mode only, hidden in production) */}
-                    {isPreviewMode && (
-                      <div className="space-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                    {/* Preview Role Simulator (only in preview mode) */}
+                    {authMode === 'preview' && (
+                      <div className="space-y-1.5 pt-1 border-t border-slate-100">
                         <label
                           htmlFor="header-role-switch"
-                          className="flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-300"
+                          className="flex items-center gap-1.5 text-xs font-medium text-slate-700"
                         >
-                          <UserCheck className="h-3.5 w-3.5 text-[#1B5E99] dark:text-[#D9AA32]" />
+                          <UserCheck className="h-3.5 w-3.5 text-[#1B5E99]" />
                           {tr('Simulasi Role Preview', 'Preview Role Simulation')}
                         </label>
                         <NativeSelect
@@ -860,17 +794,16 @@ export function AppShell({
                     </div>
                   </div>
 
-                  {/* Sign Out (exclusively inside Profile menu) */}
+                  {/* Sign Out */}
                   <div className="p-2">
                     <button
                       type="button"
                       role="menuitem"
-                      data-testid="profile-logout-btn"
                       onClick={() => {
                         setAccountMenuOpen(false);
                         onLogout();
                       }}
-                      className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors cursor-pointer"
+                      className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-red-700 hover:bg-red-50 transition-colors cursor-pointer"
                     >
                       <LogOut className="h-4 w-4" />
                       {tr('Keluar dari Sistem', 'Sign Out')}
@@ -897,7 +830,7 @@ export function AppShell({
       {showMobileBottomNav && (
         <nav
           aria-label={tr('Navigasi cepat mobile', 'Mobile quick navigation')}
-          className="fixed bottom-0 left-0 right-0 z-30 lg:hidden bg-white/95 dark:bg-[#0B1B3A]/95 backdrop-blur-md border-t border-slate-200/90 dark:border-slate-800 shadow-[0_-2px_10px_rgba(11,27,58,0.06)] pb-[env(safe-area-inset-bottom)]"
+          className="fixed bottom-0 left-0 right-0 z-30 lg:hidden bg-white/95 backdrop-blur-md border-t border-slate-200/90 shadow-[0_-2px_10px_rgba(11,27,58,0.06)] pb-[env(safe-area-inset-bottom)]"
         >
           <div className="grid grid-cols-5 items-center h-14">
             {accessibleMobileTabs.map((modId) => {
@@ -913,9 +846,7 @@ export function AppShell({
                   onClick={() => onSelectModule(modId)}
                   className={cn(
                     'flex flex-col items-center justify-center h-full px-1 transition-colors cursor-pointer relative',
-                    isActive
-                      ? 'text-[#1B5E99] dark:text-[#D9AA32]'
-                      : 'text-slate-500 dark:text-slate-400 hover:text-[#0B1B3A] dark:hover:text-white'
+                    isActive ? 'text-[#1B5E99]' : 'text-slate-500 hover:text-[#0B1B3A]'
                   )}
                 >
                   {isActive && (
@@ -925,12 +856,7 @@ export function AppShell({
                     />
                   )}
                   <div className="relative">
-                    <Icon
-                      className={cn(
-                        'h-5 w-5',
-                        isActive && 'text-[#1B5E99] dark:text-[#D9AA32]'
-                      )}
-                    />
+                    <Icon className={cn('h-5 w-5', isActive && 'text-[#1B5E99]')} />
                     {badge && (
                       <span
                         className={cn(
@@ -957,9 +883,7 @@ export function AppShell({
               onClick={() => setMobileMenuOpen(true)}
               className={cn(
                 'flex flex-col items-center justify-center h-full px-1 transition-colors cursor-pointer relative',
-                isMoreModuleActive
-                  ? 'text-[#1B5E99] dark:text-[#D9AA32]'
-                  : 'text-slate-500 dark:text-slate-400 hover:text-[#0B1B3A] dark:hover:text-white'
+                isMoreModuleActive ? 'text-[#1B5E99]' : 'text-slate-500 hover:text-[#0B1B3A]'
               )}
             >
               {isMoreModuleActive && (

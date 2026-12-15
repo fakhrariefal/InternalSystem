@@ -11,11 +11,10 @@ import {
   RotateCcw,
   Search,
   ShieldCheck,
-  SlidersHorizontal,
   Trash2,
   X,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { BulkActionBar, SelectCheckbox } from '../../../components/ui/BulkActions';
 import {
   DensityToggleButton,
@@ -28,8 +27,6 @@ import {
   Card,
   CardContent,
   Input,
-  Label,
-  MobileBottomSheet,
   NativeSelect,
   StatusLabel,
 } from '../../../components/ui/primitives';
@@ -84,13 +81,6 @@ const PO_STATUS_FILTER_OPTIONS = [
   },
   { value: 'Closed', labelId: 'Closed (Selesai)', labelEn: 'Closed' },
 ];
-
-const PERIOD_LABELS: Record<TablePeriodPreset, { id: string; en: string }> = {
-  all: { id: 'Semua', en: 'All' },
-  month: { id: 'Bulan Ini', en: 'This Month' },
-  '30d': { id: '30 Hari', en: '30 Days' },
-  '90d': { id: '90 Hari', en: '90 Days' },
-};
 
 export interface PurchaseOrderTableProps {
   purchaseOrders: PurchaseOrder[];
@@ -170,8 +160,6 @@ export function PurchaseOrderTable({
   onResetFilter,
 }: PurchaseOrderTableProps) {
   const { tr } = useI18n();
-  const [filterSheetOpen, setFilterSheetOpen] = useState(false);
-
   const isFiltered =
     hasActiveFilter ??
     (statusFilter !== 'ALL' || periodPreset !== 'all' || Boolean(poSearch.trim()));
@@ -185,23 +173,6 @@ export function PurchaseOrderTable({
     onStatusFilterChange('ALL');
     onPeriodPresetChange('all');
   };
-
-  const activeFilterChips: Array<{ id: string; label: string; onRemove: () => void }> = [];
-  if (statusFilter !== 'ALL') {
-    const matchedOpt = PO_STATUS_FILTER_OPTIONS.find((o) => o.value === statusFilter);
-    activeFilterChips.push({
-      id: 'status',
-      label: `${tr('Status', 'Status')}: ${matchedOpt ? tr(matchedOpt.labelId, matchedOpt.labelEn) : statusFilter}`,
-      onRemove: () => onStatusFilterChange('ALL'),
-    });
-  }
-  if (periodPreset !== 'all') {
-    activeFilterChips.push({
-      id: 'period',
-      label: `${tr('Periode', 'Period')}: ${tr(PERIOD_LABELS[periodPreset].id, PERIOD_LABELS[periodPreset].en)}`,
-      onRemove: () => onPeriodPresetChange('all'),
-    });
-  }
 
   const poEmptyState = (
     <EmptyState
@@ -290,15 +261,15 @@ export function PurchaseOrderTable({
 
   return (
     <>
-      <Card className="border border-slate-200 dark:border-slate-700/80 bg-gradient-to-r from-slate-50 via-white to-blue-50/30 dark:from-[#0D1B35] dark:via-[#0D1B35] dark:to-[#10213F]">
+      <Card className="border border-slate-200 bg-gradient-to-r from-slate-50 via-white to-blue-50/30">
         <CardContent className="p-4 sm:p-5 space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-start gap-3">
               <div
                 className={`p-2.5 rounded-xl ${
                   poSyncStats.unsyncedPos.length > 0
-                    ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300'
-                    : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300'
+                    ? 'bg-amber-100 text-amber-700'
+                    : 'bg-emerald-100 text-emerald-700'
                 }`}
               >
                 {poSyncStats.unsyncedPos.length > 0 ? (
@@ -308,13 +279,13 @@ export function PurchaseOrderTable({
                 )}
               </div>
               <div>
-                <div className="text-sm font-bold text-[#0B1B3A] dark:text-slate-100 flex flex-wrap items-center gap-2">
+                <div className="text-sm font-bold text-[#0B1B3A] flex items-center gap-2">
                   <span>Status Sinkronisasi PO-to-GL (Buku Besar AP)</span>
                   <span
                     className={`text-[10px] px-2 py-0.5 rounded-full font-semibold uppercase ${
                       poSyncStats.unsyncedPos.length > 0
-                        ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-200'
-                        : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-200'
+                        ? 'bg-amber-100 text-amber-800'
+                        : 'bg-emerald-100 text-emerald-800'
                     }`}
                   >
                     {poSyncStats.unsyncedPos.length > 0
@@ -322,7 +293,7 @@ export function PurchaseOrderTable({
                       : '100% Sync OK'}
                   </span>
                 </div>
-                <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
+                <p className="text-xs text-slate-600 mt-0.5">
                   Memantau otomatis keterkaitan Purchase Order (Received/Closed) terhadap Faktur
                   AP dan Entri Jurnal Hutang Usaha di Buku Besar.
                 </p>
@@ -347,42 +318,32 @@ export function PurchaseOrderTable({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
-            <div className="rounded-lg bg-white dark:bg-[#10213F] p-2.5 border border-slate-200/70 dark:border-slate-700/80 shadow-xs">
-              <div className="text-slate-500 dark:text-slate-400 text-[11px]">
-                PO Relevan (Recv/Closed)
-              </div>
-              <div className="text-base font-bold font-mono text-[#0B1B3A] dark:text-slate-100 mt-0.5">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-slate-100 text-xs">
+            <div className="rounded-lg bg-white p-2.5 border border-slate-200/70 shadow-xs">
+              <div className="text-slate-500 text-[11px]">PO Relevan (Recv/Closed)</div>
+              <div className="text-base font-bold font-mono text-[#0B1B3A] mt-0.5">
                 {poSyncStats.totalRelevant}
               </div>
             </div>
-            <div className="rounded-lg bg-white dark:bg-[#10213F] p-2.5 border border-slate-200/70 dark:border-slate-700/80 shadow-xs">
-              <div className="text-slate-500 dark:text-slate-400 text-[11px]">
-                Tersinkron (GL / AP)
-              </div>
-              <div className="text-base font-bold font-mono text-emerald-600 dark:text-emerald-300 mt-0.5">
+            <div className="rounded-lg bg-white p-2.5 border border-slate-200/70 shadow-xs">
+              <div className="text-slate-500 text-[11px]">Tersinkron (GL / AP)</div>
+              <div className="text-base font-bold font-mono text-emerald-600 mt-0.5">
                 {poSyncStats.syncedCount}
               </div>
             </div>
-            <div className="rounded-lg bg-white dark:bg-[#10213F] p-2.5 border border-slate-200/70 dark:border-slate-700/80 shadow-xs">
-              <div className="text-slate-500 dark:text-slate-400 text-[11px]">
-                Belum Berjurnal AP
-              </div>
+            <div className="rounded-lg bg-white p-2.5 border border-slate-200/70 shadow-xs">
+              <div className="text-slate-500 text-[11px]">Belum Berjurnal AP</div>
               <div
                 className={`text-base font-bold font-mono mt-0.5 ${
-                  poSyncStats.unsyncedPos.length > 0
-                    ? 'text-amber-600 dark:text-amber-300'
-                    : 'text-slate-700 dark:text-slate-200'
+                  poSyncStats.unsyncedPos.length > 0 ? 'text-amber-600' : 'text-slate-700'
                 }`}
               >
                 {poSyncStats.unsyncedPos.length}
               </div>
             </div>
-            <div className="rounded-lg bg-white dark:bg-[#10213F] p-2.5 border border-slate-200/70 dark:border-slate-700/80 shadow-xs">
-              <div className="text-slate-500 dark:text-slate-400 text-[11px]">
-                Rasio Kepatuhan GL
-              </div>
-              <div className="text-base font-bold font-mono text-[#154C7E] dark:text-sky-300 mt-0.5">
+            <div className="rounded-lg bg-white p-2.5 border border-slate-200/70 shadow-xs">
+              <div className="text-slate-500 text-[11px]">Rasio Kepatuhan GL</div>
+              <div className="text-base font-bold font-mono text-[#154C7E] mt-0.5">
                 {poSyncStats.totalRelevant > 0
                   ? `${Math.round((poSyncStats.syncedCount / poSyncStats.totalRelevant) * 100)}%`
                   : '100%'}
@@ -391,20 +352,20 @@ export function PurchaseOrderTable({
           </div>
 
           {poSyncStats.unsyncedPos.length > 0 && (
-            <div className="rounded-lg bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-700/70 p-3 text-xs text-amber-900 dark:text-amber-200 space-y-1.5">
-              <div className="font-semibold flex items-center gap-1.5 text-amber-950 dark:text-amber-100">
-                <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0" />
+            <div className="rounded-lg bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900 space-y-1.5">
+              <div className="font-semibold flex items-center gap-1.5 text-amber-950">
+                <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
                 <span>
                   Perhatian: Ditemukan {poSyncStats.unsyncedPos.length} Purchase Order tanpa Entri
                   AP / Hutang Usaha
                 </span>
               </div>
-              <div className="text-[11px] text-amber-800 dark:text-amber-200 flex flex-wrap items-center gap-1.5">
+              <div className="text-[11px] text-amber-800 flex flex-wrap items-center gap-1.5">
                 <span>Nomor PO tertinggal:</span>
                 {poSyncStats.unsyncedPos.map((p) => (
                   <span
                     key={p.id}
-                    className="font-mono bg-amber-100 dark:bg-amber-900/70 text-amber-900 dark:text-amber-100 px-1.5 py-0.5 rounded text-[10px] font-bold"
+                    className="font-mono bg-amber-100 text-amber-900 px-1.5 py-0.5 rounded text-[10px] font-bold"
                   >
                     {p.poNumber} ({formatCurrency(p.totalAmount, p.currency)})
                   </span>
@@ -417,151 +378,44 @@ export function PurchaseOrderTable({
 
       <div
         data-testid="po-table-toolbar"
-        className="bg-white dark:bg-[#0D1B35] border border-slate-200 dark:border-slate-700/80 rounded-xl p-3 sm:p-4 space-y-2.5"
+        className="bg-white border border-slate-200 rounded-xl p-3 sm:p-4 flex flex-col xl:flex-row xl:items-center justify-between gap-3"
       >
-        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-0">
-            <div className="flex items-center gap-2 w-full sm:w-auto flex-1 md:flex-initial">
-              {onPoSearchChange && (
-                <div className="relative flex-1 sm:w-60 xl:w-64">
-                  <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <Input
-                    aria-label={tr(
-                      'Cari Purchase Order (No. PO, supplier, gudang)',
-                      'Search Purchase Orders (PO No., supplier, warehouse)'
-                    )}
-                    placeholder={tr(
-                      'Cari No. PO, supplier, gudang...',
-                      'Search PO No., supplier, warehouse...'
-                    )}
-                    value={poSearch}
-                    onChange={(e) => onPoSearchChange(e.target.value)}
-                    className="pl-9 pr-8 h-10 md:h-9 min-h-[40px] md:min-h-[36px]"
-                  />
-                  {poSearch.trim() !== '' && (
-                    <button
-                      type="button"
-                      aria-label={tr('Hapus pencarian Purchase Order', 'Clear Purchase Order search')}
-                      onClick={() => onPoSearchChange('')}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  )}
-                </div>
-              )}
-
-              {/* Mobile Single Filter Button */}
-              <Button
-                type="button"
-                variant={activeFilterChips.length > 0 ? 'accent' : 'outline'}
-                size="sm"
-                data-testid="po-mobile-filter-btn"
-                onClick={() => setFilterSheetOpen(true)}
-                className="md:hidden min-h-[40px] px-3 shrink-0"
-              >
-                <SlidersHorizontal className="h-4 w-4" />
-                <span>{tr('Filter', 'Filters')}</span>
-                {activeFilterChips.length > 0 && (
-                  <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-[#D9AA32] text-[#0B1B3A] text-[10px] font-bold font-mono tabular-nums">
-                    {activeFilterChips.length}
-                  </span>
+        <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-0">
+          {onPoSearchChange && (
+            <div className="relative w-full sm:w-60 xl:w-64">
+              <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Input
+                aria-label={tr(
+                  'Cari Purchase Order (No. PO, supplier, gudang)',
+                  'Search Purchase Orders (PO No., supplier, warehouse)'
                 )}
-              </Button>
+                placeholder={tr(
+                  'Cari No. PO, supplier, gudang...',
+                  'Search PO No., supplier, warehouse...'
+                )}
+                value={poSearch}
+                onChange={(e) => onPoSearchChange(e.target.value)}
+                className="pl-9 pr-8 h-9 min-h-[36px] md:min-h-[36px]"
+              />
+              {poSearch.trim() !== '' && (
+                <button
+                  type="button"
+                  aria-label={tr('Hapus pencarian Purchase Order', 'Clear Purchase Order search')}
+                  onClick={() => onPoSearchChange('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
             </div>
+          )}
 
-            <div className="hidden md:block w-44 xl:w-48">
-              <NativeSelect
-                aria-label={tr('Filter status Purchase Order', 'Filter Purchase Order status')}
-                value={statusFilter}
-                onChange={(e) => onStatusFilterChange(e.target.value)}
-                className="h-9 min-h-[36px] md:min-h-[36px] text-xs font-medium bg-[#F8FAFC] dark:bg-[#10213F]"
-              >
-                {PO_STATUS_FILTER_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {tr(opt.labelId, opt.labelEn)}
-                  </option>
-                ))}
-              </NativeSelect>
-            </div>
-
-            <div className="hidden md:flex">
-              <PeriodFilterChips value={periodPreset} onChange={onPeriodPresetChange} />
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
-            <DensityToggleButton />
-            {canCreate && onCreatePo && (
-              <Button type="button" variant="accent" size="sm" onClick={onCreatePo}>
-                <Plus className="h-4 w-4" />
-                {tr('Buat Purchase Order', 'Create Purchase Order')}
-              </Button>
-            )}
-          </div>
-        </div>
-
-        {/* Active Filter Chips directly below search bar */}
-        {activeFilterChips.length > 0 && (
-          <div data-testid="po-active-filter-chips" className="flex flex-wrap items-center gap-1.5">
-            {activeFilterChips.map((chip) => (
-              <button
-                key={chip.id}
-                type="button"
-                onClick={chip.onRemove}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#BFD9EF] dark:border-sky-700/80 bg-[#EBF3FA] dark:bg-sky-950/60 px-2.5 py-1 text-[11px] font-medium text-[#0B1B3A] dark:text-sky-100 hover:bg-[#dcebf7] dark:hover:bg-sky-900/70 transition-colors cursor-pointer"
-              >
-                <span>{chip.label}</span>
-                <X className="h-3 w-3 text-[#1B5E99] dark:text-sky-300" aria-hidden="true" />
-              </button>
-            ))}
-            {activeFilterChips.length > 1 && (
-              <button
-                type="button"
-                onClick={handleResetFilters}
-                className="text-[11px] font-semibold text-[#1B5E99] dark:text-[#D9AA32] hover:underline px-1.5 py-1 cursor-pointer"
-              >
-                {tr('Reset semua', 'Reset all')}
-              </button>
-            )}
-          </div>
-        )}
-      </div>
-
-      <MobileBottomSheet
-        open={filterSheetOpen}
-        onOpenChange={setFilterSheetOpen}
-        title={tr('Filter Purchase Order', 'Purchase Order Filters')}
-        description={tr(
-          'Saring daftar Purchase Order berdasarkan status persetujuan dan periode.',
-          'Filter Purchase Orders by approval status and date range.'
-        )}
-        footer={
-          <div className="grid grid-cols-2 gap-2 w-full">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                handleResetFilters();
-                setFilterSheetOpen(false);
-              }}
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              {tr('Reset Filter', 'Reset Filters')}
-            </Button>
-            <Button type="button" variant="accent" onClick={() => setFilterSheetOpen(false)}>
-              {tr('Terapkan', 'Apply')} ({filteredPos.length})
-            </Button>
-          </div>
-        }
-      >
-        <div className="space-y-4">
-          <div className="space-y-1">
-            <Label htmlFor="m-po-status">{tr('Status Purchase Order', 'Purchase Order Status')}</Label>
+          <div className="w-full sm:w-44 xl:w-48">
             <NativeSelect
-              id="m-po-status"
+              aria-label={tr('Filter status Purchase Order', 'Filter Purchase Order status')}
               value={statusFilter}
               onChange={(e) => onStatusFilterChange(e.target.value)}
+              className="h-9 min-h-[36px] md:min-h-[36px] text-xs font-medium bg-[#F8FAFC]"
             >
               {PO_STATUS_FILTER_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -570,23 +424,31 @@ export function PurchaseOrderTable({
               ))}
             </NativeSelect>
           </div>
-          <div className="space-y-1.5">
-            <Label>{tr('Periode Transaksi', 'Transaction Period')}</Label>
-            <PeriodFilterChips value={periodPreset} onChange={onPeriodPresetChange} />
-          </div>
+
+          <PeriodFilterChips value={periodPreset} onChange={onPeriodPresetChange} />
         </div>
-      </MobileBottomSheet>
+
+        <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
+          <DensityToggleButton />
+          {canCreate && onCreatePo && (
+            <Button type="button" variant="accent" size="sm" onClick={onCreatePo}>
+              <Plus className="h-4 w-4" />
+              {tr('Buat Purchase Order', 'Create Purchase Order')}
+            </Button>
+          )}
+        </div>
+      </div>
 
       {filteredPos.length > 0 && (
         <div className="flex items-center justify-between gap-2 md:hidden px-1">
-          <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
+          <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
             <SelectCheckbox
               checked={poSelection.allVisibleSelected}
               indeterminate={poSelection.someVisibleSelected}
               onChange={poSelection.toggleAllVisible}
               ariaLabel="Pilih semua Purchase Order"
             />
-            <span>{tr('Pilih Semua', 'Select All')} ({filteredPos.length})</span>
+            <span>Pilih Semua ({filteredPos.length})</span>
           </label>
         </div>
       )}
@@ -655,11 +517,7 @@ export function PurchaseOrderTable({
             return (
               <Card
                 key={`m_po_${po.id}`}
-                className={
-                  poSelection.isSelected(po.id)
-                    ? 'border-[#1B5E99] bg-[#F4F8FC] dark:bg-sky-950/30'
-                    : ''
-                }
+                className={poSelection.isSelected(po.id) ? 'border-[#1B5E99] bg-[#F4F8FC]' : ''}
               >
                 <CardContent className="p-4 space-y-3 text-xs">
                   <div className="flex items-start justify-between gap-2">
@@ -671,10 +529,10 @@ export function PurchaseOrderTable({
                         className="mt-0.5"
                       />
                       <div className="min-w-0">
-                        <div className="font-mono font-bold text-[#0B1B3A] dark:text-slate-100 text-sm">
+                        <div className="font-mono font-bold text-[#0B1B3A] text-sm">
                           {po.poNumber}
                         </div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                        <div className="text-[11px] text-slate-500">
                           {po.items.length} item · Target {po.expectedDate || '-'} · Tier {tier}
                         </div>
                       </div>
@@ -686,17 +544,13 @@ export function PurchaseOrderTable({
                   </div>
 
                   <div className="space-y-1">
-                    <div className="font-semibold text-[#0B1B3A] dark:text-slate-100">
-                      {po.supplierName}
-                    </div>
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                      {tr('Gudang', 'Warehouse')}: {po.warehouseName}
-                    </div>
+                    <div className="font-semibold text-[#0B1B3A]">{po.supplierName}</div>
+                    <div className="text-[11px] text-slate-500">Gudang: {po.warehouseName}</div>
                   </div>
 
-                  <div className="flex items-center justify-between rounded-lg bg-[#F4F7FB] dark:bg-[#0D1A33] px-3 py-2.5">
-                    <span className="text-[11px] text-slate-500 dark:text-slate-400">Total PO</span>
-                    <span className="font-mono tabular-nums font-bold text-[#0B1B3A] dark:text-slate-100 text-sm">
+                  <div className="flex items-center justify-between rounded-lg bg-[#F4F7FB] px-3 py-2.5">
+                    <span className="text-[11px] text-slate-500">Total PO</span>
+                    <span className="font-mono tabular-nums font-bold text-[#0B1B3A] text-sm">
                       {formatCurrency(po.totalAmount, po.currency)}
                     </span>
                   </div>
@@ -724,7 +578,7 @@ export function PurchaseOrderTable({
                     )}
                   </div>
 
-                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100 dark:border-slate-800">
+                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <Button
                         type="button"
@@ -745,7 +599,7 @@ export function PurchaseOrderTable({
                           aria-label={`Duplikat PO ${po.poNumber}`}
                           onClick={() => onCloneDraft('po', po.id)}
                         >
-                          <Copy className="h-3.5 w-3.5 text-[#1B5E99] dark:text-sky-400" />
+                          <Copy className="h-3.5 w-3.5 text-[#1B5E99]" />
                           Duplikat
                         </Button>
                       )}
@@ -763,7 +617,7 @@ export function PurchaseOrderTable({
                           );
                         }}
                       >
-                        <Printer className="h-3.5 w-3.5 text-[#0B1B3A] dark:text-slate-200" />
+                        <Printer className="h-3.5 w-3.5 text-[#0B1B3A]" />
                         Cetak
                       </Button>
                     </div>
@@ -774,7 +628,7 @@ export function PurchaseOrderTable({
                         size="sm"
                         aria-label={`Hapus PO ${po.poNumber}`}
                         onClick={() => onRequestDeletePo(po)}
-                        className="text-red-600 dark:text-red-400 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/40"
+                        className="text-red-600 hover:text-red-700 hover:bg-red-50"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                         Hapus
@@ -805,7 +659,7 @@ export function PurchaseOrderTable({
       <Card className="hidden md:block">
         <div className="max-h-[500px] overflow-auto erp-table-scroll">
           <table className="w-full text-left text-xs">
-            <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-[#10213F] text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700">
+            <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 border-b border-slate-200">
               <tr>
                 <th className="py-3 pl-4 pr-2 w-10">
                   <SelectCheckbox
@@ -825,7 +679,7 @@ export function PurchaseOrderTable({
                 <th className="py-3 px-4 font-semibold text-right sticky-action-col">Aksi</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+            <tbody className="divide-y divide-slate-100">
               {pagedPos.items.length === 0 ? (
                 <tr>
                   <td colSpan={9} className="p-4">
@@ -847,9 +701,7 @@ export function PurchaseOrderTable({
                     <tr
                       key={po.id}
                       className={
-                        poSelection.isSelected(po.id)
-                          ? 'bg-[#F0F6FC] dark:bg-sky-950/35'
-                          : 'hover:bg-slate-50/70 dark:hover:bg-white/5'
+                        poSelection.isSelected(po.id) ? 'bg-[#F0F6FC]' : 'hover:bg-slate-50/70'
                       }
                     >
                       <td className="py-3 pl-4 pr-2">
@@ -860,23 +712,17 @@ export function PurchaseOrderTable({
                         />
                       </td>
                       <td className="py-3 px-4">
-                        <div className="font-mono font-semibold text-slate-900 dark:text-slate-100">
-                          {po.poNumber}
-                        </div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                        <div className="font-mono font-semibold text-slate-900">{po.poNumber}</div>
+                        <div className="text-[11px] text-slate-500">
                           {po.items.length} item · Tier {tier}
                         </div>
                       </td>
-                      <td className="py-3 px-3 font-medium text-slate-800 dark:text-slate-200">
-                        {po.supplierName}
-                      </td>
-                      <td className="py-3 px-3 text-slate-600 dark:text-slate-300">
-                        {po.warehouseName}
-                      </td>
-                      <td className="py-3 px-3 font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                      <td className="py-3 px-3 font-medium text-slate-800">{po.supplierName}</td>
+                      <td className="py-3 px-3 text-slate-600">{po.warehouseName}</td>
+                      <td className="py-3 px-3 font-mono tabular-nums text-slate-600">
                         {po.expectedDate || '-'}
                       </td>
-                      <td className="py-3 px-3 text-right font-mono tabular-nums font-semibold text-[#0B1B3A] dark:text-slate-100">
+                      <td className="py-3 px-3 text-right font-mono tabular-nums font-semibold">
                         {formatCurrency(po.totalAmount, po.currency)}
                       </td>
                       <td className="py-3 px-3">
@@ -905,7 +751,7 @@ export function PurchaseOrderTable({
                             aria-label={`Duplikat PO ${po.poNumber}`}
                             onClick={() => onCloneDraft('po', po.id)}
                           >
-                            <Copy className="h-3.5 w-3.5 text-[#1B5E99] dark:text-sky-400" />
+                            <Copy className="h-3.5 w-3.5 text-[#1B5E99]" />
                             Duplikat
                           </Button>
                         )}
@@ -923,7 +769,7 @@ export function PurchaseOrderTable({
                             );
                           }}
                         >
-                          <Printer className="h-3.5 w-3.5 text-[#0B1B3A] dark:text-slate-200" />
+                          <Printer className="h-3.5 w-3.5 text-[#0B1B3A]" />
                           Cetak
                         </Button>
                         <Button
@@ -933,7 +779,7 @@ export function PurchaseOrderTable({
                           aria-label={`Export CSV ${po.poNumber}`}
                           onClick={() => exportPurchaseOrderCsv(po)}
                         >
-                          <Download className="h-3.5 w-3.5 text-slate-600 dark:text-slate-300" />
+                          <Download className="h-3.5 w-3.5 text-slate-600" />
                           CSV
                         </Button>
                         <Button
@@ -965,7 +811,7 @@ export function PurchaseOrderTable({
                             size="sm"
                             aria-label={`Hapus PO ${po.poNumber}`}
                             onClick={() => onRequestDeletePo(po)}
-                            className="text-red-600 dark:text-red-400 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/40"
+                            className="text-red-600 hover:text-red-700 hover:bg-red-50"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </Button>
