@@ -46,12 +46,11 @@ jobs:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_STAGING_PROJECT_REF: ${{ secrets.SUPABASE_STAGING_PROJECT_REF }}
           SUPABASE_STAGING_DB_PASSWORD: ${{ secrets.SUPABASE_STAGING_DB_PASSWORD }}
-          SUPABASE_YES: true
         run: |
           if [ -n "$SUPABASE_ACCESS_TOKEN" ] && [ -n "$SUPABASE_STAGING_PROJECT_REF" ] && [ -n "$SUPABASE_STAGING_DB_PASSWORD" ]; then
             export SUPABASE_DB_PASSWORD="$SUPABASE_STAGING_DB_PASSWORD"
-            npx --yes "supabase@${SUPABASE_CLI_VERSION}" link --project-ref "$SUPABASE_STAGING_PROJECT_REF"
-            npx --yes "supabase@${SUPABASE_CLI_VERSION}" db push --remote --yes --include-all
+            npx --yes "supabase@${SUPABASE_CLI_VERSION}" link --project-ref "$SUPABASE_STAGING_PROJECT_REF" -p "$SUPABASE_STAGING_DB_PASSWORD"
+            npx --yes "supabase@${SUPABASE_CLI_VERSION}" db push --linked --include-all -p "$SUPABASE_STAGING_DB_PASSWORD" < <(printf 'y\n')
           else
             echo "Skipping staging supabase db push (SUPABASE_STAGING_PROJECT_REF / SUPABASE_STAGING_DB_PASSWORD not configured)."
           fi
@@ -61,13 +60,12 @@ jobs:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
           SUPABASE_PROD_PROJECT_REF: ${{ secrets.SUPABASE_PROD_PROJECT_REF }}
-          SUPABASE_YES: true
         run: |
           PROD_REF="${SUPABASE_PROD_PROJECT_REF:-yllwvnrrlmjnoktbvdlt}"
           if [ -n "$SUPABASE_ACCESS_TOKEN" ] && [ -n "$SUPABASE_DB_PASSWORD" ]; then
-            npx --yes "supabase@${SUPABASE_CLI_VERSION}" link --project-ref "$PROD_REF"
+            npx --yes "supabase@${SUPABASE_CLI_VERSION}" link --project-ref "$PROD_REF" -p "$SUPABASE_DB_PASSWORD"
             set +e
-            PUSH_OUT=$(npx --yes "supabase@${SUPABASE_CLI_VERSION}" db push --remote --yes --include-all 2>&1)
+            PUSH_OUT=$(npx --yes "supabase@${SUPABASE_CLI_VERSION}" db push --linked --include-all -p "$SUPABASE_DB_PASSWORD" < <(printf 'y\n') 2>&1)
             PUSH_CODE=$?
             set -e
             echo "$PUSH_OUT"
@@ -76,8 +74,8 @@ jobs:
                 VERSIONS=$(echo "$PUSH_OUT" | grep -oE 'migration repair --status reverted [0-9, ]+' | sed 's/migration repair --status reverted //; s/,/ /g' | xargs)
                 if [ -n "$VERSIONS" ]; then
                   echo "Repairing remote-only migration history versions: $VERSIONS"
-                  npx --yes "supabase@${SUPABASE_CLI_VERSION}" migration repair --status reverted $VERSIONS --remote
-                  npx --yes "supabase@${SUPABASE_CLI_VERSION}" db push --remote --yes --include-all
+                  npx --yes "supabase@${SUPABASE_CLI_VERSION}" migration repair --status reverted $VERSIONS --linked -p "$SUPABASE_DB_PASSWORD" < <(printf 'y\n')
+                  npx --yes "supabase@${SUPABASE_CLI_VERSION}" db push --linked --include-all -p "$SUPABASE_DB_PASSWORD" < <(printf 'y\n')
                 else
                   exit $PUSH_CODE
                 fi
