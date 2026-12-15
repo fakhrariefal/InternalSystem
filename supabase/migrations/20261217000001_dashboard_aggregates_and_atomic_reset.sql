@@ -1315,7 +1315,7 @@ BEGIN
   FOREACH v_optional_table IN ARRAY v_optional_tables
   LOOP
     IF to_regclass(format('public.%I', v_optional_table)) IS NOT NULL THEN
-      EXECUTE format('DELETE FROM public.%I WHERE company_id = $1', v_optional_table) USING v_company_id;
+      EXECUTE format('DELETE FROM public.%I WHERE company_id = %L', v_optional_table, v_company_id);
       GET DIAGNOSTICS v_step_count = ROW_COUNT;
       v_deleted_rows := v_deleted_rows + v_step_count;
     END IF;
