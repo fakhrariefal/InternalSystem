@@ -230,4 +230,11 @@ test('Split 20261217 migrations define aggregate views, executive RPC, reset-awa
   assert.match(resetSql, /CREATE OR REPLACE FUNCTION public\.rpc_request_database_reset\b/);
   assert.match(resetSql, /CREATE OR REPLACE FUNCTION public\.rpc_reset_company_database_atomic\b/);
   assert.match(resetSql, /IF NOT FOUND OR v_challenge\.id IS NULL THEN/);
+  assert.doesNotMatch(resetSql, /\$1/);
+  assert.match(resetSql.trimEnd(), /\$fn\$;$/);
+
+  const resetGrantsSql = readMig('20261217000005_atomic_reset_grants.sql');
+  assert.match(resetGrantsSql, /DO \$grants\$/);
+  assert.match(resetGrantsSql, /GRANT EXECUTE ON FUNCTION public\.rpc_reset_company_database_atomic\(UUID, TEXT, UUID\) TO authenticated/);
+  assert.match(resetGrantsSql, /pg_notify\('pgrst', 'reload schema'\)/);
 });

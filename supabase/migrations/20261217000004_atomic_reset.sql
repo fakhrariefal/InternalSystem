@@ -107,7 +107,7 @@ RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
-AS $$
+AS $fn$
 DECLARE
   v_uid UUID;
   v_caller_company UUID;
@@ -235,7 +235,7 @@ BEGIN
   FOREACH v_optional_table IN ARRAY v_optional_tables
   LOOP
     IF to_regclass(format('public.%I', v_optional_table)) IS NOT NULL THEN
-      EXECUTE format('DELETE FROM public.%I WHERE company_id = $1', v_optional_table) USING v_company_id;
+      EXECUTE format('DELETE FROM public.%I WHERE company_id = %L::uuid', v_optional_table, v_company_id);
       GET DIAGNOSTICS v_step_count = ROW_COUNT;
       v_deleted_rows := v_deleted_rows + v_step_count;
     END IF;
@@ -324,9 +324,4 @@ BEGIN
     'resetAt', NOW()
   );
 END;
-$$;
-
-REVOKE ALL ON FUNCTION public.rpc_reset_company_database_atomic(UUID, TEXT, UUID) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.rpc_reset_company_database_atomic(UUID, TEXT, UUID) TO authenticated;
-
-NOTIFY pgrst, 'reload schema';
+$fn$;
