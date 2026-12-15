@@ -193,7 +193,13 @@ DECLARE
   v_pending_approvals_count BIGINT := 0;
 
   v_monthly_rows JSONB := '[]'::jsonb;
-  v_monthly_totals RECORD;
+  v_monthly_total_rev NUMERIC := 0;
+  v_monthly_total_cogs NUMERIC := 0;
+  v_monthly_total_gp NUMERIC := 0;
+  v_monthly_total_opex NUMERIC := 0;
+  v_monthly_total_ni NUMERIC := 0;
+  v_monthly_total_po NUMERIC := 0;
+  v_monthly_total_so NUMERIC := 0;
   v_top_customers JSONB := '[]'::jsonb;
   v_top_suppliers JSONB := '[]'::jsonb;
   v_stock_by_category JSONB := '[]'::jsonb;
@@ -610,7 +616,13 @@ BEGIN
     COALESCE(SUM(c.so_total_idr), 0) AS total_so
   INTO
     v_monthly_rows,
-    v_monthly_totals
+    v_monthly_total_rev,
+    v_monthly_total_cogs,
+    v_monthly_total_gp,
+    v_monthly_total_opex,
+    v_monthly_total_ni,
+    v_monthly_total_po,
+    v_monthly_total_so
   FROM combined c;
 
   -- F. Kontribusi Top Customer, Top Supplier, dan Nilai Stok per Kategori
@@ -756,13 +768,13 @@ BEGIN
     ),
     'monthlyPerformance', jsonb_build_object(
       'months', v_monthly_rows,
-      'totalRevenueIdr', v_monthly_totals.total_rev,
-      'totalCogsIdr', v_monthly_totals.total_cogs,
-      'totalGrossProfitIdr', v_monthly_totals.total_gp,
-      'totalOperatingExpensesIdr', v_monthly_totals.total_opex,
-      'totalNetIncomeIdr', v_monthly_totals.total_ni,
-      'totalPoIdr', v_monthly_totals.total_po,
-      'totalSoIdr', v_monthly_totals.total_so
+      'totalRevenueIdr', v_monthly_total_rev,
+      'totalCogsIdr', v_monthly_total_cogs,
+      'totalGrossProfitIdr', v_monthly_total_gp,
+      'totalOperatingExpensesIdr', v_monthly_total_opex,
+      'totalNetIncomeIdr', v_monthly_total_ni,
+      'totalPoIdr', v_monthly_total_po,
+      'totalSoIdr', v_monthly_total_so
     ),
     'contributions', jsonb_build_object(
       'topCustomers', v_top_customers,
@@ -1004,17 +1016,17 @@ BEGIN
   END IF;
 
   v_target_label := COALESCE(
-    NULLIF(COALESCE(v_new_json, v_old_json)->>'po_number', ''),
-    NULLIF(COALESCE(v_new_json, v_old_json)->>'so_number', ''),
-    NULLIF(COALESCE(v_new_json, v_old_json)->>'grpo_number', ''),
-    NULLIF(COALESCE(v_new_json, v_old_json)->>'do_number', ''),
-    NULLIF(COALESCE(v_new_json, v_old_json)->>'invoice_number', ''),
-    NULLIF(COALESCE(v_new_json, v_old_json)->>'entry_number', ''),
-    NULLIF(COALESCE(v_new_json, v_old_json)->>'landed_cost_number', ''),
-    NULLIF(COALESCE(v_new_json, v_old_json)->>'return_number', ''),
-    NULLIF(COALESCE(v_new_json, v_old_json)->>'sku', ''),
-    NULLIF(COALESCE(v_new_json, v_old_json)->>'code', ''),
-    NULLIF(COALESCE(v_new_json, v_old_json)->>'name', ''),
+    NULLIF(COALESCE(NULLIF(v_new_json, '{}'::jsonb), v_old_json)->>'po_number', ''),
+    NULLIF(COALESCE(NULLIF(v_new_json, '{}'::jsonb), v_old_json)->>'so_number', ''),
+    NULLIF(COALESCE(NULLIF(v_new_json, '{}'::jsonb), v_old_json)->>'grpo_number', ''),
+    NULLIF(COALESCE(NULLIF(v_new_json, '{}'::jsonb), v_old_json)->>'do_number', ''),
+    NULLIF(COALESCE(NULLIF(v_new_json, '{}'::jsonb), v_old_json)->>'invoice_number', ''),
+    NULLIF(COALESCE(NULLIF(v_new_json, '{}'::jsonb), v_old_json)->>'entry_number', ''),
+    NULLIF(COALESCE(NULLIF(v_new_json, '{}'::jsonb), v_old_json)->>'landed_cost_number', ''),
+    NULLIF(COALESCE(NULLIF(v_new_json, '{}'::jsonb), v_old_json)->>'return_number', ''),
+    NULLIF(COALESCE(NULLIF(v_new_json, '{}'::jsonb), v_old_json)->>'sku', ''),
+    NULLIF(COALESCE(NULLIF(v_new_json, '{}'::jsonb), v_old_json)->>'code', ''),
+    NULLIF(COALESCE(NULLIF(v_new_json, '{}'::jsonb), v_old_json)->>'name', ''),
     v_record_id
   );
 
@@ -1247,7 +1259,7 @@ BEGIN
     AND requested_by_auth_uid = v_uid
   FOR UPDATE;
 
-  IF v_challenge.id IS NULL THEN
+  IF NOT FOUND OR v_challenge.id IS NULL THEN
     RAISE EXCEPTION 'Token konfirmasi reset tidak ditemukan atau tidak valid.';
   END IF;
   IF v_challenge.consumed_at IS NOT NULL THEN
