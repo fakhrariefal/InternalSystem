@@ -95,6 +95,7 @@ export type LandedCostCreditAccountType = 'AP' | 'CASH_BANK' | 'GRNI';
 
 export type AppModule =
   | 'dashboard'
+  | 'action_center'
   | 'master'
   | 'catalog'
   | 'purchasing'

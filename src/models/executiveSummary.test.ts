@@ -209,13 +209,25 @@ test('parseExecutiveSummaryRpcResult parses RPC JSON payload and fills safe defa
   assert.equal(parsed.alerts.lowStockCount, 2);
 });
 
-test('Migration 20261217000001 defines aggregate views, executive RPC, and two-step atomic reset RPC', () => {
-  const migrationPath = path.resolve(
-    process.cwd(),
-    'supabase/migrations/20261217000001_dashboard_aggregates_and_atomic_reset.sql'
-  );
-  const sql = fs.readFileSync(migrationPath, 'utf8');
+test('Split 20261217 migrations define aggregate views, executive RPC, reset-aware triggers, and two-step atomic reset RPC', () => {
+  const readMig = (name: string) =>
+    fs.readFileSync(path.resolve(process.cwd(), 'supabase/migrations', name), 'utf8');
 
-  assert.match(sql, /CREATE OR REPLACE VIEW public\.v_executive_inventory_valuation\b/);
-  assert.match(sql, /CREATE OR REPLACE VIEW public\.v_executive_invoice_aging\b/);
+  const viewsSql = readMig('20261217000001_executive_views.sql');
+  assert.match(viewsSql, /CREATE OR REPLACE VIEW public\.v_executive_inventory_valuation\b/);
+  assert.match(viewsSql, /CREATE OR REPLACE VIEW public\.v_executive_invoice_aging\b/);
+
+  const rpcSql = readMig('20261217000002_executive_rpc.sql');
+  assert.match(rpcSql, /CREATE OR REPLACE FUNCTION public\.rpc_get_executive_summary\b/);
+  assert.doesNotMatch(rpcSql, /\bv_monthly_totals\b/);
+
+  const trigSql = readMig('20261217000003_immutable_triggers.sql');
+  assert.match(trigSql, /domestiq\.authorized_director_reset/);
+  assert.match(trigSql, /COALESCE\(NULLIF\(v_new_json, '\{\}'::jsonb\), v_old_json/);
+
+  const resetSql = readMig('20261217000004_atomic_reset.sql');
+  assert.match(resetSql, /CREATE TABLE IF NOT EXISTS public\.company_reset_challenges\b/);
+  assert.match(resetSql, /CREATE OR REPLACE FUNCTION public\.rpc_request_database_reset\b/);
+  assert.match(resetSql, /CREATE OR REPLACE FUNCTION public\.rpc_reset_company_database_atomic\b/);
+  assert.match(resetSql, /IF NOT FOUND OR v_challenge\.id IS NULL THEN/);
 });

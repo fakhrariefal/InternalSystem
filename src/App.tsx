@@ -20,6 +20,9 @@ import { canAccessModule } from './models/rbac';
 const DashboardView = React.lazy(() =>
   import('./views/DashboardView').then((m) => ({ default: m.DashboardView }))
 );
+const ActionCenterView = React.lazy(() =>
+  import('./views/ActionCenterView').then((m) => ({ default: m.ActionCenterView }))
+);
 const MasterDataView = React.lazy(() =>
   import('./views/MasterDataView').then((m) => ({ default: m.MasterDataView }))
 );
@@ -155,6 +158,7 @@ function AuthenticatedErpApp({
       >
         <Suspense fallback={<ModuleSkeletonLoader />}>
           {effectiveModule === 'dashboard' && <DashboardView erp={erp} />}
+          {effectiveModule === 'action_center' && <ActionCenterView erp={erp} />}
           {effectiveModule === 'master' && <MasterDataView erp={erp} />}
           {effectiveModule === 'catalog' && (
             <CatalogView
@@ -229,7 +233,7 @@ export default function App() {
         <UiPreferencesProvider>
           <PrintDocumentProvider>
             <DomestiqHubApp />
-            <Toaster position="top-right" richColors />
+            <Toaster position="bottom-right" richColors mobileOffset={{ bottom: 72 }} />
           </PrintDocumentProvider>
         </UiPreferencesProvider>
       </LanguageProvider>

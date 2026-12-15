@@ -1,6 +1,6 @@
 -- ============================================================================
--- DOMESTIQ HUB SYSTEM — SERVER-SIDE EXECUTIVE AGGREGATES & ATOMIC DIRECTOR RESET
--- Path: supabase/migrations/20261217000001_dashboard_aggregates_and_atomic_reset.sql
+-- DOMESTIQ HUB SYSTEM — SERVER-SIDE EXECUTIVE VIEWS
+-- Path: supabase/migrations/20261217000001_executive_views.sql
 -- ============================================================================
 
 CREATE OR REPLACE VIEW public.v_executive_inventory_valuation

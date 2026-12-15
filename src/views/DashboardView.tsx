@@ -7,18 +7,22 @@ import {
   Check,
   CheckCircle2,
   ClipboardList,
+  Clock,
   Copy,
   CreditCard,
   Database,
+  FileCheck2,
   Landmark,
   Mail,
   MessageSquare,
   MonitorPlay,
+  PackageCheck,
   Plus,
   Printer,
   ShoppingCart,
   Target,
   TrendingUp,
+  Truck,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
@@ -66,6 +70,15 @@ import {
   formatTrendPercentDisplay,
   type ExecutiveSummaryResult,
 } from '../models/executiveSummary';
+import {
+  buildActionCenterItems,
+  summarizeActionCenterItems,
+} from '../models/actionCenterModel';
+import {
+  buildFinanceDashboardSummary,
+  buildSalesDashboardSummary,
+  buildWarehouseDashboardSummary,
+} from '../models/roleDashboardModel';
 import { buildExecutiveBoardPrintDoc } from '../models/printDocumentModel';
 import { computeTrendDeltaPercent } from '../models/erpUpgrades';
 import { canAccessModule, hasPermission } from '../models/rbac';
@@ -133,12 +146,12 @@ function TrendBadge({
       className={cn(
         'inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-semibold font-mono tabular-nums whitespace-nowrap shrink-0',
         display.isNa
-          ? 'bg-slate-100 text-slate-600'
+          ? 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
           : isUp
-          ? 'bg-emerald-50 text-emerald-700'
+          ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300'
           : isDown
-          ? 'bg-red-50 text-red-700'
-          : 'bg-slate-100 text-slate-600'
+          ? 'bg-red-50 dark:bg-red-950/50 text-red-700 dark:text-red-300'
+          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
       )}
     >
       {isUp && <ArrowUpRight className="h-3 w-3" />}
@@ -188,13 +201,37 @@ export function DashboardView({ erp }: { erp: ErpController }) {
   const canOpenInventory = canOpenModule('inventory');
   const canOpenPurchasing = canOpenModule('purchasing');
   const canOpenSales = canOpenModule('sales');
+  const canOpenActionCenter = canOpenModule('action_center');
   const showQuickActionsBar =
     !meetingMode &&
     !isDashboardOnlyRole &&
     (canOpenAccounting ||
       canOpenReports ||
+      canOpenActionCenter ||
       hasPermission(currentUser?.role, 'po:create') ||
       hasPermission(currentUser?.role, 'so:create'));
+
+  const actionItems = useMemo(
+    () => buildActionCenterItems(state, currentUser?.role),
+    [state, currentUser?.role]
+  );
+  const actionSummary = useMemo(
+    () => summarizeActionCenterItems(actionItems),
+    [actionItems]
+  );
+
+  const warehouseFocus = useMemo(
+    () => (currentUser?.role === 'Warehouse' ? buildWarehouseDashboardSummary(state) : null),
+    [currentUser?.role, state]
+  );
+  const financeFocus = useMemo(
+    () => (currentUser?.role === 'Finance' ? buildFinanceDashboardSummary(state) : null),
+    [currentUser?.role, state]
+  );
+  const salesFocus = useMemo(
+    () => (currentUser?.role === 'Sales' ? buildSalesDashboardSummary(state) : null),
+    [currentUser?.role, state]
+  );
 
   const dateRange = useMemo(() => resolvePeriodDateRange(period), [period]);
   const summaryPeriodKey = `${companyId}::${dateRange.startDate || ''}::${dateRange.endDate || ''}`;
@@ -658,11 +695,11 @@ export function DashboardView({ erp }: { erp: ErpController }) {
       <div className="flex flex-col gap-3.5">
         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3.5">
           <div className="space-y-1">
-            <h2 className="text-xl sm:text-2xl font-bold text-[#0B1B3A] tracking-tight">
+            <h2 className="text-xl sm:text-2xl font-bold text-[#0B1B3A] dark:text-slate-100 tracking-tight">
               {tr('Ringkasan Eksekutif & Pemegang Saham', 'Executive & Shareholder Briefing')}
             </h2>
-            <p className="text-xs sm:text-sm text-slate-600 flex flex-wrap items-center gap-x-2 gap-y-0.5">
-              <span className="font-medium text-[#0B1B3A]">{state.settings.companyName}</span>
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span className="font-medium text-[#0B1B3A] dark:text-slate-200">{state.settings.companyName}</span>
               <span aria-hidden="true">·</span>
               <span className="tabular-nums">
                 {tr('Kurs Referensi', 'FX Reference')}: 1 USD = {formatCurrency(rate)}
@@ -677,7 +714,7 @@ export function DashboardView({ erp }: { erp: ErpController }) {
             <div
               role="group"
               aria-label={tr('Filter periode laporan', 'Report period filter')}
-              className="inline-flex items-center rounded-xl border border-slate-200 bg-white p-1 overflow-x-auto max-w-full"
+              className="inline-flex items-center rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1A33] p-1 overflow-x-auto max-w-full"
             >
               {(
                 [
@@ -694,8 +731,8 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                   className={cn(
                     'min-h-[32px] px-2.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer',
                     period === item.id
-                      ? 'bg-[#0B1B3A] text-white'
-                      : 'text-slate-600 hover:text-[#0B1B3A]'
+                      ? 'bg-[#0B1B3A] dark:bg-[#1B5E99] text-white'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-[#0B1B3A] dark:hover:text-white'
                   )}
                 >
                   {lang === 'en' ? item.enLabel : item.idLabel}
@@ -731,15 +768,36 @@ export function DashboardView({ erp }: { erp: ErpController }) {
 
         {/* Operational Quick Shortcuts (hidden when in focused Meeting Mode or Dashboard-only role) */}
         {showQuickActionsBar && (
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-200/80">
-            {(canOpenAccounting || canOpenReports) && (
-              <div className="text-xs text-slate-600 flex flex-wrap items-center gap-x-2 gap-y-1">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/80 dark:border-slate-800">
+            {(canOpenAccounting || canOpenReports || canOpenActionCenter) && (
+              <div className="text-xs text-slate-600 dark:text-slate-400 flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
                 <span>{tr('Akses Cepat Operasional:', 'Quick Operational Actions:')}</span>
+                {canOpenActionCenter && (
+                  <button
+                    type="button"
+                    data-testid="dashboard-action-center-btn"
+                    onClick={() => setActiveModule('action_center')}
+                    className={cn(
+                      'inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap border',
+                      actionSummary.total > 0
+                        ? 'bg-[#FDF7E3] dark:bg-amber-950/50 border-[#D9AA32]/60 text-[#8F670D] dark:text-[#D9AA32] hover:bg-[#FAF0CD] dark:hover:bg-amber-900/50'
+                        : 'bg-white dark:bg-[#10213F] border-slate-200 dark:border-slate-700 text-[#0B1B3A] dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/10'
+                    )}
+                  >
+                    <Clock className="h-3.5 w-3.5" />
+                    <span>{tr('Perlu Tindakan Saya', 'My Action Items')}</span>
+                    {actionSummary.total > 0 && (
+                      <span className="rounded-full bg-[#0B1B3A] dark:bg-[#D9AA32] text-white dark:text-[#0B1B3A] px-1.5 py-0.2 text-[10px] font-bold tabular-nums">
+                        {actionSummary.total}
+                      </span>
+                    )}
+                  </button>
+                )}
                 {canOpenAccounting && (
                   <button
                     type="button"
                     onClick={() => setActiveModule('accounting')}
-                    className="font-semibold text-[#1B5E99] hover:underline cursor-pointer whitespace-nowrap"
+                    className="font-semibold text-[#1B5E99] dark:text-sky-400 hover:underline cursor-pointer whitespace-nowrap"
                   >
                     {tr('Buku Besar & Jurnal', 'General Ledger')}
                   </button>
@@ -749,7 +807,7 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                   <button
                     type="button"
                     onClick={() => setActiveModule('reports')}
-                    className="font-semibold text-[#1B5E99] hover:underline cursor-pointer whitespace-nowrap"
+                    className="font-semibold text-[#1B5E99] dark:text-sky-400 hover:underline cursor-pointer whitespace-nowrap"
                   >
                     {tr('Pusat Laporan', 'Reports Hub')}
                   </button>
@@ -797,17 +855,17 @@ export function DashboardView({ erp }: { erp: ErpController }) {
         state.chartOfAccounts.length === 0 &&
         state.warehouses.length === 0 &&
         state.products.length === 0 && (
-          <Card className="border-sky-200 bg-sky-50/70">
+          <Card className="border-sky-200 dark:border-sky-800/70 bg-sky-50/70 dark:bg-sky-950/30">
             <CardContent className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="space-y-1">
-                <div className="text-sm font-semibold text-[#0B1B3A] flex items-center gap-2">
-                  <Database className="h-4 w-4 text-[#1B5E99]" />
+                <div className="text-sm font-semibold text-[#0B1B3A] dark:text-slate-100 flex items-center gap-2">
+                  <Database className="h-4 w-4 text-[#1B5E99] dark:text-[#D9AA32]" />
                   {tr(
                     'Database Supabase Perusahaan Masih Kosong',
                     'Company Supabase Database Is Empty'
                   )}
                 </div>
-                <p className="text-xs text-slate-600">
+                <p className="text-xs text-slate-600 dark:text-slate-300">
                   {tr(
                     'Isi otomatis 16 Daftar Akun (CoA Standar), gudang, satuan, kategori, master partner/produk, serta data awal ERP langsung ke PostgreSQL Supabase Anda.',
                     'Automatically populate 16 standard Chart of Accounts, warehouses, UoMs, categories, master partners/products, and sample ERP data into your Supabase PostgreSQL.'
@@ -831,52 +889,52 @@ export function DashboardView({ erp }: { erp: ErpController }) {
         )}
 
       {/* Boardroom Executive Briefing Strip (Expanded in Meeting Mode, Compact Always) */}
-      <Card className={cn(meetingMode ? 'bg-[#0B1B3A] text-white border-[#1B5E99]' : 'bg-white')}>
+      <Card className={cn(meetingMode ? 'bg-[#0B1B3A] text-white border-[#1B5E99]' : 'bg-white dark:bg-[#0D1A33]')}>
         <CardContent className="p-4 sm:p-5">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div className="space-y-1.5 max-w-3xl">
               <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
-                <span className={meetingMode ? 'text-[#D9AA32]' : 'text-[#1B5E99]'}>
+                <span className={meetingMode ? 'text-[#D9AA32]' : 'text-[#1B5E99] dark:text-[#D9AA32]'}>
                   {tr('Sorotan Pimpinan & Rapat Pemegang Saham', 'Board & Shareholder Highlights')}
                 </span>
-                <span aria-hidden="true" className={meetingMode ? 'text-slate-500' : 'text-slate-300'}>
+                <span aria-hidden="true" className={meetingMode ? 'text-slate-500' : 'text-slate-300 dark:text-slate-600'}>
                   ·
                 </span>
-                <span className={meetingMode ? 'text-slate-300' : 'text-slate-500'}>
+                <span className={meetingMode ? 'text-slate-300' : 'text-slate-500 dark:text-slate-400'}>
                   {balanceSheet.isBalanced
                     ? tr('Neraca Seimbang (Terverifikasi)', 'Balance Sheet Reconciled')
                     : tr('Perlu Review Selisih Neraca', 'Balance Sheet Review Needed')}
                 </span>
               </div>
-              <p className={cn('text-xs sm:text-sm leading-relaxed', meetingMode ? 'text-slate-200' : 'text-slate-700')}>
+              <p className={cn('text-xs sm:text-sm leading-relaxed', meetingMode ? 'text-slate-200' : 'text-slate-700 dark:text-slate-200')}>
                 {tr(
                   `Pada periode ${periodLabel.toLowerCase()}, pendapatan usaha tercatat ${formatCurrency(incomeStatement.totalRevenueIdr)} dengan margin kotor ${grossMarginPct.toFixed(1)}% dan laba bersih ${formatCurrency(incomeStatement.netIncomeIdr)}. Posisi kas & bank sebesar ${formatCurrency(cashAndBankIdr)} serta modal kerja bersih ${formatCurrency(netWorkingCapitalIdr)}.`,
                   `For ${periodLabel.toLowerCase()}, operating revenue reached ${formatCurrency(incomeStatement.totalRevenueIdr)} at a ${grossMarginPct.toFixed(1)}% gross margin and ${formatCurrency(incomeStatement.netIncomeIdr)} net income. Cash & bank reserves stand at ${formatCurrency(cashAndBankIdr)} with ${formatCurrency(netWorkingCapitalIdr)} in net working capital.`
                 )}
               </p>
             </div>
-            <div className="grid grid-cols-3 gap-3 shrink-0 border-t lg:border-t-0 lg:border-l pt-3 lg:pt-0 lg:pl-5 border-slate-200/30">
+            <div className="grid grid-cols-3 gap-3 shrink-0 border-t lg:border-t-0 lg:border-l pt-3 lg:pt-0 lg:pl-5 border-slate-200/30 dark:border-slate-700/70">
               <div>
-                <div className={cn('text-[11px]', meetingMode ? 'text-slate-300' : 'text-slate-500')}>
+                <div className={cn('text-[11px]', meetingMode ? 'text-slate-300' : 'text-slate-500 dark:text-slate-400')}>
                   {tr('Margin Kotor', 'Gross Margin')}
                 </div>
-                <div className={cn('text-base sm:text-lg font-bold font-mono tabular-nums', meetingMode ? 'text-[#D9AA32]' : 'text-[#0B1B3A]')}>
+                <div className={cn('text-base sm:text-lg font-bold font-mono tabular-nums', meetingMode ? 'text-[#D9AA32]' : 'text-[#0B1B3A] dark:text-[#D9AA32]')}>
                   {grossMarginPct.toFixed(1)}%
                 </div>
               </div>
               <div>
-                <div className={cn('text-[11px]', meetingMode ? 'text-slate-300' : 'text-slate-500')}>
+                <div className={cn('text-[11px]', meetingMode ? 'text-slate-300' : 'text-slate-500 dark:text-slate-400')}>
                   {tr('Margin Bersih', 'Net Margin')}
                 </div>
-                <div className={cn('text-base sm:text-lg font-bold font-mono tabular-nums', meetingMode ? 'text-white' : 'text-[#0B1B3A]')}>
+                <div className={cn('text-base sm:text-lg font-bold font-mono tabular-nums', meetingMode ? 'text-white' : 'text-[#0B1B3A] dark:text-slate-100')}>
                   {netMarginPct.toFixed(1)}%
                 </div>
               </div>
               <div>
-                <div className={cn('text-[11px]', meetingMode ? 'text-slate-300' : 'text-slate-500')}>
+                <div className={cn('text-[11px]', meetingMode ? 'text-slate-300' : 'text-slate-500 dark:text-slate-400')}>
                   {tr('Rasio AR / AP', 'AR / AP Ratio')}
                 </div>
-                <div className={cn('text-base sm:text-lg font-bold font-mono tabular-nums', meetingMode ? 'text-emerald-300' : 'text-emerald-700')}>
+                <div className={cn('text-base sm:text-lg font-bold font-mono tabular-nums', meetingMode ? 'text-emerald-300' : 'text-emerald-700 dark:text-emerald-400')}>
                   {totalApIdr > 0 ? `${(totalArIdr / totalApIdr).toFixed(2)}x` : tr('Bebas Hutang', 'Debt-Free')}
                 </div>
               </div>
@@ -885,13 +943,461 @@ export function DashboardView({ erp }: { erp: ErpController }) {
         </CardContent>
       </Card>
 
+      {/* UI-4: Role-Focused Dashboard Highlights (Warehouse / Finance / Sales) */}
+      {!meetingMode && warehouseFocus && (
+        <section
+          aria-label={tr('Fokus Operasional Gudang Hari Ini', "Today's Warehouse Operations")}
+          data-testid="role-focus-warehouse"
+          className="space-y-3"
+        >
+          <Card className="border-l-4 border-l-[#1B5E99] dark:border-l-[#D9AA32]">
+            <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 space-y-0">
+              <div className="flex items-center gap-2">
+                <PackageCheck className="h-4 w-4 text-[#1B5E99] dark:text-[#D9AA32]" />
+                <div>
+                  <CardTitle className="text-base">
+                    {tr('Fokus Operasional Gudang Hari Ini', "Today's Warehouse Operations")}
+                  </CardTitle>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {tr(
+                      `Ringkasan penerimaan barang, pengiriman customer & antrean siap proses (${warehouseFocus.todayStr}).`,
+                      `Goods receipts, deliveries, and ready-to-process fulfillment queue (${warehouseFocus.todayStr}).`
+                    )}
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="accent"
+                  onClick={() => {
+                    setModuleTab('inventory', 'gr');
+                    setActiveModule('inventory');
+                  }}
+                >
+                  {tr('Terima Barang', 'Receive Goods')}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setActiveModule('sales')}
+                >
+                  {tr('Kirim Order SO', 'Deliver SO')}
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-[#F4F7FB] dark:bg-[#10213F] p-3">
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {tr('Penerimaan Hari Ini (GR)', 'Receipts Today (GR)')}
+                  </div>
+                  <div className="mt-1 text-xl font-bold font-mono tabular-nums text-[#0B1B3A] dark:text-slate-100">
+                    {warehouseFocus.todayReceipts.length}{' '}
+                    <span className="text-xs font-normal text-slate-500 dark:text-slate-400">
+                      ({warehouseFocus.todayReceiptQty} unit)
+                    </span>
+                  </div>
+                </div>
+                <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-[#F4F7FB] dark:bg-[#10213F] p-3">
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {tr('Pengiriman Hari Ini (DO)', 'Deliveries Today (DO)')}
+                  </div>
+                  <div className="mt-1 text-xl font-bold font-mono tabular-nums text-[#0B1B3A] dark:text-slate-100">
+                    {warehouseFocus.todayDeliveries.length}{' '}
+                    <span className="text-xs font-normal text-slate-500 dark:text-slate-400">
+                      ({warehouseFocus.todayDeliveryQty} unit)
+                    </span>
+                  </div>
+                </div>
+                <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-[#F4F7FB] dark:bg-[#10213F] p-3">
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {tr('PO Siap Diterima', 'POs Ready to Receive')}
+                  </div>
+                  <div className="mt-1 text-xl font-bold font-mono tabular-nums text-[#1B5E99] dark:text-sky-300">
+                    {warehouseFocus.readyToReceivePos.length} PO
+                  </div>
+                </div>
+                <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-[#F4F7FB] dark:bg-[#10213F] p-3">
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {tr('SO Siap Dikirim', 'SOs Ready to Ship')}
+                  </div>
+                  <div className="mt-1 text-xl font-bold font-mono tabular-nums text-[#8F670D] dark:text-[#D9AA32]">
+                    {warehouseFocus.readyToShipSos.length} SO
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-xs font-semibold text-[#0B1B3A] dark:text-slate-100">
+                    <span className="inline-flex items-center gap-1.5">
+                      <PackageCheck className="h-3.5 w-3.5 text-[#1B5E99] dark:text-sky-400" />
+                      {tr('Antrean Penerimaan PO', 'Inbound PO Receiving Queue')}
+                    </span>
+                    <span className="font-mono text-slate-500 dark:text-slate-400">
+                      {warehouseFocus.readyToReceivePos.length}
+                    </span>
+                  </div>
+                  <div className="divide-y divide-slate-100 dark:divide-slate-800 rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden">
+                    {warehouseFocus.readyToReceivePos.length === 0 ? (
+                      <div className="p-3 text-xs text-slate-500 dark:text-slate-400">
+                        {tr('Tidak ada PO menunggu penerimaan barang.', 'No POs awaiting goods receipt.')}
+                      </div>
+                    ) : (
+                      warehouseFocus.readyToReceivePos.slice(0, 4).map((po) => (
+                        <div key={po.id} className="px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                          <div className="min-w-0">
+                            <div className="font-mono font-semibold text-[#0B1B3A] dark:text-slate-100 truncate">
+                              {po.poNumber} · {po.supplierName}
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                              ETA: {po.expectedDate || '-'}
+                            </div>
+                          </div>
+                          <StatusLabel status={po.status} tone="info" />
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-xs font-semibold text-[#0B1B3A] dark:text-slate-100">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Truck className="h-3.5 w-3.5 text-[#D9AA32]" />
+                      {tr('Antrean Pengiriman SO', 'Outbound SO Delivery Queue')}
+                    </span>
+                    <span className="font-mono text-slate-500 dark:text-slate-400">
+                      {warehouseFocus.readyToShipSos.length}
+                    </span>
+                  </div>
+                  <div className="divide-y divide-slate-100 dark:divide-slate-800 rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden">
+                    {warehouseFocus.readyToShipSos.length === 0 ? (
+                      <div className="p-3 text-xs text-slate-500 dark:text-slate-400">
+                        {tr('Tidak ada SO menunggu pengiriman.', 'No SOs awaiting delivery.')}
+                      </div>
+                    ) : (
+                      warehouseFocus.readyToShipSos.slice(0, 4).map((so) => (
+                        <div key={so.id} className="px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                          <div className="min-w-0">
+                            <div className="font-mono font-semibold text-[#0B1B3A] dark:text-slate-100 truncate">
+                              {so.soNumber} · {so.customerName}
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                              {tr('Kirim', 'Due')}: {so.dueDate || '-'}
+                            </div>
+                          </div>
+                          <StatusLabel status={so.status} tone="warning" />
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </section>
+      )}
+
+      {!meetingMode && financeFocus && (
+        <section
+          aria-label={tr('Fokus Invoice Jatuh Tempo Finance', 'Finance Overdue & Maturity Focus')}
+          data-testid="role-focus-finance"
+          className="space-y-3"
+        >
+          <Card className="border-l-4 border-l-red-600 dark:border-l-[#D9AA32]">
+            <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 space-y-0">
+              <div className="flex items-center gap-2">
+                <CreditCard className="h-4 w-4 text-red-600 dark:text-[#D9AA32]" />
+                <div>
+                  <CardTitle className="text-base">
+                    {tr('Fokus Invoice Jatuh Tempo & Likuiditas (Finance)', 'Overdue Invoices & Maturity Focus')}
+                  </CardTitle>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {tr(
+                      'Prioritas penagihan piutang (AR) dan pelunasan hutang supplier (AP) yang sudah atau akan jatuh tempo ≤ 7 hari.',
+                      'Priority AR collections and AP payables currently overdue or maturing within 7 days.'
+                    )}
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="accent"
+                  onClick={() => setActiveModule('action_center')}
+                >
+                  {tr('Tindak Lanjut Cepat', 'Quick Action Center')}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setModuleTab('accounting', 'invoices');
+                    setActiveModule('accounting');
+                  }}
+                >
+                  {tr('Buka AP/AR', 'Open AP/AR')}
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="rounded-lg border border-red-200/80 dark:border-red-800/60 bg-red-50/40 dark:bg-red-950/30 p-3">
+                  <div className="text-[11px] text-slate-600 dark:text-slate-400">
+                    {tr('AR Jatuh Tempo', 'Overdue AR')}
+                  </div>
+                  <div className="mt-1 text-lg font-bold font-mono tabular-nums text-red-700 dark:text-red-400">
+                    {formatCompactIdr(financeFocus.overdueArIdr, lang)}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-amber-200/80 dark:border-amber-800/60 bg-amber-50/40 dark:bg-amber-950/30 p-3">
+                  <div className="text-[11px] text-slate-600 dark:text-slate-400">
+                    {tr('AP Jatuh Tempo', 'Overdue AP')}
+                  </div>
+                  <div className="mt-1 text-lg font-bold font-mono tabular-nums text-amber-700 dark:text-amber-400">
+                    {formatCompactIdr(financeFocus.overdueApIdr, lang)}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-[#F4F7FB] dark:bg-[#10213F] p-3">
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {tr('AR Tempo ≤ 7 Hari', 'AR Due ≤ 7 Days')}
+                  </div>
+                  <div className="mt-1 text-lg font-bold font-mono tabular-nums text-[#1B5E99] dark:text-sky-300">
+                    {formatCompactIdr(financeFocus.dueSoonArIdr, lang)}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-[#F4F7FB] dark:bg-[#10213F] p-3">
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {tr('AP Tempo ≤ 7 Hari', 'AP Due ≤ 7 Days')}
+                  </div>
+                  <div className="mt-1 text-lg font-bold font-mono tabular-nums text-[#0B1B3A] dark:text-slate-100">
+                    {formatCompactIdr(financeFocus.dueSoonApIdr, lang)}
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <div className="text-xs font-semibold text-[#0B1B3A] dark:text-slate-100">
+                    {tr(
+                      `Invoice Sudah Jatuh Tempo (${financeFocus.overdueInvoices.length})`,
+                      `Overdue Invoices (${financeFocus.overdueInvoices.length})`
+                    )}
+                  </div>
+                  <div className="divide-y divide-slate-100 dark:divide-slate-800 rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden">
+                    {financeFocus.overdueInvoices.length === 0 ? (
+                      <div className="p-3 text-xs text-slate-500 dark:text-slate-400">
+                        {tr('Tidak ada invoice jatuh tempo saat ini.', 'No overdue invoices right now.')}
+                      </div>
+                    ) : (
+                      financeFocus.overdueInvoices.slice(0, 4).map((row) => (
+                        <div key={row.invoice.id} className="px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                          <div className="min-w-0">
+                            <div className="font-mono font-semibold text-[#0B1B3A] dark:text-slate-100 truncate">
+                              {row.invoice.invoiceNumber} ({row.invoice.ledgerType}) · {row.invoice.counterpartyName}
+                            </div>
+                            <div className="text-[11px] text-red-700 dark:text-red-400">
+                              {tr(`Lewat ${row.daysDelta} hari`, `${row.daysDelta}d overdue`)} · {row.dueDateStr || '-'}
+                            </div>
+                          </div>
+                          <span className="font-mono font-bold tabular-nums text-[#0B1B3A] dark:text-slate-100 shrink-0">
+                            {formatCompactIdr(row.amountIdr, lang)}
+                          </span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <div className="text-xs font-semibold text-[#0B1B3A] dark:text-slate-100">
+                    {tr(
+                      `Akan Jatuh Tempo ≤ 7 Hari (${financeFocus.dueSoonInvoices.length})`,
+                      `Due Within 7 Days (${financeFocus.dueSoonInvoices.length})`
+                    )}
+                  </div>
+                  <div className="divide-y divide-slate-100 dark:divide-slate-800 rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden">
+                    {financeFocus.dueSoonInvoices.length === 0 ? (
+                      <div className="p-3 text-xs text-slate-500 dark:text-slate-400">
+                        {tr('Tidak ada invoice jatuh tempo dalam 7 hari ke depan.', 'No invoices maturing within the next 7 days.')}
+                      </div>
+                    ) : (
+                      financeFocus.dueSoonInvoices.slice(0, 4).map((row) => (
+                        <div key={row.invoice.id} className="px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                          <div className="min-w-0">
+                            <div className="font-mono font-semibold text-[#0B1B3A] dark:text-slate-100 truncate">
+                              {row.invoice.invoiceNumber} ({row.invoice.ledgerType}) · {row.invoice.counterpartyName}
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                              {row.daysDelta === 0
+                                ? tr('Jatuh tempo hari ini', 'Due today')
+                                : tr(`${row.daysDelta} hari lagi`, `In ${row.daysDelta}d`)}{' '}
+                              · {row.dueDateStr}
+                            </div>
+                          </div>
+                          <span className="font-mono font-bold tabular-nums text-[#1B5E99] dark:text-sky-300 shrink-0">
+                            {formatCompactIdr(row.amountIdr, lang)}
+                          </span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </section>
+      )}
+
+      {!meetingMode && salesFocus && (
+        <section
+          aria-label={tr('Fokus Pipeline dan Quotation Sales', 'Sales Pipeline & Quotation Focus')}
+          data-testid="role-focus-sales"
+          className="space-y-3"
+        >
+          <Card className="border-l-4 border-l-[#D9AA32]">
+            <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 space-y-0">
+              <div className="flex items-center gap-2">
+                <FileCheck2 className="h-4 w-4 text-[#D9AA32]" />
+                <div>
+                  <CardTitle className="text-base">
+                    {tr('Pipeline Penjualan & Quotation Aktif (Sales)', 'Sales Pipeline & Active Quotations')}
+                  </CardTitle>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {tr(
+                      'Nilai pipeline Sales Order berjalan serta penawaran (Quotation) siap konversi.',
+                      'Active Sales Order pipeline stages and open customer quotations ready for conversion.'
+                    )}
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="accent"
+                  onClick={() => setActiveModule('sales')}
+                >
+                  {tr('Kelola Penjualan', 'Open Sales')}
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-[#F4F7FB] dark:bg-[#10213F] p-3">
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {tr('Total Pipeline SO Aktif', 'Active SO Pipeline')}
+                  </div>
+                  <div className="mt-1 text-lg font-bold font-mono tabular-nums text-[#0B1B3A] dark:text-slate-100">
+                    {formatCompactIdr(salesFocus.totalPipelineIdr, lang)}
+                  </div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {salesFocus.activePipelineCount} {tr('order berjalan', 'active orders')}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-[#F4F7FB] dark:bg-[#10213F] p-3">
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {tr('Quotation Aktif', 'Active Quotations')}
+                  </div>
+                  <div className="mt-1 text-lg font-bold font-mono tabular-nums text-[#1B5E99] dark:text-sky-300">
+                    {formatCompactIdr(salesFocus.activeQuotationTotalIdr, lang)}
+                  </div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {salesFocus.activeQuotations.length} {tr('penawaran terbuka', 'open quotes')}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-[#F4F7FB] dark:bg-[#10213F] p-3">
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {tr('Menunggu Approval', 'Pending Approval')}
+                  </div>
+                  <div className="mt-1 text-lg font-bold font-mono tabular-nums text-[#8F670D] dark:text-[#D9AA32]">
+                    {salesFocus.pendingApprovalSos.length} SO
+                  </div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {tr('Kredit / diskon di atas batas', 'Credit / discount review')}
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <div className="text-xs font-semibold text-[#0B1B3A] dark:text-slate-100">
+                    {tr('Distribusi Tahap Pipeline SO', 'SO Pipeline Stage Breakdown')}
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    {salesFocus.stages.map((st) => (
+                      <div
+                        key={st.status}
+                        className="rounded-lg border border-slate-200 dark:border-slate-700 p-2.5 text-xs space-y-0.5"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="text-slate-600 dark:text-slate-300 font-medium">{st.status}</span>
+                          <span className="font-mono font-bold text-[#0B1B3A] dark:text-slate-100">{st.count}</span>
+                        </div>
+                        <div className="font-mono text-[11px] text-[#1B5E99] dark:text-sky-300 font-semibold">
+                          {formatCompactIdr(st.totalIdr, lang)}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <div className="text-xs font-semibold text-[#0B1B3A] dark:text-slate-100">
+                    {tr(
+                      `Quotation Siap Tindak Lanjut (${salesFocus.activeQuotations.length})`,
+                      `Open Quotations (${salesFocus.activeQuotations.length})`
+                    )}
+                  </div>
+                  <div className="divide-y divide-slate-100 dark:divide-slate-800 rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden">
+                    {salesFocus.activeQuotations.length === 0 ? (
+                      <div className="p-3 text-xs text-slate-500 dark:text-slate-400">
+                        {tr('Belum ada quotation terbuka saat ini.', 'No open quotations right now.')}
+                      </div>
+                    ) : (
+                      salesFocus.activeQuotations.slice(0, 4).map((q) => (
+                        <div key={q.id} className="px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                          <div className="min-w-0">
+                            <div className="font-mono font-semibold text-[#0B1B3A] dark:text-slate-100 truncate">
+                              {q.quotationNumber} · {q.customerName}
+                            </div>
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                              {tr('Berlaku s/d', 'Valid until')}: {q.validUntil || '-'}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="font-mono font-semibold text-[#0B1B3A] dark:text-slate-100">
+                              {formatCompactIdr(convertToIdr(q.totalAmount, q.currency, rate), lang)}
+                            </span>
+                            <StatusLabel
+                              status={q.status}
+                              tone={q.status === 'Accepted' ? 'success' : q.status === 'Sent' ? 'info' : 'neutral'}
+                            />
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </section>
+      )}
+
       {/* BAGIAN 1 (ATAS): 4 KPI Utama */}
       <section aria-label={tr('KPI Utama', 'Primary KPIs')} data-testid="dashboard-kpi-section" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
             {tr('1. Kinerja Keuangan Utama', '1. Primary Financial KPIs')}
           </h3>
-          <span className="text-[11px] text-slate-500">{periodLabel}</span>
+          <span className="text-[11px] text-slate-500 dark:text-slate-400">{periodLabel}</span>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5 sm:gap-4">
@@ -910,26 +1416,26 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                 : undefined
             }
             className={cn(
-              'text-left rounded-xl border border-slate-200 bg-white p-4 sm:p-5 transition-colors',
+              'text-left rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1A33] p-4 sm:p-5 transition-colors',
               canOpenAccounting && 'hover:border-[#1B5E99]/50 cursor-pointer'
             )}
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-slate-600">
+              <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                 {tr('Pendapatan Usaha', 'Operating Revenue')}
               </span>
-              <TrendingUp className="h-4 w-4 text-[#1B5E99] shrink-0" />
+              <TrendingUp className="h-4 w-4 text-[#1B5E99] dark:text-sky-400 shrink-0" />
             </div>
             <div className="mt-2.5 flex items-center justify-between gap-2">
-              <div className="text-2xl sm:text-[26px] leading-tight font-bold text-[#0B1B3A] font-mono tabular-nums whitespace-nowrap">
+              <div className="text-2xl sm:text-[26px] leading-tight font-bold text-[#0B1B3A] dark:text-slate-100 font-mono tabular-nums whitespace-nowrap">
                 {formatCompactIdr(incomeStatement.totalRevenueIdr, lang)}
               </div>
               <div className="shrink-0">
                 <KpiSparkline values={chartMonths.map((m) => m.revenueIdr)} color="#1B5E99" width={64} height={24} />
               </div>
             </div>
-            <div className="mt-3 pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-1.5">
-              <span className="text-[11px] text-slate-500 font-mono tabular-nums whitespace-nowrap">
+            <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-1.5">
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums whitespace-nowrap">
                 {formatCurrency(incomeStatement.totalRevenueIdr)}
               </span>
               <TrendBadge trend={kpiTrends.rev} label={tr('MoM', 'MoM')} />
@@ -951,28 +1457,28 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                 : undefined
             }
             className={cn(
-              'text-left rounded-xl border border-slate-200 bg-white p-4 sm:p-5 transition-colors',
+              'text-left rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1A33] p-4 sm:p-5 transition-colors',
               canOpenReports && 'hover:border-[#1B5E99]/50 cursor-pointer'
             )}
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-slate-600">
+              <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                 {tr('Laba Kotor (Gross Profit)', 'Gross Profit')}
               </span>
-              <span className="text-xs font-bold font-mono tabular-nums text-[#1B5E99] shrink-0">
+              <span className="text-xs font-bold font-mono tabular-nums text-[#1B5E99] dark:text-sky-400 shrink-0">
                 {grossMarginPct.toFixed(1)}%
               </span>
             </div>
             <div className="mt-2.5 flex items-center justify-between gap-2">
-              <div className="text-2xl sm:text-[26px] leading-tight font-bold text-[#0B1B3A] font-mono tabular-nums whitespace-nowrap">
+              <div className="text-2xl sm:text-[26px] leading-tight font-bold text-[#0B1B3A] dark:text-slate-100 font-mono tabular-nums whitespace-nowrap">
                 {formatCompactIdr(incomeStatement.grossProfitIdr, lang)}
               </div>
               <div className="shrink-0">
                 <KpiSparkline values={chartMonths.map((m) => m.grossProfitIdr)} color="#0B1B3A" width={64} height={24} />
               </div>
             </div>
-            <div className="mt-3 pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-1.5">
-              <span className="text-[11px] text-slate-500 tabular-nums whitespace-nowrap">
+            <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-1.5">
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap">
                 {tr('HPP', 'COGS')}: {formatCompactIdr(incomeStatement.totalCogsIdr, lang)}
               </span>
               <TrendBadge trend={kpiTrends.gp} label={tr('MoM', 'MoM')} />
@@ -994,18 +1500,18 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                 : undefined
             }
             className={cn(
-              'text-left rounded-xl border border-slate-200 bg-white p-4 sm:p-5 transition-colors',
+              'text-left rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1A33] p-4 sm:p-5 transition-colors',
               canOpenAccounting && 'hover:border-[#1B5E99]/50 cursor-pointer'
             )}
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-slate-600">
+              <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                 {tr('Laba Bersih (Net Income)', 'Net Income')}
               </span>
               <span
                 className={cn(
                   'text-xs font-bold font-mono tabular-nums shrink-0',
-                  incomeStatement.netIncomeIdr >= 0 ? 'text-emerald-700' : 'text-red-700'
+                  incomeStatement.netIncomeIdr >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-700 dark:text-red-400'
                 )}
               >
                 {netMarginPct.toFixed(1)}%
@@ -1015,7 +1521,7 @@ export function DashboardView({ erp }: { erp: ErpController }) {
               <div
                 className={cn(
                   'text-2xl sm:text-[26px] leading-tight font-bold font-mono tabular-nums whitespace-nowrap',
-                  incomeStatement.netIncomeIdr >= 0 ? 'text-emerald-800' : 'text-red-700'
+                  incomeStatement.netIncomeIdr >= 0 ? 'text-emerald-800 dark:text-emerald-400' : 'text-red-700 dark:text-red-400'
                 )}
               >
                 {formatCompactIdr(incomeStatement.netIncomeIdr, lang)}
@@ -1029,8 +1535,8 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                 />
               </div>
             </div>
-            <div className="mt-3 pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-1.5">
-              <span className="text-[11px] text-slate-500 tabular-nums whitespace-nowrap">
+            <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-1.5">
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap">
                 {tr('OpEx', 'OpEx')}: {formatCompactIdr(incomeStatement.totalExpensesIdr, lang)}
               </span>
               <TrendBadge trend={kpiTrends.ni} label={tr('MoM', 'MoM')} />
@@ -1052,26 +1558,26 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                 : undefined
             }
             className={cn(
-              'text-left rounded-xl border border-slate-200 bg-white p-4 sm:p-5 transition-colors',
+              'text-left rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1A33] p-4 sm:p-5 transition-colors',
               canOpenAccounting && 'hover:border-[#1B5E99]/50 cursor-pointer'
             )}
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-slate-600">
+              <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                 {tr('Kas, Bank & Modal Kerja', 'Cash & Working Capital')}
               </span>
               <Landmark className="h-4 w-4 text-[#B88918] shrink-0" />
             </div>
             <div className="mt-2.5 flex items-center justify-between gap-2">
-              <div className="text-2xl sm:text-[26px] leading-tight font-bold text-[#0B1B3A] font-mono tabular-nums whitespace-nowrap">
+              <div className="text-2xl sm:text-[26px] leading-tight font-bold text-[#0B1B3A] dark:text-slate-100 font-mono tabular-nums whitespace-nowrap">
                 {formatCompactIdr(cashAndBankIdr, lang)}
               </div>
               <div className="shrink-0">
                 <KpiSparkline values={chartMonths.map((m) => m.soTotalIdr)} color="#D9AA32" width={64} height={24} />
               </div>
             </div>
-            <div className="mt-3 pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-1.5">
-              <span className="text-[11px] text-slate-500 tabular-nums whitespace-nowrap">
+            <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-1.5">
+              <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap">
                 {tr('Modal Kerja', 'Net WC')}: {formatCompactIdr(netWorkingCapitalIdr, lang)}
               </span>
               <TrendBadge trend={kpiTrends.so} label={tr('SO MoM', 'SO MoM')} />
@@ -1100,7 +1606,7 @@ export function DashboardView({ erp }: { erp: ErpController }) {
           <section aria-label={tr('Perlu Perhatian', 'Attention Needed')} data-testid="dashboard-attention-section" className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-[#0B1B3A]">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[#0B1B3A] dark:text-slate-100">
                   {tr('Perlu Perhatian (Attention Needed)', 'Attention Needed')}
                 </h3>
                 <StatusLabel
@@ -1118,7 +1624,7 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                   }
                 />
               </div>
-              <span className="text-[11px] text-slate-500">
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">
                 {tr('Stok kritis, PO terlambat, invoice jatuh tempo & approval menunggu', 'Low stock, overdue POs, overdue invoices & pending approvals')}
               </span>
             </div>
@@ -1127,17 +1633,17 @@ export function DashboardView({ erp }: { erp: ErpController }) {
               {/* Card 1: Low Stock / Out of Stock */}
               <div
                 className={cn(
-                  'rounded-xl border bg-white p-4 flex flex-col justify-between gap-3 transition-colors',
+                  'rounded-xl border bg-white dark:bg-[#0D1A33] p-4 flex flex-col justify-between gap-3 transition-colors',
                   lowStockProducts.length > 0
                     ? outOfStockCount > 0
-                      ? 'border-red-200 bg-red-50/15'
-                      : 'border-amber-200 bg-amber-50/15'
-                    : 'border-slate-200'
+                      ? 'border-red-200 dark:border-red-800/60 bg-red-50/15 dark:bg-red-950/20'
+                      : 'border-amber-200 dark:border-amber-800/60 bg-amber-50/15 dark:bg-amber-950/20'
+                    : 'border-slate-200 dark:border-slate-700'
                 )}
               >
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-slate-700">
+                <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
                   {tr('Stok Menipis / Habis', 'Low / Out of Stock')}
                 </span>
                 <StatusLabel
@@ -1156,31 +1662,31 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                   className={cn(
                     'text-2xl font-bold font-mono tabular-nums',
                     lowStockProducts.length === 0
-                      ? 'text-emerald-700'
+                      ? 'text-emerald-700 dark:text-emerald-400'
                       : outOfStockCount > 0
-                        ? 'text-red-700'
-                        : 'text-amber-700'
+                        ? 'text-red-700 dark:text-red-400'
+                        : 'text-amber-700 dark:text-amber-400'
                   )}
                 >
                   {lowStockCount}
                 </span>
-                <span className="text-xs text-slate-500">SKU</span>
+                <span className="text-xs text-slate-500 dark:text-slate-400">SKU</span>
               </div>
               {lowStockProducts.length === 0 ? (
-                <p className="text-[11px] text-slate-500">
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
                   {tr('Seluruh produk berada di atas batas stok minimum.', 'All SKUs are above minimum stock levels.')}
                 </p>
               ) : (
-                <ul className="space-y-1 text-[11px] text-slate-600">
+                <ul className="space-y-1 text-[11px] text-slate-600 dark:text-slate-300">
                   {lowStockProducts.slice(0, 2).map((p) => {
                     const qty = getTotalProductStock(p);
                     return (
                       <li key={p.id} className="flex items-center justify-between gap-2">
-                        <span className="truncate font-medium text-[#0B1B3A]">{p.name}</span>
+                        <span className="truncate font-medium text-[#0B1B3A] dark:text-slate-100">{p.name}</span>
                         <span
                           className={cn(
                             'font-mono tabular-nums font-semibold shrink-0',
-                            qty <= 0 ? 'text-red-700' : 'text-amber-700'
+                            qty <= 0 ? 'text-red-700 dark:text-red-400' : 'text-amber-700 dark:text-amber-400'
                           )}
                         >
                           {qty} / min {p.minStock}
@@ -1192,11 +1698,11 @@ export function DashboardView({ erp }: { erp: ErpController }) {
               )}
             </div>
             {canOpenInventory && (
-              <div className="pt-2 border-t border-slate-100 flex justify-end">
+              <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex justify-end">
                 <button
                   type="button"
                   onClick={() => setActiveModule('inventory')}
-                  className="text-xs font-semibold text-[#1B5E99] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                  className="text-xs font-semibold text-[#1B5E99] dark:text-sky-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
                 >
                   {tr('Buka Inventory', 'Open Inventory')} <ArrowRight className="h-3 w-3" />
                 </button>
@@ -1207,15 +1713,15 @@ export function DashboardView({ erp }: { erp: ErpController }) {
           {/* Card 2: PO Overdue */}
           <div
             className={cn(
-              'rounded-xl border bg-white p-4 flex flex-col justify-between gap-3 transition-colors',
+              'rounded-xl border bg-white dark:bg-[#0D1A33] p-4 flex flex-col justify-between gap-3 transition-colors',
               overduePos.length > 0
-                ? 'border-amber-200 bg-amber-50/15'
-                : 'border-slate-200'
+                ? 'border-amber-200 dark:border-amber-800/60 bg-amber-50/15 dark:bg-amber-950/20'
+                : 'border-slate-200 dark:border-slate-700'
             )}
           >
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-slate-700">
+                <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
                   {tr('PO Terlambat (Overdue)', 'Overdue Purchase Orders')}
                 </span>
                 <StatusLabel
@@ -1227,25 +1733,25 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                 <span
                   className={cn(
                     'text-2xl font-bold font-mono tabular-nums',
-                    overduePos.length > 0 ? 'text-amber-700' : 'text-emerald-700'
+                    overduePos.length > 0 ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'
                   )}
                 >
                   {overduePoCount}
                 </span>
-                <span className="text-xs text-slate-500">PO</span>
+                <span className="text-xs text-slate-500 dark:text-slate-400">PO</span>
               </div>
               {overduePos.length === 0 ? (
-                <p className="text-[11px] text-slate-500">
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
                   {tr('Tidak ada PO yang melewati target kirim.', 'No purchase orders past expected delivery date.')}
                 </p>
               ) : (
-                <ul className="space-y-1 text-[11px] text-slate-600">
+                <ul className="space-y-1 text-[11px] text-slate-600 dark:text-slate-300">
                   {overduePos.slice(0, 2).map((po) => (
                     <li key={po.id} className="flex items-center justify-between gap-2">
-                      <span className="truncate font-medium text-[#0B1B3A]">
+                      <span className="truncate font-medium text-[#0B1B3A] dark:text-slate-100">
                         {po.poNumber} · {po.supplierName}
                       </span>
-                      <span className="font-mono tabular-nums text-amber-700 font-semibold shrink-0">
+                      <span className="font-mono tabular-nums text-amber-700 dark:text-amber-400 font-semibold shrink-0">
                         {po.expectedDate}
                       </span>
                     </li>
@@ -1254,11 +1760,11 @@ export function DashboardView({ erp }: { erp: ErpController }) {
               )}
             </div>
             {canOpenPurchasing && (
-              <div className="pt-2 border-t border-slate-100 flex justify-end">
+              <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex justify-end">
                 <button
                   type="button"
                   onClick={() => setActiveModule('purchasing')}
-                  className="text-xs font-semibold text-[#1B5E99] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                  className="text-xs font-semibold text-[#1B5E99] dark:text-sky-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
                 >
                   {tr('Tindak Lanjut PO', 'Follow Up PO')} <ArrowRight className="h-3 w-3" />
                 </button>
@@ -1269,15 +1775,15 @@ export function DashboardView({ erp }: { erp: ErpController }) {
           {/* Card 3: Overdue Invoices */}
           <div
             className={cn(
-              'rounded-xl border bg-white p-4 flex flex-col justify-between gap-3 transition-colors',
+              'rounded-xl border bg-white dark:bg-[#0D1A33] p-4 flex flex-col justify-between gap-3 transition-colors',
               overdueInvoices.length > 0
-                ? 'border-red-200 bg-red-50/15'
-                : 'border-slate-200'
+                ? 'border-red-200 dark:border-red-800/60 bg-red-50/15 dark:bg-red-950/20'
+                : 'border-slate-200 dark:border-slate-700'
             )}
           >
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-slate-700">
+                <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
                   {tr('Invoice Jatuh Tempo', 'Overdue Invoices')}
                 </span>
                 <StatusLabel
@@ -1290,31 +1796,31 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                   <span
                     className={cn(
                       'text-2xl font-bold font-mono tabular-nums',
-                      overdueInvoices.length > 0 ? 'text-red-700' : 'text-emerald-700'
+                      overdueInvoices.length > 0 ? 'text-red-700 dark:text-red-400' : 'text-emerald-700 dark:text-emerald-400'
                     )}
                   >
                     {overdueInvoicesCount}
                   </span>
-                  <span className="text-xs text-slate-500">Invoice</span>
+                  <span className="text-xs text-slate-500 dark:text-slate-400">Invoice</span>
                 </div>
                 {overdueInvoices.length > 0 && (
-                  <span className="text-xs font-bold font-mono tabular-nums text-red-700">
+                  <span className="text-xs font-bold font-mono tabular-nums text-red-700 dark:text-red-400">
                     {formatCompactIdr(overdueInvoicesTotalIdr, lang)}
                   </span>
                 )}
               </div>
               {overdueInvoices.length === 0 ? (
-                <p className="text-[11px] text-slate-500">
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
                   {tr('Tidak ada tagihan AR atau AP yang melewati jatuh tempo.', 'No AR or AP invoices are currently overdue.')}
                 </p>
               ) : (
-                <ul className="space-y-1 text-[11px] text-slate-600">
+                <ul className="space-y-1 text-[11px] text-slate-600 dark:text-slate-300">
                   {overdueInvoices.slice(0, 2).map((inv) => (
                     <li key={inv.id} className="flex items-center justify-between gap-2">
-                      <span className="truncate font-medium text-[#0B1B3A]">
+                      <span className="truncate font-medium text-[#0B1B3A] dark:text-slate-100">
                         {inv.invoiceNumber} ({inv.ledgerType})
                       </span>
-                      <span className="font-mono tabular-nums text-red-700 font-semibold shrink-0">
+                      <span className="font-mono tabular-nums text-red-700 dark:text-red-400 font-semibold shrink-0">
                         {formatCompactIdr(convertToIdr(inv.balanceDue, inv.currency, inv.exchangeRate || rate), lang)}
                       </span>
                     </li>
@@ -1323,11 +1829,11 @@ export function DashboardView({ erp }: { erp: ErpController }) {
               )}
             </div>
             {canOpenAccounting && (
-              <div className="pt-2 border-t border-slate-100 flex justify-end">
+              <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex justify-end">
                 <button
                   type="button"
                   onClick={() => setActiveModule('accounting')}
-                  className="text-xs font-semibold text-[#1B5E99] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                  className="text-xs font-semibold text-[#1B5E99] dark:text-sky-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
                 >
                   {tr('Ke Akunting AR/AP', 'Open AR/AP')} <ArrowRight className="h-3 w-3" />
                 </button>
@@ -1338,15 +1844,15 @@ export function DashboardView({ erp }: { erp: ErpController }) {
           {/* Card 4: Pending Approvals */}
           <div
             className={cn(
-              'rounded-xl border bg-white p-4 flex flex-col justify-between gap-3 transition-colors',
+              'rounded-xl border bg-white dark:bg-[#0D1A33] p-4 flex flex-col justify-between gap-3 transition-colors',
               pendingApprovalItems.totalCount > 0
-                ? 'border-amber-200 bg-amber-50/15'
-                : 'border-slate-200'
+                ? 'border-amber-200 dark:border-amber-800/60 bg-amber-50/15 dark:bg-amber-950/20'
+                : 'border-slate-200 dark:border-slate-700'
             )}
           >
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-slate-700">
+                <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
                   {tr('Menunggu Approval', 'Pending Approval')}
                 </span>
                 <StatusLabel
@@ -1362,25 +1868,25 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                 <span
                   className={cn(
                     'text-2xl font-bold font-mono tabular-nums',
-                    pendingApprovalItems.totalCount > 0 ? 'text-amber-700' : 'text-emerald-700'
+                    pendingApprovalItems.totalCount > 0 ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'
                   )}
                 >
                   {pendingApprovalCount}
                 </span>
-                <span className="text-xs text-slate-500">{tr('Dokumen', 'Docs')}</span>
+                <span className="text-xs text-slate-500 dark:text-slate-400">{tr('Dokumen', 'Docs')}</span>
               </div>
               {pendingApprovalItems.totalCount === 0 ? (
-                <p className="text-[11px] text-slate-500">
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
                   {tr('Semua pengajuan PO/SO telah diproses manajemen.', 'No PO or SO approvals currently pending.')}
                 </p>
               ) : (
-                <ul className="space-y-1 text-[11px] text-slate-600">
+                <ul className="space-y-1 text-[11px] text-slate-600 dark:text-slate-300">
                   {pendingApprovalItems.pendingReqs.slice(0, 2).map((req) => (
                     <li key={req.id} className="flex items-center justify-between gap-2">
-                      <span className="truncate font-medium text-[#0B1B3A]">
+                      <span className="truncate font-medium text-[#0B1B3A] dark:text-slate-100">
                         {req.documentNumber} · {req.counterpartyName}
                       </span>
-                      <span className="text-amber-700 font-semibold shrink-0">
+                      <span className="text-amber-700 dark:text-amber-400 font-semibold shrink-0">
                         {req.requiredApproverRole}
                       </span>
                     </li>
@@ -1390,23 +1896,23 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                       .slice(0, 2 - pendingApprovalItems.pendingReqs.length)
                       .map((po) => (
                         <li key={po.id} className="flex items-center justify-between gap-2">
-                          <span className="truncate font-medium text-[#0B1B3A]">
+                          <span className="truncate font-medium text-[#0B1B3A] dark:text-slate-100">
                             {po.poNumber} · {po.supplierName}
                           </span>
-                          <span className="text-amber-700 font-semibold shrink-0">PO Submitted</span>
+                          <span className="text-amber-700 dark:text-amber-400 font-semibold shrink-0">PO Submitted</span>
                         </li>
                       ))}
                 </ul>
               )}
             </div>
             {(canOpenModule('system') || canOpenPurchasing) && (
-              <div className="pt-2 border-t border-slate-100 flex justify-end">
+              <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex justify-end">
                 <button
                   type="button"
                   onClick={() =>
                     setActiveModule(canOpenModule('system') ? 'system' : 'purchasing')
                   }
-                  className="text-xs font-semibold text-[#1B5E99] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                  className="text-xs font-semibold text-[#1B5E99] dark:text-sky-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
                 >
                   {tr('Buka Approval Center', 'Open Approval Center')} <ArrowRight className="h-3 w-3" />
                 </button>
@@ -1425,7 +1931,7 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                     ? tr(`Peringatan Prioritas (${totalAlertCount})`, `Priority Watchlist (${totalAlertCount})`)
                     : tr('Status Pipeline PO & SO', 'PO & SO Order Pipeline')}
                 </CardTitle>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                   {opsTab === 'alerts'
                     ? tr('Item operasional yang memerlukan keputusan manajemen', 'Operational items requiring management follow-up')
                     : tr('Distribusi status pengadaan barang dan pemenuhan order customer', 'Procurement and customer fulfillment status distribution')}
@@ -1434,14 +1940,14 @@ export function DashboardView({ erp }: { erp: ErpController }) {
               <div
                 role="group"
                 aria-label={tr('Tab operasional', 'Operational tab')}
-                className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 self-start shrink-0"
+                className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#10213F] p-0.5 self-start shrink-0"
               >
                 <button
                   type="button"
                   onClick={() => setOpsTab('alerts')}
                   className={cn(
                     'px-2.5 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer',
-                    opsTab === 'alerts' ? 'bg-[#0B1B3A] text-white' : 'text-slate-600 hover:text-[#0B1B3A]'
+                    opsTab === 'alerts' ? 'bg-[#0B1B3A] text-white' : 'text-slate-600 dark:text-slate-300 hover:text-[#0B1B3A] dark:hover:text-white'
                   )}
                 >
                   {tr('Peringatan', 'Alerts')} ({totalAlertCount})
@@ -1451,7 +1957,7 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                   onClick={() => setOpsTab('pipeline')}
                   className={cn(
                     'px-2.5 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer',
-                    opsTab === 'pipeline' ? 'bg-[#0B1B3A] text-white' : 'text-slate-600 hover:text-[#0B1B3A]'
+                    opsTab === 'pipeline' ? 'bg-[#0B1B3A] text-white' : 'text-slate-600 dark:text-slate-300 hover:text-[#0B1B3A] dark:hover:text-white'
                   )}
                 >
                   {tr('Pipeline Order', 'Order Pipeline')}
@@ -1464,10 +1970,10 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                 totalAlertCount === 0 ? (
                   <div className="py-10 text-center space-y-2">
                     <CheckCircle2 className="h-8 w-8 text-emerald-600 mx-auto" />
-                    <p className="text-xs font-semibold text-[#0B1B3A]">
+                    <p className="text-xs font-semibold text-[#0B1B3A] dark:text-slate-100">
                       {tr('Operasional Dalam Kondisi Optimal', 'Operations Running Smoothly')}
                     </p>
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
                       {tr(
                         'Tidak ada stok kritis, PO terlambat, atau invoice jatuh tempo saat ini.',
                         'No low-stock SKUs, overdue POs, or overdue invoices at this time.'
@@ -1478,19 +1984,19 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                   <div className="space-y-4">
                     {lowStockProducts.length > 0 && (
                       <div className="space-y-1.5">
-                        <div className="flex items-center justify-between text-xs font-semibold text-[#0B1B3A]">
+                        <div className="flex items-center justify-between text-xs font-semibold text-[#0B1B3A] dark:text-slate-100">
                           <span>{tr(`Stok Kritis (${lowStockProducts.length})`, `Low Stock (${lowStockProducts.length})`)}</span>
                           {canOpenInventory && (
                             <button
                               type="button"
                               onClick={() => setActiveModule('inventory')}
-                              className="text-[#1B5E99] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                              className="text-[#1B5E99] dark:text-sky-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
                             >
                               {tr('Ke Inventory', 'Open Inventory')} <ArrowRight className="h-3 w-3" />
                             </button>
                           )}
                         </div>
-                        <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg overflow-hidden">
+                        <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg overflow-hidden">
                           {lowStockProducts.slice(0, 2).map((p) => (
                             <div
                               key={p.id}
@@ -1509,12 +2015,12 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                               }
                               className={cn(
                                 'w-full text-left px-3 py-2 flex items-center justify-between gap-2 text-xs transition-colors',
-                                canOpenInventory && 'hover:bg-slate-50 cursor-pointer'
+                                canOpenInventory && 'hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer'
                               )}
                             >
                               <div className="min-w-0">
-                                <div className="font-medium text-[#0B1B3A] truncate">{p.name}</div>
-                                <div className="text-slate-500 font-mono text-[11px]">{p.sku}</div>
+                                <div className="font-medium text-[#0B1B3A] dark:text-slate-100 truncate">{p.name}</div>
+                                <div className="text-slate-500 dark:text-slate-400 font-mono text-[11px]">{p.sku}</div>
                               </div>
                               <StatusLabel
                                 status={`${getTotalProductStock(p)} / min ${p.minStock}`}
@@ -1528,19 +2034,19 @@ export function DashboardView({ erp }: { erp: ErpController }) {
 
                     {overduePos.length > 0 && (
                       <div className="space-y-1.5">
-                        <div className="flex items-center justify-between text-xs font-semibold text-[#0B1B3A]">
+                        <div className="flex items-center justify-between text-xs font-semibold text-[#0B1B3A] dark:text-slate-100">
                           <span>{tr(`PO Melewati Target Kirim (${overduePos.length})`, `Overdue POs (${overduePos.length})`)}</span>
                           {canOpenPurchasing && (
                             <button
                               type="button"
                               onClick={() => setActiveModule('purchasing')}
-                              className="text-[#1B5E99] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                              className="text-[#1B5E99] dark:text-sky-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
                             >
                               {tr('Tindak Lanjut', 'Follow Up')} <ArrowRight className="h-3 w-3" />
                             </button>
                           )}
                         </div>
-                        <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg overflow-hidden">
+                        <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg overflow-hidden">
                           {overduePos.slice(0, 2).map((po) => (
                             <div
                               key={po.id}
@@ -1559,14 +2065,14 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                               }
                               className={cn(
                                 'w-full text-left px-3 py-2 flex items-center justify-between gap-2 text-xs transition-colors',
-                                canOpenPurchasing && 'hover:bg-slate-50 cursor-pointer'
+                                canOpenPurchasing && 'hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer'
                               )}
                             >
                               <div className="min-w-0">
-                                <div className="font-medium text-[#0B1B3A] truncate">
+                                <div className="font-medium text-[#0B1B3A] dark:text-slate-100 truncate">
                                   {po.poNumber} · {po.supplierName}
                                 </div>
-                                <div className="text-slate-500 text-[11px]">
+                                <div className="text-slate-500 dark:text-slate-400 text-[11px]">
                                   {tr('Target', 'ETA')}: {po.expectedDate}
                                 </div>
                               </div>
@@ -1579,19 +2085,19 @@ export function DashboardView({ erp }: { erp: ErpController }) {
 
                     {overdueInvoices.length > 0 && (
                       <div className="space-y-1.5">
-                        <div className="flex items-center justify-between text-xs font-semibold text-[#0B1B3A]">
+                        <div className="flex items-center justify-between text-xs font-semibold text-[#0B1B3A] dark:text-slate-100">
                           <span>{tr(`Invoice Jatuh Tempo (${overdueInvoices.length})`, `Overdue Invoices (${overdueInvoices.length})`)}</span>
                           {canOpenAccounting && (
                             <button
                               type="button"
                               onClick={() => setActiveModule('accounting')}
-                              className="text-[#1B5E99] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                              className="text-[#1B5E99] dark:text-sky-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
                             >
                               {tr('Ke Akunting', 'Open Ledger')} <ArrowRight className="h-3 w-3" />
                             </button>
                           )}
                         </div>
-                        <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg overflow-hidden">
+                        <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg overflow-hidden">
                           {overdueInvoices.slice(0, 2).map((inv) => (
                             <div
                               key={inv.id}
@@ -1610,16 +2116,16 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                               }
                               className={cn(
                                 'w-full text-left px-3 py-2 flex items-center justify-between gap-2 text-xs transition-colors',
-                                canOpenAccounting && 'hover:bg-slate-50 cursor-pointer'
+                                canOpenAccounting && 'hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer'
                               )}
                             >
                               <div className="min-w-0">
-                                <div className="font-medium text-[#0B1B3A] truncate">
+                                <div className="font-medium text-[#0B1B3A] dark:text-slate-100 truncate">
                                   {inv.invoiceNumber} ({inv.ledgerType})
                                 </div>
-                                <div className="text-slate-500 truncate text-[11px]">{inv.counterpartyName}</div>
+                                <div className="text-slate-500 dark:text-slate-400 truncate text-[11px]">{inv.counterpartyName}</div>
                               </div>
-                              <span className="font-mono font-semibold text-red-700 tabular-nums shrink-0">
+                              <span className="font-mono font-semibold text-red-700 dark:text-red-400 tabular-nums shrink-0">
                                 {formatCurrency(inv.balanceDue, inv.currency)}
                               </span>
                             </div>
@@ -1632,24 +2138,24 @@ export function DashboardView({ erp }: { erp: ErpController }) {
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-2">
-                    <div className="flex items-center justify-between text-xs font-semibold text-[#0B1B3A]">
+                    <div className="flex items-center justify-between text-xs font-semibold text-[#0B1B3A] dark:text-slate-100">
                       <span>{tr('Pipeline Purchase Order', 'Purchase Order Pipeline')}</span>
                       {canOpenPurchasing ? (
                         <button
                           type="button"
                           onClick={() => setActiveModule('purchasing')}
-                          className="text-[#1B5E99] hover:underline cursor-pointer"
+                          className="text-[#1B5E99] dark:text-sky-400 hover:underline cursor-pointer"
                         >
                           {state.purchaseOrders.length} PO
                         </button>
                       ) : (
-                        <span className="text-slate-500 font-mono">{state.purchaseOrders.length} PO</span>
+                        <span className="text-slate-500 dark:text-slate-400 font-mono">{state.purchaseOrders.length} PO</span>
                       )}
                     </div>
-                    <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg">
+                    <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg">
                       {poPipelineStats.map((g) => (
                         <div key={g.label} className="px-3 py-2 flex items-center justify-between text-xs">
-                          <span className="text-slate-600">{g.label}</span>
+                          <span className="text-slate-600 dark:text-slate-300">{g.label}</span>
                           <StatusLabel status={String(g.count)} tone={g.tone} />
                         </div>
                       ))}
@@ -1657,24 +2163,24 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                   </div>
 
                   <div className="space-y-2">
-                    <div className="flex items-center justify-between text-xs font-semibold text-[#0B1B3A]">
+                    <div className="flex items-center justify-between text-xs font-semibold text-[#0B1B3A] dark:text-slate-100">
                       <span>{tr('Pipeline Sales Order', 'Sales Order Pipeline')}</span>
                       {canOpenSales ? (
                         <button
                           type="button"
                           onClick={() => setActiveModule('sales')}
-                          className="text-[#1B5E99] hover:underline cursor-pointer"
+                          className="text-[#1B5E99] dark:text-sky-400 hover:underline cursor-pointer"
                         >
                           {state.salesOrders.length} SO
                         </button>
                       ) : (
-                        <span className="text-slate-500 font-mono">{state.salesOrders.length} SO</span>
+                        <span className="text-slate-500 dark:text-slate-400 font-mono">{state.salesOrders.length} SO</span>
                       )}
                     </div>
-                    <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg">
+                    <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg">
                       {soPipelineStats.map((g) => (
                         <div key={g.label} className="px-3 py-2 flex items-center justify-between text-xs">
-                          <span className="text-slate-600">{g.label}</span>
+                          <span className="text-slate-600 dark:text-slate-300">{g.label}</span>
                           <StatusLabel status={String(g.count)} tone={g.tone} />
                         </div>
                       ))}
@@ -1684,8 +2190,8 @@ export function DashboardView({ erp }: { erp: ErpController }) {
               )}
 
               {totalAlertCount > 0 && opsTab === 'pipeline' && (
-                <div className="flex items-center justify-between rounded-lg border border-amber-200 bg-[#FDF7E3] px-3 py-2 text-xs">
-                  <span className="flex items-center gap-2 font-medium text-[#8F670D]">
+                <div className="flex items-center justify-between rounded-lg border border-amber-200 dark:border-amber-800/60 bg-[#FDF7E3] dark:bg-amber-950/40 px-3 py-2 text-xs">
+                  <span className="flex items-center gap-2 font-medium text-[#8F670D] dark:text-[#D9AA32]">
                     <AlertTriangle className="h-4 w-4 shrink-0" />
                     {tr(
                       `Ada ${totalAlertCount} item prioritas perlu perhatian.`,
@@ -1695,7 +2201,7 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                   <button
                     type="button"
                     onClick={() => setOpsTab('alerts')}
-                    className="font-semibold text-[#0B1B3A] hover:underline cursor-pointer"
+                    className="font-semibold text-[#0B1B3A] dark:text-slate-100 hover:underline cursor-pointer"
                   >
                     {tr('Tinjau', 'Review')}
                   </button>
@@ -1709,10 +2215,10 @@ export function DashboardView({ erp }: { erp: ErpController }) {
           {/* Chart & Laporan */}
           <section aria-label={tr('Chart dan Laporan', 'Charts and Reports')} data-testid="dashboard-charts-section" className="space-y-5 sm:space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 {tr('Posisi Keuangan & Tren Bulanan', 'Financial Position & Monthly Trends')}
               </h3>
-              <span className="text-[11px] text-slate-500">
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">
                 {tr('Tren bulanan, neraca, serta umur piutang/hutang', 'Monthly trends, balance sheet & AR/AP aging')}
               </span>
             </div>
@@ -1734,18 +2240,18 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                 : undefined
             }
             className={cn(
-              'text-left rounded-xl border border-slate-200 bg-white p-3.5 transition-colors',
+              'text-left rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1A33] p-3.5 transition-colors',
               canOpenInventory && 'hover:border-[#1B5E99]/40 cursor-pointer'
             )}
           >
-            <div className="flex items-center justify-between text-[11px] font-medium text-slate-600">
+            <div className="flex items-center justify-between text-[11px] font-medium text-slate-600 dark:text-slate-300">
               <span>{tr('Nilai Persediaan', 'Inventory Value')}</span>
-              <Boxes className="h-3.5 w-3.5 text-[#1B5E99]" />
+              <Boxes className="h-3.5 w-3.5 text-[#1B5E99] dark:text-sky-400" />
             </div>
-            <div className="mt-1 text-base sm:text-lg font-bold text-[#0B1B3A] font-mono tabular-nums truncate">
+            <div className="mt-1 text-base sm:text-lg font-bold text-[#0B1B3A] dark:text-slate-100 font-mono tabular-nums truncate">
               {formatCompactIdr(totalStockValueIdr, lang)}
             </div>
-            <div className="text-[11px] text-slate-500 tabular-nums">
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
               {state.products.length} SKU · {state.warehouses.length} {tr('gudang', 'warehouses')}
             </div>
           </div>
@@ -1765,18 +2271,18 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                 : undefined
             }
             className={cn(
-              'text-left rounded-xl border border-slate-200 bg-white p-3.5 transition-colors',
+              'text-left rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1A33] p-3.5 transition-colors',
               canOpenPurchasing && 'hover:border-[#1B5E99]/40 cursor-pointer'
             )}
           >
-            <div className="flex items-center justify-between text-[11px] font-medium text-slate-600">
+            <div className="flex items-center justify-between text-[11px] font-medium text-slate-600 dark:text-slate-300">
               <span>{tr('PO Aktif (Outstanding)', 'Open Purchase Orders')}</span>
-              <ShoppingCart className="h-3.5 w-3.5 text-[#0B1B3A]" />
+              <ShoppingCart className="h-3.5 w-3.5 text-[#0B1B3A] dark:text-slate-100" />
             </div>
-            <div className="mt-1 text-base sm:text-lg font-bold text-[#0B1B3A] font-mono tabular-nums">
+            <div className="mt-1 text-base sm:text-lg font-bold text-[#0B1B3A] dark:text-slate-100 font-mono tabular-nums">
               {outstandingPoCount} {tr('Dok', 'Docs')}
             </div>
-            <div className="text-[11px] text-slate-500 tabular-nums truncate">
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums truncate">
               {formatCompactIdr(outstandingPoValueIdr, lang)}
             </div>
           </div>
@@ -1796,18 +2302,18 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                 : undefined
             }
             className={cn(
-              'text-left rounded-xl border border-slate-200 bg-white p-3.5 transition-colors',
+              'text-left rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1A33] p-3.5 transition-colors',
               canOpenSales && 'hover:border-[#1B5E99]/40 cursor-pointer'
             )}
           >
-            <div className="flex items-center justify-between text-[11px] font-medium text-slate-600">
+            <div className="flex items-center justify-between text-[11px] font-medium text-slate-600 dark:text-slate-300">
               <span>{tr('SO Aktif (Outstanding)', 'Open Sales Orders')}</span>
               <ClipboardList className="h-3.5 w-3.5 text-[#B88918]" />
             </div>
-            <div className="mt-1 text-base sm:text-lg font-bold text-[#0B1B3A] font-mono tabular-nums">
+            <div className="mt-1 text-base sm:text-lg font-bold text-[#0B1B3A] dark:text-slate-100 font-mono tabular-nums">
               {outstandingSoCount} {tr('Order', 'Orders')}
             </div>
-            <div className="text-[11px] text-slate-500 tabular-nums truncate">
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums truncate">
               {formatCompactIdr(outstandingSoValueIdr, lang)}
             </div>
           </div>
@@ -1827,18 +2333,18 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                 : undefined
             }
             className={cn(
-              'text-left rounded-xl border border-slate-200 bg-white p-3.5 transition-colors',
+              'text-left rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1A33] p-3.5 transition-colors',
               canOpenAccounting && 'hover:border-[#1B5E99]/40 cursor-pointer'
             )}
           >
-            <div className="flex items-center justify-between text-[11px] font-medium text-slate-600">
+            <div className="flex items-center justify-between text-[11px] font-medium text-slate-600 dark:text-slate-300">
               <span>{tr('Piutang vs Hutang', 'AR vs AP Balance')}</span>
-              <CreditCard className="h-3.5 w-3.5 text-[#1B5E99]" />
+              <CreditCard className="h-3.5 w-3.5 text-[#1B5E99] dark:text-sky-400" />
             </div>
-            <div className="mt-1 text-base sm:text-lg font-bold text-[#0B1B3A] font-mono tabular-nums truncate">
+            <div className="mt-1 text-base sm:text-lg font-bold text-[#0B1B3A] dark:text-slate-100 font-mono tabular-nums truncate">
               {formatCompactIdr(totalArIdr, lang)}
             </div>
-            <div className="text-[11px] text-slate-500 tabular-nums truncate">
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums truncate">
               {tr('Hutang AP', 'AP Due')}: {formatCompactIdr(totalApIdr, lang)}
             </div>
           </div>
@@ -1855,7 +2361,7 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                   ? tr('Tren Omzet, Laba Kotor & Laba Bersih', 'Revenue, Gross Profit & Net Income Trend')
                   : tr('Perbandingan Pembelian (PO) vs Penjualan (SO)', 'Procurement (PO) vs Sales (SO) Comparison')}
               </CardTitle>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 {tr(
                   'Ketuk / klik salah satu bulan untuk melihat rincian angka saat presentasi',
                   'Tap or click any month column to inspect detailed figures during meetings'
@@ -1865,14 +2371,14 @@ export function DashboardView({ erp }: { erp: ErpController }) {
             <div
               role="group"
               aria-label={tr('Mode grafik', 'Chart mode')}
-              className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 self-start sm:self-auto shrink-0"
+              className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#10213F] p-0.5 self-start sm:self-auto shrink-0"
             >
               <button
                 type="button"
                 onClick={() => setChartMode('pnl')}
                 className={cn(
                   'px-2.5 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer',
-                  chartMode === 'pnl' ? 'bg-[#0B1B3A] text-white' : 'text-slate-600 hover:text-[#0B1B3A]'
+                  chartMode === 'pnl' ? 'bg-[#0B1B3A] text-white' : 'text-slate-600 dark:text-slate-300 hover:text-[#0B1B3A] dark:hover:text-white'
                 )}
               >
                 {tr('Omzet & Laba', 'Revenue & P&L')}
@@ -1882,7 +2388,7 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                 onClick={() => setChartMode('trade')}
                 className={cn(
                   'px-2.5 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer',
-                  chartMode === 'trade' ? 'bg-[#0B1B3A] text-white' : 'text-slate-600 hover:text-[#0B1B3A]'
+                  chartMode === 'trade' ? 'bg-[#0B1B3A] text-white' : 'text-slate-600 dark:text-slate-300 hover:text-[#0B1B3A] dark:hover:text-white'
                 )}
               >
                 {tr('PO vs SO', 'PO vs SO')}
@@ -1896,26 +2402,26 @@ export function DashboardView({ erp }: { erp: ErpController }) {
               <div className="flex flex-wrap items-center gap-4">
                 {chartMode === 'pnl' ? (
                   <>
-                    <span className="flex items-center gap-1.5 font-medium text-[#0B1B3A]">
+                    <span className="flex items-center gap-1.5 font-medium text-[#0B1B3A] dark:text-slate-100">
                       <span className="h-2.5 w-2.5 rounded-xs bg-[#1B5E99] inline-block" />
                       {tr('Pendapatan', 'Revenue')}
                     </span>
-                    <span className="flex items-center gap-1.5 font-medium text-[#0B1B3A]">
+                    <span className="flex items-center gap-1.5 font-medium text-[#0B1B3A] dark:text-slate-100">
                       <span className="h-2.5 w-2.5 rounded-xs bg-[#0B1B3A] inline-block" />
                       {tr('Laba Kotor', 'Gross Profit')}
                     </span>
-                    <span className="flex items-center gap-1.5 font-medium text-[#0B1B3A]">
+                    <span className="flex items-center gap-1.5 font-medium text-[#0B1B3A] dark:text-slate-100">
                       <span className="h-2.5 w-2.5 rounded-xs bg-[#D9AA32] inline-block" />
                       {tr('Laba Bersih', 'Net Income')}
                     </span>
                   </>
                 ) : (
                   <>
-                    <span className="flex items-center gap-1.5 font-medium text-[#0B1B3A]">
+                    <span className="flex items-center gap-1.5 font-medium text-[#0B1B3A] dark:text-slate-100">
                       <span className="h-2.5 w-2.5 rounded-xs bg-[#1B5E99] inline-block" />
                       {tr('Pembelian (PO)', 'Procurement (PO)')}
                     </span>
-                    <span className="flex items-center gap-1.5 font-medium text-[#0B1B3A]">
+                    <span className="flex items-center gap-1.5 font-medium text-[#0B1B3A] dark:text-slate-100">
                       <span className="h-2.5 w-2.5 rounded-xs bg-[#D9AA32] inline-block" />
                       {tr('Penjualan (SO)', 'Sales (SO)')}
                     </span>
@@ -1927,16 +2433,16 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                 <div
                   role="status"
                   aria-live="polite"
-                  className="inline-flex flex-wrap items-center gap-2 rounded-lg border border-[#BFD9EF] bg-[#EBF3FA] px-2.5 py-1 text-[11px] font-mono tabular-nums text-[#0B1B3A]"
+                  className="inline-flex flex-wrap items-center gap-2 rounded-lg border border-[#BFD9EF] dark:border-sky-800/70 bg-[#EBF3FA] dark:bg-sky-950/60 px-2.5 py-1 text-[11px] font-mono tabular-nums text-[#0B1B3A] dark:text-slate-100"
                 >
-                  <span className="font-sans font-bold text-[#154C7E]">
+                  <span className="font-sans font-bold text-[#154C7E] dark:text-sky-300">
                     {activeMonthDetail.displayLabel}:
                   </span>
                   <span>Rev {formatCompactIdr(activeMonthDetail.revenueIdr, lang)}</span>
                   <span className="text-slate-400">·</span>
                   <span>GP {formatCompactIdr(activeMonthDetail.grossProfitIdr, lang)}</span>
                   <span className="text-slate-400">·</span>
-                  <span className={activeMonthDetail.netIncomeIdr >= 0 ? 'text-emerald-700 font-semibold' : 'text-red-700 font-semibold'}>
+                  <span className={activeMonthDetail.netIncomeIdr >= 0 ? 'text-emerald-700 dark:text-emerald-400 font-semibold' : 'text-red-700 dark:text-red-400 font-semibold'}>
                     NI {formatCompactIdr(activeMonthDetail.netIncomeIdr, lang)}
                   </span>
                 </div>
@@ -1946,14 +2452,14 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                 <div
                   role="status"
                   aria-live="polite"
-                  className="inline-flex flex-wrap items-center gap-2 rounded-lg border border-[#BFD9EF] bg-[#EBF3FA] px-2.5 py-1 text-[11px] font-mono tabular-nums text-[#0B1B3A]"
+                  className="inline-flex flex-wrap items-center gap-2 rounded-lg border border-[#BFD9EF] dark:border-sky-800/70 bg-[#EBF3FA] dark:bg-sky-950/60 px-2.5 py-1 text-[11px] font-mono tabular-nums text-[#0B1B3A] dark:text-slate-100"
                 >
-                  <span className="font-sans font-bold text-[#154C7E]">
+                  <span className="font-sans font-bold text-[#154C7E] dark:text-sky-300">
                     {activeTradeDetail.monthLabel}:
                   </span>
                   <span>PO {formatCompactIdr(activeTradeDetail.pembelianIdr, lang)}</span>
                   <span className="text-slate-400">·</span>
-                  <span className="font-semibold text-[#8F670D]">
+                  <span className="font-semibold text-[#8F670D] dark:text-[#D9AA32]">
                     SO {formatCompactIdr(activeTradeDetail.penjualanIdr, lang)}
                   </span>
                 </div>
@@ -1963,7 +2469,7 @@ export function DashboardView({ erp }: { erp: ErpController }) {
             {/* Chart Viewport */}
             {chartMode === 'pnl' ? (
               chartMonths.length === 0 ? (
-                <div className="py-12 text-center text-xs text-slate-500">
+                <div className="py-12 text-center text-xs text-slate-500 dark:text-slate-400">
                   {tr(
                     'Belum ada jurnal terposting untuk menampilkan tren laba rugi bulanan.',
                     'No posted journal entries yet to display monthly P&L trends.'
@@ -1978,7 +2484,7 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                           <span className="text-[9px] sm:text-[10px] font-mono text-slate-400 w-12 sm:w-16 text-right tabular-nums shrink-0 truncate">
                             {ratio === 0 ? 'Rp 0' : formatCompactIdr(maxPnlVal * ratio, lang)}
                           </span>
-                          <div className="flex-1 border-b border-dashed border-slate-200/80" />
+                          <div className="flex-1 border-b border-dashed border-slate-200 dark:border-slate-700/80" />
                         </div>
                       ))}
                     </div>
@@ -2000,7 +2506,7 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                             onMouseEnter={() => setSelectedMonthKey(m.monthKey)}
                             className={cn(
                               'flex flex-col items-center justify-end h-full rounded-t-lg px-1 pt-2 transition-colors cursor-pointer',
-                              isSelected ? 'bg-[#EBF3FA]/80' : 'hover:bg-slate-100/60'
+                              isSelected ? 'bg-[#EBF3FA]/80 dark:bg-sky-950/60' : 'hover:bg-slate-100/60 dark:hover:bg-white/10'
                             )}
                             aria-label={`${m.displayLabel}: ${formatCurrency(m.revenueIdr)}`}
                           >
@@ -2024,7 +2530,7 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                     </div>
                   </div>
                   <div
-                    className="pl-14 sm:pl-18 grid gap-1.5 sm:gap-3 pt-2 border-t border-slate-200 text-center"
+                    className="pl-14 sm:pl-18 grid gap-1.5 sm:gap-3 pt-2 border-t border-slate-200 dark:border-slate-700 text-center"
                     style={{ gridTemplateColumns: `repeat(${chartMonths.length}, minmax(0, 1fr))` }}
                   >
                     {chartMonths.map((m) => {
@@ -2036,13 +2542,13 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                           onClick={() => setSelectedMonthKey(m.monthKey)}
                           className={cn(
                             'space-y-0.5 min-w-0 rounded py-1 cursor-pointer transition-colors',
-                            isSelected ? 'text-[#1B5E99] font-bold' : 'text-[#0B1B3A]'
+                            isSelected ? 'text-[#1B5E99] dark:text-sky-400 font-bold' : 'text-[#0B1B3A] dark:text-slate-100'
                           )}
                         >
                           <div className="text-[11px] sm:text-xs font-semibold truncate">
                             {m.displayLabel}
                           </div>
-                          <div className="text-[9px] sm:text-[11px] text-slate-500 font-mono tabular-nums truncate">
+                          <div className="text-[9px] sm:text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums truncate">
                             {formatCompactIdr(m.revenueIdr, lang)}
                           </div>
                         </button>
@@ -2060,7 +2566,7 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                         <span className="text-[9px] sm:text-[10px] font-mono text-slate-400 w-12 sm:w-16 text-right tabular-nums shrink-0 truncate">
                           {ratio === 0 ? 'Rp 0' : formatCompactIdr(maxTradeVal * ratio, lang)}
                         </span>
-                        <div className="flex-1 border-b border-dashed border-slate-200/80" />
+                        <div className="flex-1 border-b border-dashed border-slate-200 dark:border-slate-700/80" />
                       </div>
                     ))}
                   </div>
@@ -2081,7 +2587,7 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                           onMouseEnter={() => correspondingMonth && setSelectedMonthKey(correspondingMonth.monthKey)}
                           className={cn(
                             'flex flex-col items-center gap-2 h-full justify-end rounded-t-lg px-1 cursor-pointer transition-colors',
-                            isSelected ? 'bg-[#EBF3FA]/80' : 'hover:bg-slate-100/60'
+                            isSelected ? 'bg-[#EBF3FA]/80 dark:bg-sky-950/60' : 'hover:bg-slate-100/60 dark:hover:bg-white/10'
                           )}
                           title={`${pt.monthLabel} — PO: ${formatCurrency(pt.pembelianIdr)} | SO: ${formatCurrency(pt.penjualanIdr)}`}
                         >
@@ -2100,13 +2606,13 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                     })}
                   </div>
                 </div>
-                <div className="pl-14 sm:pl-18 grid grid-cols-6 gap-1 sm:gap-3 pt-2 border-t border-slate-200 text-center">
+                <div className="pl-14 sm:pl-18 grid grid-cols-6 gap-1 sm:gap-3 pt-2 border-t border-slate-200 dark:border-slate-700 text-center">
                   {sixMonthSeries.map((pt) => (
                     <div key={pt.monthLabel} className="space-y-0.5 min-w-0">
-                      <div className="text-[11px] sm:text-xs font-semibold text-[#0B1B3A] truncate">
+                      <div className="text-[11px] sm:text-xs font-semibold text-[#0B1B3A] dark:text-slate-100 truncate">
                         {pt.monthLabel}
                       </div>
-                      <div className="text-[9px] sm:text-[11px] text-slate-500 font-mono tabular-nums truncate">
+                      <div className="text-[9px] sm:text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums truncate">
                         {formatCompactIdr(pt.penjualanIdr, lang)}
                       </div>
                     </div>
@@ -2117,37 +2623,37 @@ export function DashboardView({ erp }: { erp: ErpController }) {
 
             {/* Selected Month Drilldown Inspector */}
             {activeMonthDetail && (
-              <div className="rounded-lg border border-slate-200 bg-[#F4F7FB] p-3 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+              <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-[#F4F7FB] dark:bg-[#10213F] p-3 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                 <div>
-                  <div className="text-[11px] text-slate-500">
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
                     {tr('Fokus Bulan', 'Focused Month')}
                   </div>
-                  <div className="font-bold text-[#0B1B3A]">{activeMonthDetail.displayLabel}</div>
+                  <div className="font-bold text-[#0B1B3A] dark:text-slate-100">{activeMonthDetail.displayLabel}</div>
                 </div>
                 <div>
-                  <div className="text-[11px] text-slate-500">{tr('Omzet', 'Revenue')}</div>
-                  <div className="font-bold font-mono tabular-nums text-[#1B5E99]">
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">{tr('Omzet', 'Revenue')}</div>
+                  <div className="font-bold font-mono tabular-nums text-[#1B5E99] dark:text-sky-400">
                     {formatCompactIdr(activeMonthDetail.revenueIdr, lang)}
                   </div>
                 </div>
                 <div>
-                  <div className="text-[11px] text-slate-500">
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
                     {tr('Laba Bersih', 'Net Income')} ({activeMonthDetail.netMarginPercent.toFixed(1)}%)
                   </div>
                   <div
                     className={cn(
                       'font-bold font-mono tabular-nums',
-                      activeMonthDetail.netIncomeIdr >= 0 ? 'text-emerald-700' : 'text-red-700'
+                      activeMonthDetail.netIncomeIdr >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-700 dark:text-red-400'
                     )}
                   >
                     {formatCompactIdr(activeMonthDetail.netIncomeIdr, lang)}
                   </div>
                 </div>
                 <div>
-                  <div className="text-[11px] text-slate-500">
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
                     {tr('Aktivitas Order', 'Order Activity')}
                   </div>
-                  <div className="font-semibold font-mono tabular-nums text-[#0B1B3A]">
+                  <div className="font-semibold font-mono tabular-nums text-[#0B1B3A] dark:text-slate-100">
                     {activeMonthDetail.poCount} PO · {activeMonthDetail.soCount} SO
                   </div>
                 </div>
@@ -2165,7 +2671,7 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                   ? tr('Posisi Neraca & Struktur Modal', 'Balance Sheet & Capital Structure')
                   : tr('Analisis Umur Piutang & Hutang', 'AR & AP Aging Breakdown')}
               </CardTitle>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 {financeTab === 'balance'
                   ? tr('Snapshot Aset, Kewajiban & Ekuitas Pemegang Saham', 'Assets, Liabilities & Shareholder Equity snapshot')
                   : tr('Sebaran jatuh tempo tagihan aktif', 'Maturity distribution of open invoices')}
@@ -2174,14 +2680,14 @@ export function DashboardView({ erp }: { erp: ErpController }) {
             <div
               role="group"
               aria-label={tr('Tab keuangan', 'Finance tab')}
-              className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 self-start shrink-0"
+              className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#10213F] p-0.5 self-start shrink-0"
             >
               <button
                 type="button"
                 onClick={() => setFinanceTab('balance')}
                 className={cn(
                   'px-2.5 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer',
-                  financeTab === 'balance' ? 'bg-[#0B1B3A] text-white' : 'text-slate-600 hover:text-[#0B1B3A]'
+                  financeTab === 'balance' ? 'bg-[#0B1B3A] text-white' : 'text-slate-600 dark:text-slate-300 hover:text-[#0B1B3A] dark:hover:text-white'
                 )}
               >
                 {tr('Neraca', 'Balance Sheet')}
@@ -2191,7 +2697,7 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                 onClick={() => setFinanceTab('aging')}
                 className={cn(
                   'px-2.5 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer',
-                  financeTab === 'aging' ? 'bg-[#0B1B3A] text-white' : 'text-slate-600 hover:text-[#0B1B3A]'
+                  financeTab === 'aging' ? 'bg-[#0B1B3A] text-white' : 'text-slate-600 dark:text-slate-300 hover:text-[#0B1B3A] dark:hover:text-white'
                 )}
               >
                 {tr('Umur AR/AP', 'AR/AP Aging')}
@@ -2204,14 +2710,14 @@ export function DashboardView({ erp }: { erp: ErpController }) {
               <div className="space-y-4">
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-[#0B1B3A]">
+                    <span className="font-semibold text-[#0B1B3A] dark:text-slate-100">
                       {tr('Total Aset', 'Total Assets')}
                     </span>
-                    <span className="font-bold font-mono tabular-nums text-[#0B1B3A]">
+                    <span className="font-bold font-mono tabular-nums text-[#0B1B3A] dark:text-slate-100">
                       {formatCurrency(balanceSheet.totalAssetsIdr)}
                     </span>
                   </div>
-                  <div className="h-2.5 w-full rounded-full bg-slate-100 overflow-hidden flex">
+                  <div className="h-2.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden flex">
                     {balanceSheet.totalAssetsIdr > 0 && (
                       <>
                         <div
@@ -2241,52 +2747,52 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                       </>
                     )}
                   </div>
-                  <div className="flex items-center justify-between text-[11px] text-slate-600">
+                  <div className="flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-300">
                     <span className="flex items-center gap-1.5">
                       <span className="h-2 w-2 rounded-xs bg-[#1B5E99]" />
                       {tr('Kewajiban', 'Liabilities')}:{' '}
-                      <strong className="font-mono tabular-nums text-[#0B1B3A]">
+                      <strong className="font-mono tabular-nums text-[#0B1B3A] dark:text-slate-100">
                         {formatCompactIdr(balanceSheet.totalLiabilitiesIdr, lang)}
                       </strong>
                     </span>
                     <span className="flex items-center gap-1.5">
                       <span className="h-2 w-2 rounded-xs bg-[#D9AA32]" />
                       {tr('Ekuitas', 'Equity')}:{' '}
-                      <strong className="font-mono tabular-nums text-[#0B1B3A]">
+                      <strong className="font-mono tabular-nums text-[#0B1B3A] dark:text-slate-100">
                         {formatCompactIdr(balanceSheet.totalEquityIdr, lang)}
                       </strong>
                     </span>
                   </div>
                 </div>
 
-                <div className="divide-y divide-slate-100 border-t border-slate-200 text-xs">
+                <div className="divide-y divide-slate-100 dark:divide-slate-800 border-t border-slate-200 dark:border-slate-700 text-xs">
                   <div className="py-2.5 flex items-center justify-between gap-2">
-                    <span className="text-slate-600">{tr('Kas Kecil & Rekening Bank', 'Cash & Bank Balances')}</span>
-                    <span className="font-semibold font-mono tabular-nums text-[#0B1B3A]">
+                    <span className="text-slate-600 dark:text-slate-300">{tr('Kas Kecil & Rekening Bank', 'Cash & Bank Balances')}</span>
+                    <span className="font-semibold font-mono tabular-nums text-[#0B1B3A] dark:text-slate-100">
                       {formatCurrency(cashAndBankIdr)}
                     </span>
                   </div>
                   <div className="py-2.5 flex items-center justify-between gap-2">
-                    <span className="text-slate-600">{tr('Piutang Usaha Aktif (AR)', 'Open Receivables (AR)')}</span>
-                    <span className="font-semibold font-mono tabular-nums text-[#1B5E99]">
+                    <span className="text-slate-600 dark:text-slate-300">{tr('Piutang Usaha Aktif (AR)', 'Open Receivables (AR)')}</span>
+                    <span className="font-semibold font-mono tabular-nums text-[#1B5E99] dark:text-sky-400">
                       {formatCurrency(totalArIdr)}
                     </span>
                   </div>
                   <div className="py-2.5 flex items-center justify-between gap-2">
-                    <span className="text-slate-600">{tr('Valuasi Stok Gudang', 'Warehouse Stock Valuation')}</span>
-                    <span className="font-semibold font-mono tabular-nums text-[#0B1B3A]">
+                    <span className="text-slate-600 dark:text-slate-300">{tr('Valuasi Stok Gudang', 'Warehouse Stock Valuation')}</span>
+                    <span className="font-semibold font-mono tabular-nums text-[#0B1B3A] dark:text-slate-100">
                       {formatCurrency(totalStockValueIdr)}
                     </span>
                   </div>
                   <div className="py-2.5 flex items-center justify-between gap-2">
-                    <span className="text-slate-600">{tr('Hutang Supplier Aktif (AP)', 'Open Payables (AP)')}</span>
+                    <span className="text-slate-600 dark:text-slate-300">{tr('Hutang Supplier Aktif (AP)', 'Open Payables (AP)')}</span>
                     <span className="font-semibold font-mono tabular-nums text-[#B88918]">
                       {formatCurrency(totalApIdr)}
                     </span>
                   </div>
                   <div className="py-2.5 flex items-center justify-between gap-2">
-                    <span className="font-semibold text-[#0B1B3A]">{tr('Modal Kerja Bersih', 'Net Working Capital')}</span>
-                    <span className="font-bold font-mono tabular-nums text-emerald-700">
+                    <span className="font-semibold text-[#0B1B3A] dark:text-slate-100">{tr('Modal Kerja Bersih', 'Net Working Capital')}</span>
+                    <span className="font-bold font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
                       {formatCurrency(netWorkingCapitalIdr)}
                     </span>
                   </div>
@@ -2305,7 +2811,7 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                     <button
                       type="button"
                       onClick={() => setActiveModule('accounting')}
-                      className="font-semibold text-[#1B5E99] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                      className="font-semibold text-[#1B5E99] dark:text-sky-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
                     >
                       {tr('Detail Laporan', 'Full Statements')} <ArrowRight className="h-3 w-3" />
                     </button>
@@ -2315,13 +2821,13 @@ export function DashboardView({ erp }: { erp: ErpController }) {
             ) : (
               <div className="space-y-4">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+                  <div className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#10213F] p-0.5">
                     <button
                       type="button"
                       onClick={() => setAgingLedger('AR')}
                       className={cn(
                         'px-2.5 py-1 text-xs font-semibold rounded-md cursor-pointer transition-colors',
-                        agingLedger === 'AR' ? 'bg-[#1B5E99] text-white' : 'text-slate-600'
+                        agingLedger === 'AR' ? 'bg-[#1B5E99] text-white' : 'text-slate-600 dark:text-slate-300'
                       )}
                     >
                       {tr('Piutang (AR)', 'Receivables (AR)')}
@@ -2331,13 +2837,13 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                       onClick={() => setAgingLedger('AP')}
                       className={cn(
                         'px-2.5 py-1 text-xs font-semibold rounded-md cursor-pointer transition-colors',
-                        agingLedger === 'AP' ? 'bg-[#1B5E99] text-white' : 'text-slate-600'
+                        agingLedger === 'AP' ? 'bg-[#1B5E99] text-white' : 'text-slate-600 dark:text-slate-300'
                       )}
                     >
                       {tr('Hutang (AP)', 'Payables (AP)')}
                     </button>
                   </div>
-                  <span className="text-xs font-bold font-mono tabular-nums text-[#0B1B3A]">
+                  <span className="text-xs font-bold font-mono tabular-nums text-[#0B1B3A] dark:text-slate-100">
                     {formatCompactIdr(activeAgingTotal, lang)}
                   </span>
                 </div>
@@ -2350,14 +2856,14 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                     return (
                       <div key={bucket} className="space-y-1 text-xs">
                         <div className="flex items-center justify-between">
-                          <span className="font-medium text-slate-700">
+                          <span className="font-medium text-slate-700 dark:text-slate-200">
                             {formatAgingBucketLabel(bucket, lang)}
                           </span>
-                          <span className="font-mono tabular-nums font-semibold text-[#0B1B3A]">
+                          <span className="font-mono tabular-nums font-semibold text-[#0B1B3A] dark:text-slate-100">
                             {formatCurrency(val)} ({pct}%)
                           </span>
                         </div>
-                        <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden">
+                        <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                           <div
                             className={cn(
                               'h-full rounded-full transition-all',
@@ -2380,7 +2886,7 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                     <button
                       type="button"
                       onClick={() => setActiveModule('accounting')}
-                      className="text-xs font-semibold text-[#1B5E99] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                      className="text-xs font-semibold text-[#1B5E99] dark:text-sky-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
                     >
                       {tr('Kelola Pembayaran Invoice', 'Manage Invoice Payments')} <ArrowRight className="h-3 w-3" />
                     </button>
@@ -2400,14 +2906,14 @@ export function DashboardView({ erp }: { erp: ErpController }) {
           <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 space-y-0">
             <div>
               <CardTitle>{tr('Kontribusi Mitra & Portofolio Stok', 'Partner Contributions & Stock Mix')}</CardTitle>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 {tr('Konsentrasi omzet pelanggan, supplier & kategori persediaan', 'Revenue concentration, vendor spend & stock categories')}
               </p>
             </div>
             <div
               role="group"
               aria-label={tr('Kategori peringkat', 'Ranking category')}
-              className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 self-start shrink-0 overflow-x-auto max-w-full"
+              className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#10213F] p-0.5 self-start shrink-0 overflow-x-auto max-w-full"
             >
               {(
                 [
@@ -2422,7 +2928,7 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                   onClick={() => setRankingTab(tab.id)}
                   className={cn(
                     'px-2.5 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer',
-                    rankingTab === tab.id ? 'bg-[#0B1B3A] text-white' : 'text-slate-600 hover:text-[#0B1B3A]'
+                    rankingTab === tab.id ? 'bg-[#0B1B3A] text-white' : 'text-slate-600 dark:text-slate-300 hover:text-[#0B1B3A] dark:hover:text-white'
                   )}
                 >
                   {lang === 'en' ? tab.enLabel : tab.idLabel}
@@ -2434,7 +2940,7 @@ export function DashboardView({ erp }: { erp: ErpController }) {
           <CardContent className="flex-1 space-y-3 pt-2">
             {activeRankingList.length === 0 ? (
               <div className="py-10 text-center space-y-2">
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
                   {tr(
                     'Belum ada transaksi pada periode yang dipilih.',
                     'No transactions recorded for the selected period.'
@@ -2450,7 +2956,7 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                 </Button>
               </div>
             ) : (
-              <div className="divide-y divide-slate-100 max-h-[360px] overflow-y-auto pr-1">
+              <div className="divide-y divide-slate-100 dark:divide-slate-800 max-h-[360px] overflow-y-auto pr-1">
                 {activeRankingList.map((item, idx) => (
                   <div key={item.id} className="py-2.5 first:pt-0 last:pb-0 space-y-1.5">
                     <div className="flex items-center justify-between gap-2 text-xs">
@@ -2458,8 +2964,8 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                         <span className="font-mono text-[11px] font-bold text-slate-400 w-4 shrink-0">
                           {String(idx + 1).padStart(2, '0')}
                         </span>
-                        <span className="font-semibold text-[#0B1B3A] truncate">{item.name}</span>
-                        <span className="text-[11px] text-slate-500 shrink-0">
+                        <span className="font-semibold text-[#0B1B3A] dark:text-slate-100 truncate">{item.name}</span>
+                        <span className="text-[11px] text-slate-500 dark:text-slate-400 shrink-0">
                           · {item.count}{' '}
                           {rankingTab === 'categories'
                             ? 'SKU'
@@ -2469,15 +2975,15 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                         </span>
                       </div>
                       <div className="text-right shrink-0 font-mono tabular-nums">
-                        <span className="font-bold text-[#0B1B3A]">
+                        <span className="font-bold text-[#0B1B3A] dark:text-slate-100">
                           {formatCompactIdr(item.amountIdr, lang)}
                         </span>
-                        <span className="text-[11px] text-slate-500 ml-1.5">
+                        <span className="text-[11px] text-slate-500 dark:text-slate-400 ml-1.5">
                           ({item.sharePercent.toFixed(1)}%)
                         </span>
                       </div>
                     </div>
-                    <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                    <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                       <div
                         className={cn(
                           'h-full rounded-full',
@@ -2506,7 +3012,7 @@ export function DashboardView({ erp }: { erp: ErpController }) {
               <CardTitle>
                 {tr('Target & Realisasi Budget Bulanan (Budget vs Actual)', 'Monthly Budget vs Actual Performance')}
               </CardTitle>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 {tr(
                   'Perbandingan target omzet, pagu HPP/OpEx, dan pencapaian laba bersih terhadap rencana manajemen.',
                   'Comparison of revenue targets, COGS/OpEx caps, and net income attainment vs management plan.'
@@ -2518,7 +3024,7 @@ export function DashboardView({ erp }: { erp: ErpController }) {
             <button
               type="button"
               onClick={() => setActiveModule('accounting')}
-              className="text-xs font-semibold text-[#1B5E99] hover:underline inline-flex items-center gap-1 cursor-pointer self-start sm:self-auto"
+              className="text-xs font-semibold text-[#1B5E99] dark:text-sky-400 hover:underline inline-flex items-center gap-1 cursor-pointer self-start sm:self-auto"
             >
               {tr('Kelola Budget & Tutup Buku', 'Manage Budget & Close')} <ArrowRight className="h-3 w-3" />
             </button>
@@ -2526,7 +3032,7 @@ export function DashboardView({ erp }: { erp: ErpController }) {
         </CardHeader>
         <CardContent>
           {budgetRows.length === 0 ? (
-            <div className="py-6 text-center text-xs text-slate-500">
+            <div className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">
               {tr(
                 'Belum ada target budget bulanan yang ditetapkan.',
                 'No monthly budget targets configured yet.'
@@ -2540,23 +3046,23 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                 return (
                   <div
                     key={b.periodKey}
-                    className="rounded-xl border border-slate-200 bg-[#F4F7FB]/80 p-3.5 space-y-2.5 text-xs"
+                    className="rounded-xl border border-slate-200 dark:border-slate-700 bg-[#F4F7FB] dark:bg-[#10213F]/80 p-3.5 space-y-2.5 text-xs"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-bold text-[#0B1B3A] text-sm">{b.monthLabel}</span>
+                      <span className="font-bold text-[#0B1B3A] dark:text-slate-100 text-sm">{b.monthLabel}</span>
                       <StatusLabel
                         status={`${b.revenueAttainmentPercent.toFixed(1)}% ${tr('Target', 'Attained')}`}
                         tone={onTrack ? 'success' : 'warning'}
                       />
                     </div>
                     <div className="space-y-1">
-                      <div className="flex justify-between text-[11px] text-slate-600">
+                      <div className="flex justify-between text-[11px] text-slate-600 dark:text-slate-300">
                         <span>{tr('Omzet Aktual / Target', 'Revenue Actual / Target')}</span>
-                        <span className="font-mono font-semibold text-[#0B1B3A]">
+                        <span className="font-mono font-semibold text-[#0B1B3A] dark:text-slate-100">
                           {formatCompactIdr(b.actualRevenueIdr, lang)} / {formatCompactIdr(b.targetRevenueIdr, lang)}
                         </span>
                       </div>
-                      <div className="h-2 w-full rounded-full bg-slate-200 overflow-hidden">
+                      <div className="h-2 w-full rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
                         <div
                           className={cn(
                             'h-full rounded-full transition-all',
@@ -2566,25 +3072,25 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                         />
                       </div>
                     </div>
-                    <div className="grid grid-cols-3 gap-2 pt-1.5 border-t border-slate-200/80 text-[11px]">
+                    <div className="grid grid-cols-3 gap-2 pt-1.5 border-t border-slate-200 dark:border-slate-700/80 text-[11px]">
                       <div>
-                        <span className="text-slate-500 block">HPP</span>
-                        <span className="font-mono font-semibold text-[#0B1B3A]">
+                        <span className="text-slate-500 dark:text-slate-400 block">HPP</span>
+                        <span className="font-mono font-semibold text-[#0B1B3A] dark:text-slate-100">
                           {formatCompactIdr(b.actualCogsIdr, lang)}
                         </span>
                       </div>
                       <div>
-                        <span className="text-slate-500 block">OpEx</span>
-                        <span className="font-mono font-semibold text-[#0B1B3A]">
+                        <span className="text-slate-500 dark:text-slate-400 block">OpEx</span>
+                        <span className="font-mono font-semibold text-[#0B1B3A] dark:text-slate-100">
                           {formatCompactIdr(b.actualOpexIdr, lang)}
                         </span>
                       </div>
                       <div className="text-right">
-                        <span className="text-slate-500 block">{tr('Laba Bersih', 'Net Inc')}</span>
+                        <span className="text-slate-500 dark:text-slate-400 block">{tr('Laba Bersih', 'Net Inc')}</span>
                         <span
                           className={cn(
                             'font-mono font-bold',
-                            b.actualNetIncomeIdr >= b.targetNetIncomeIdr ? 'text-emerald-700' : 'text-amber-700'
+                            b.actualNetIncomeIdr >= b.targetNetIncomeIdr ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-400'
                           )}
                         >
                           {formatCompactIdr(b.actualNetIncomeIdr, lang)}
@@ -2610,7 +3116,7 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                   `Operational Smart Follow-Up Drafts (${reminderDrafts.length})`
                 )}
               </CardTitle>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 {tr(
                   'Tindakan cepat WhatsApp / Email untuk penagihan AR jatuh tempo, approval PO, restock, dan batch expired.',
                   'Quick WhatsApp / Email follow-up drafts for overdue AR, pending PO approvals, restocks, and expiring batches.'
@@ -2621,7 +3127,7 @@ export function DashboardView({ erp }: { erp: ErpController }) {
               <button
                 type="button"
                 onClick={() => setActiveModule('system')}
-                className="text-xs font-semibold text-[#1B5E99] hover:underline inline-flex items-center gap-1 cursor-pointer self-start sm:self-auto"
+                className="text-xs font-semibold text-[#1B5E99] dark:text-sky-400 hover:underline inline-flex items-center gap-1 cursor-pointer self-start sm:self-auto"
               >
                 {tr('Semua Draft di Sistem', 'All Drafts in System')} <ArrowRight className="h-3 w-3" />
               </button>
@@ -2629,7 +3135,7 @@ export function DashboardView({ erp }: { erp: ErpController }) {
           </CardHeader>
           <CardContent>
             {reminderDrafts.length === 0 ? (
-              <div className="py-6 text-center text-xs text-slate-500">
+              <div className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">
                 {tr('Tidak ada item follow-up mendesak saat ini.', 'No urgent follow-up items right now.')}
               </div>
             ) : (
@@ -2637,7 +3143,7 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                 {reminderDrafts.slice(0, 4).map((d) => (
                   <div
                     key={d.id}
-                    className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2 text-xs flex flex-col justify-between"
+                    className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1A33] p-3.5 space-y-2 text-xs flex flex-col justify-between"
                   >
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between gap-2">
@@ -2651,12 +3157,12 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                               : 'info'
                           }
                         />
-                        <span className="text-[11px] text-slate-500 truncate">{d.recipientName}</span>
+                        <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{d.recipientName}</span>
                       </div>
-                      <div className="font-semibold text-[#0B1B3A]">{d.subject}</div>
-                      <p className="text-[11px] text-slate-600 line-clamp-2">{d.message}</p>
+                      <div className="font-semibold text-[#0B1B3A] dark:text-slate-100">{d.subject}</div>
+                      <p className="text-[11px] text-slate-600 dark:text-slate-300 line-clamp-2">{d.message}</p>
                     </div>
-                    <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100">
+                    <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
                       <Button
                         type="button"
                         variant="outline"
@@ -2664,7 +3170,7 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                         onClick={() => void handleCopyDraft(d.id, d.message)}
                       >
                         {copiedDraftId === d.id ? (
-                          <Check className="h-3.5 w-3.5 text-emerald-700" />
+                          <Check className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
                         ) : (
                           <Copy className="h-3.5 w-3.5" />
                         )}
@@ -2675,7 +3181,7 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                           href={d.whatsappUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center justify-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 min-h-[34px] text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 transition-colors"
+                          className="inline-flex items-center justify-center gap-1 rounded-lg border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50 dark:bg-emerald-950/50 px-2.5 min-h-[34px] text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition-colors"
                         >
                           <MessageSquare className="h-3.5 w-3.5" />
                           WhatsApp
@@ -2684,7 +3190,7 @@ export function DashboardView({ erp }: { erp: ErpController }) {
                       {d.mailtoUrl && (
                         <a
                           href={d.mailtoUrl}
-                          className="inline-flex items-center justify-center gap-1 rounded-lg border border-[#BFD9EF] bg-[#EBF3FA] px-2.5 min-h-[34px] text-[11px] font-semibold text-[#154C7E] hover:bg-[#dcebf7] transition-colors"
+                          className="inline-flex items-center justify-center gap-1 rounded-lg border border-[#BFD9EF] dark:border-sky-800/70 bg-[#EBF3FA] dark:bg-sky-950/60 px-2.5 min-h-[34px] text-[11px] font-semibold text-[#154C7E] dark:text-sky-300 hover:bg-[#dcebf7] dark:hover:bg-sky-900/60 transition-colors"
                         >
                           <Mail className="h-3.5 w-3.5" />
                           Email
