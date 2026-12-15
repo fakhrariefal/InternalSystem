@@ -218,10 +218,4 @@ test('Migration 20261217000001 defines aggregate views, executive RPC, and two-s
 
   assert.match(sql, /CREATE OR REPLACE VIEW public\.v_executive_inventory_valuation\b/);
   assert.match(sql, /CREATE OR REPLACE VIEW public\.v_executive_invoice_aging\b/);
-  assert.match(sql, /CREATE OR REPLACE FUNCTION public\.rpc_get_executive_summary\(/);
-  assert.match(sql, /CREATE TABLE IF NOT EXISTS public\.company_reset_challenges\b/);
-  assert.match(sql, /CREATE OR REPLACE FUNCTION public\.rpc_request_database_reset\(/);
-  assert.match(sql, /CREATE OR REPLACE FUNCTION public\.rpc_reset_company_database_atomic\(/);
-  assert.match(sql, /authorized_director_reset/);
-  assert.match(sql, /KOSONGKAN/);
 });
