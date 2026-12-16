@@ -8,7 +8,9 @@ import {
   formatVariantsSummary,
   getCategoryPathLabels,
   getItemGalleryImages,
+  sanitizeCatalogQty,
   type CatalogCategoryGroup,
+  type CustomRfqItem,
   type PublicCompanyProfile,
 } from '../models/catalogModel';
 import { resolveCompanyLogoSrc, type PdfHeaderStyle } from '../models/pdfHelpers';
@@ -24,6 +26,8 @@ interface CatalogBrochurePreviewModalProps {
   company: PublicCompanyProfile;
   groups: CatalogCategoryGroup[];
   categories?: CatalogCategory[];
+  customItems?: CustomRfqItem[];
+  recipientName?: string;
   publicUrl: string;
   exporting: boolean;
   layoutMode?: CatalogPdfLayoutMode;
@@ -39,6 +43,8 @@ export function CatalogBrochurePreviewModal({
   company,
   groups,
   categories = [],
+  customItems = [],
+  recipientName,
   publicUrl,
   exporting,
   layoutMode = 'grid',
@@ -71,13 +77,20 @@ export function CatalogBrochurePreviewModal({
   const totalItems = groups.reduce((sum, g) => sum + g.items.length, 0);
   const logoSrc = resolveCompanyLogoSrc(company.logoUrl);
   const isClassic = headerStyle === 'classic';
+  const cleanRecipient = (recipientName || '').trim();
+  const dateLabel = new Date().toLocaleDateString('id-ID', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
 
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1B3A]/70 backdrop-blur-[2px] p-3 sm:p-6"
       role="dialog"
       aria-modal="true"
-      aria-label="Pratinjau Brosur Katalog PT Domestiq Hub Indonesia"
+      aria-label={`Pratinjau Brosur Katalog ${company.companyName}`}
+      data-testid="brochure-preview-modal"
     >
       <div className="bg-slate-100 rounded-xl border border-slate-200 shadow-2xl w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden">
         {/* Top Action Bar */}
@@ -86,7 +99,7 @@ export function CatalogBrochurePreviewModal({
             <h2 className="text-base font-bold text-[#0B1B3A]">
               Pratinjau Desain Brosur PDF — {company.companyName}
             </h2>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-500 tabular-nums">
               {groups.length} Kategori · {totalItems} Produk Tayang · Format A4 Siap Cetak &amp; Kirim Klien
             </p>
           </div>
@@ -160,7 +173,7 @@ export function CatalogBrochurePreviewModal({
             <Button
               type="button"
               onClick={onExportPdf}
-              disabled={exporting || totalItems === 0}
+              disabled={exporting || (totalItems === 0 && customItems.length === 0)}
               className="gap-2"
             >
               <Download className="h-4 w-4" />
@@ -180,15 +193,22 @@ export function CatalogBrochurePreviewModal({
         {/* Brochure Canvas */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-6">
           <div className="mx-auto max-w-4xl bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-            {/* Masthead Header */}
+            {/* Editorial Masthead Header */}
             <div
               className={cn(
-                'border-b-2 border-[#D9AA32] px-6 py-5 space-y-4',
-                isClassic ? 'bg-[#0B1B3A] text-white' : 'bg-[#F4F7FB] text-[#0B1B3A]'
+                'px-6 sm:px-8 py-6 space-y-4',
+                isClassic
+                  ? 'bg-[#0B1B3A] text-white border-b-4 border-[#D9AA32]'
+                  : 'bg-white text-[#0B1B3A] border-b border-slate-200'
               )}
             >
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="bg-white rounded-lg border border-slate-200 px-3.5 py-2 inline-flex items-center">
+                <div
+                  className={cn(
+                    'inline-flex items-center',
+                    isClassic ? 'bg-white rounded-md px-3 py-1.5' : ''
+                  )}
+                >
                   <img
                     src={logoSrc}
                     alt={company.companyName}
@@ -199,87 +219,104 @@ export function CatalogBrochurePreviewModal({
                 <div className="text-right">
                   <div
                     className={cn(
-                      'inline-block text-[11px] font-bold tracking-wider uppercase px-3 py-1 rounded',
-                      isClassic ? 'bg-[#D9AA32] text-[#0B1B3A]' : 'bg-[#0B1B3A] text-[#D9AA32]'
+                      'text-[11px] font-bold tracking-wider uppercase',
+                      isClassic ? 'text-[#D9AA32]' : 'text-[#1B5E99]'
                     )}
                   >
-                    {layoutMode === 'spec_sheet' ? 'Katalog Spec Sheet' : 'E-Katalog Resmi'}
+                    {layoutMode === 'spec_sheet'
+                      ? 'DOKUMEN SPESIFIKASI TEKNIS B2B'
+                      : 'E-KATALOG PRODUK RESMI B2B'}
                   </div>
                   <div
                     className={cn(
-                      'mt-1 text-[11px] font-mono',
+                      'mt-0.5 text-[11px] font-mono tabular-nums',
                       isClassic ? 'text-slate-300' : 'text-slate-500'
                     )}
                   >
-                    {groups.length} Kategori · {totalItems} Produk Pilihan
+                    {groups.length} Kategori · {totalItems} Produk · {dateLabel}
                   </div>
                 </div>
               </div>
 
-              <div className="text-center space-y-2">
+              {!isClassic && (
+                <div className="relative h-[2px] w-full bg-[#0B1B3A]">
+                  <div className="absolute left-0 top-0 h-[3px] w-28 bg-[#D9AA32]" />
+                </div>
+              )}
+
+              <div
+                className={cn(
+                  'space-y-1',
+                  isClassic && 'pt-3 border-t border-white/15'
+                )}
+              >
+                {cleanRecipient && (
+                  <div
+                    className={cn(
+                      'text-[11px] font-bold uppercase tracking-wider',
+                      isClassic ? 'text-[#D9AA32]' : 'text-[#1B5E99]'
+                    )}
+                  >
+                    Disusun Khusus Untuk: {cleanRecipient}
+                  </div>
+                )}
                 <h3
                   className={cn(
-                    'text-xl sm:text-2xl font-extrabold tracking-tight',
+                    'text-xl sm:text-2xl font-extrabold tracking-tight leading-snug',
                     isClassic ? 'text-white' : 'text-[#0B1B3A]'
                   )}
                 >
                   {layoutMode === 'spec_sheet'
                     ? 'KATALOG TEKNIS & SPESIFIKASI PRODUK B2B'
-                    : 'KATALOG PRODUK & SOLUSI BISNIS TERLENGKAP'}
+                    : 'KATALOG PRODUK & SOLUSI PENGADAAN B2B'}
                 </h3>
-                <div
+                <p
                   className={cn(
-                    'mx-auto max-w-3xl text-white text-[11px] sm:text-xs font-semibold tracking-wider uppercase py-2 px-4 rounded-md border border-[#1B5E99]/40',
-                    isClassic ? 'bg-[#1B5E99]' : 'bg-[#0B1B3A]'
+                    'text-xs sm:text-sm',
+                    isClassic ? 'text-slate-300' : 'text-slate-600'
                   )}
                 >
-                  One Stop Business Solution Untuk Kebutuhan Perusahaan · {company.companyName}
-                </div>
+                  {company.tagline || 'One Stop Business Solution Untuk Kebutuhan Perusahaan'} —{' '}
+                  {company.companyName}
+                </p>
               </div>
             </div>
 
-            {/* 3 Value Pillars */}
-            <div className="px-6 py-4 bg-white border-b border-slate-200">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            {/* Editorial Value Strip + Typographic Index */}
+            <div className="px-6 sm:px-8 py-5 bg-white space-y-5">
+              <div className="grid grid-cols-1 md:grid-cols-3 bg-[#F8FAFC] border-y border-slate-200 divide-y md:divide-y-0 md:divide-x divide-slate-200">
                 {CATALOG_VALUE_PILLARS.map((pillar, index) => (
-                  <div
-                    key={pillar.title}
-                    className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 flex items-start gap-2.5"
-                  >
-                    <div className="h-6 w-6 rounded-full bg-[#1B5E99] text-white text-xs font-bold flex items-center justify-center shrink-0 mt-0.5">
-                      {index + 1}
+                  <div key={pillar.title} className="p-3.5 space-y-1">
+                    <div className="text-xs font-bold text-[#0B1B3A] flex items-baseline gap-1.5">
+                      <span className="font-mono text-[#B88918]">0{index + 1}.</span>
+                      <span>{pillar.title}</span>
                     </div>
-                    <div className="min-w-0">
-                      <div className="text-xs font-bold text-[#0B1B3A] flex items-center gap-1">
-                        <span>{pillar.title}</span>
-                      </div>
-                      <p className="mt-0.5 text-[11px] leading-relaxed text-slate-600">
-                        {pillar.description}
-                      </p>
-                    </div>
+                    <p className="text-[11px] leading-relaxed text-slate-600">
+                      {pillar.description}
+                    </p>
                   </div>
                 ))}
               </div>
 
               {groups.length >= 2 && (
-                <div className="mt-4 rounded-lg border border-slate-200 bg-[#F8FAFC] p-3">
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-[#0B1B3A] mb-2">
+                <div>
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-[#1B5E99] pb-1.5 border-b border-slate-300">
                     Daftar Isi Kategori (Klik Lompat Halaman di PDF)
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                    {groups.map((grp) => (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 mt-1">
+                    {groups.map((grp, gIdx) => (
                       <div
                         key={grp.category.id}
-                        className="flex items-center justify-between text-xs px-2 py-1 rounded bg-white border border-slate-200/80"
+                        className="flex items-center justify-between text-xs py-1.5 border-b border-slate-100"
                       >
-                        <span className="flex items-center gap-2 font-semibold text-[#1B5E99] truncate">
-                          <span className="h-4 w-4 rounded bg-[#D9AA32] text-[#0B1B3A] text-[10px] font-extrabold inline-flex items-center justify-center shrink-0">
-                            {grp.indexNumber}
+                        <span className="flex items-center gap-2 font-semibold text-[#0B1B3A] truncate">
+                          <span className="font-mono font-bold text-[#B88918] shrink-0">
+                            {String(grp.indexNumber).padStart(2, '0')}
                           </span>
                           <span className="truncate">{grp.category.name}</span>
                         </span>
-                        <span className="text-[11px] font-mono text-slate-500 shrink-0">
-                          {grp.items.length} item
+                        <span className="text-[11px] font-mono text-[#1B5E99] font-semibold shrink-0 tabular-nums">
+                          {grp.items.length} item · Hal. {gIdx + 1}
                         </span>
                       </div>
                     ))}
@@ -289,34 +326,39 @@ export function CatalogBrochurePreviewModal({
             </div>
 
             {/* Numbered Category Sections */}
-            <div className="p-6 space-y-6">
+            <div className="px-6 sm:px-8 pb-6 space-y-7">
               {groups.length === 0 ? (
                 <div className="text-center py-12 text-sm text-slate-500 border border-dashed border-slate-300 rounded-lg">
-                  Belum ada produk tayang untuk dimasukkan ke brosur PDF. Aktifkan status tayang pada item katalog terlebih dahulu.
+                  Belum ada produk tayang untuk dimasukkan ke brosur PDF. Aktifkan status tayang
+                  pada item katalog terlebih dahulu.
                 </div>
               ) : (
                 groups.map((group) => (
-                  <section key={group.category.id} className="space-y-3">
-                    <div className="bg-[#0B1B3A] text-white rounded-lg px-3.5 py-2 flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="h-6 w-6 rounded bg-[#D9AA32] text-[#0B1B3A] text-xs font-extrabold flex items-center justify-center shrink-0">
-                          {group.indexNumber}
+                  <section key={group.category.id} className="space-y-4">
+                    <div>
+                      <div className="flex items-baseline justify-between gap-3 pb-1.5">
+                        <div className="flex items-baseline gap-2.5 min-w-0">
+                          <span className="font-mono text-sm font-bold text-[#B88918] shrink-0">
+                            {String(group.indexNumber).padStart(2, '0')}
+                          </span>
+                          <h4 className="text-base font-bold text-[#0B1B3A] tracking-tight truncate">
+                            {group.category.name}
+                          </h4>
+                        </div>
+                        <span className="text-xs text-slate-500 font-mono shrink-0 tabular-nums">
+                          {group.items.length} Produk
                         </span>
-                        <h4 className="text-sm font-bold tracking-tight truncate">
-                          {group.category.name}
-                        </h4>
                       </div>
-                      <span className="text-[11px] text-slate-300 font-mono shrink-0">
-                        {group.items.length} Produk
-                      </span>
+                      <div className="relative h-[2px] w-full bg-[#0B1B3A]">
+                        <div className="absolute left-0 top-0 h-[2.5px] w-16 bg-[#D9AA32]" />
+                      </div>
+                      {group.category.description && (
+                        <p className="mt-1.5 text-xs text-slate-600">{group.category.description}</p>
+                      )}
                     </div>
 
-                    {group.category.description && (
-                      <p className="text-xs text-slate-600 px-1">{group.category.description}</p>
-                    )}
-
                     {layoutMode === 'spec_sheet' ? (
-                      <div className="space-y-3.5">
+                      <div className="space-y-4">
                         {group.items.map((item) => {
                           const gallery = getItemGalleryImages(item);
                           const hierarchy = getCategoryPathLabels(
@@ -341,10 +383,10 @@ export function CatalogBrochurePreviewModal({
                           return (
                             <div
                               key={item.id}
-                              className="rounded-xl border border-slate-200 bg-white overflow-hidden"
+                              className="rounded-xl border border-slate-200 bg-white p-4 space-y-3"
                             >
-                              <div className="bg-[#F4F7FB] border-b border-slate-200 px-3.5 py-1.5 flex items-center justify-between gap-2 text-[11px]">
-                                <span className="font-semibold text-slate-600 truncate">
+                              <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100 text-[11px]">
+                                <span className="text-slate-500 truncate">
                                   {hierarchy.join(' › ') || group.category.name}
                                 </span>
                                 {meta && (
@@ -353,8 +395,9 @@ export function CatalogBrochurePreviewModal({
                                   </span>
                                 )}
                               </div>
-                              <div className="p-3.5 grid grid-cols-1 sm:grid-cols-12 gap-4">
-                                <div className="sm:col-span-4 space-y-2">
+
+                              <div className="grid grid-cols-1 sm:grid-cols-12 gap-5">
+                                <div className="sm:col-span-4 space-y-2.5">
                                   <div className="relative rounded-lg overflow-hidden border border-slate-200 bg-[#F8FAFC]">
                                     <CatalogProductImage
                                       src={gallery[0] || item.imageUrl}
@@ -363,7 +406,7 @@ export function CatalogBrochurePreviewModal({
                                       aspectClassName="aspect-[4/3]"
                                     />
                                     {item.isFeatured && (
-                                      <span className="absolute top-1.5 left-1.5 rounded bg-[#D9AA32] text-[#0B1B3A] text-[9px] font-extrabold px-1.5 py-0.5">
+                                      <span className="absolute top-2 left-2 rounded bg-[#D9AA32] text-[#0B1B3A] text-[9px] font-extrabold px-1.5 py-0.5">
                                         UNGGULAN
                                       </span>
                                     )}
@@ -386,16 +429,26 @@ export function CatalogBrochurePreviewModal({
                                     </div>
                                   )}
                                   {item.highlights && (
-                                    <div className="rounded-md bg-blue-50 border border-blue-200 px-2.5 py-1.5 text-[10px] text-blue-900 leading-snug">
-                                      <strong>Keunggulan:</strong> {item.highlights}
+                                    <div className="rounded-md bg-[#F8FAFC] border border-slate-200 px-2.5 py-2 text-[11px] text-slate-700 leading-snug">
+                                      <div className="text-[10px] font-bold uppercase tracking-wider text-[#1B5E99] mb-0.5">
+                                        Keunggulan
+                                      </div>
+                                      {item.highlights}
                                     </div>
                                   )}
                                 </div>
 
                                 <div className="sm:col-span-8 flex flex-col justify-between gap-3">
                                   <div className="space-y-2">
-                                    <div className="text-sm font-bold text-[#0B1B3A]">
-                                      {item.brand ? `[${item.brand}] ${item.name}` : item.name}
+                                    <div>
+                                      {item.brand && (
+                                        <div className="text-[10px] font-bold uppercase tracking-wider text-[#1B5E99]">
+                                          {item.brand}
+                                        </div>
+                                      )}
+                                      <div className="text-sm font-bold text-[#0B1B3A]">
+                                        {item.name}
+                                      </div>
                                     </div>
                                     <ul className="space-y-1 text-xs text-slate-600 leading-relaxed">
                                       {structured.slice(0, 8).map((line, lIdx) => (
@@ -403,7 +456,7 @@ export function CatalogBrochurePreviewModal({
                                       ))}
                                     </ul>
                                     {item.variants && item.variants.length > 0 && (
-                                      <div className="pt-1">
+                                      <div className="pt-1.5">
                                         <div className="text-[11px] font-bold text-[#0B1B3A] flex items-center gap-1 mb-1">
                                           <Layers className="h-3 w-3 text-[#1B5E99]" />
                                           <span>Variasi / Tipe Tersedia</span>
@@ -414,14 +467,18 @@ export function CatalogBrochurePreviewModal({
                                               <tr>
                                                 <th className="px-2 py-1 font-semibold">Tipe</th>
                                                 <th className="px-2 py-1 font-semibold">Varian</th>
-                                                <th className="px-2 py-1 font-semibold">SKU</th>
+                                                <th className="px-2 py-1 font-semibold">Kode / Catatan</th>
                                               </tr>
                                             </thead>
                                             <tbody className="divide-y divide-slate-100">
-                                              {item.variants.slice(0, 4).map((v) => (
+                                              {item.variants.slice(0, 5).map((v) => (
                                                 <tr key={v.id}>
-                                                  <td className="px-2 py-1">{v.attributeType}</td>
-                                                  <td className="px-2 py-1 font-medium">{v.name}</td>
+                                                  <td className="px-2 py-1 text-slate-600">
+                                                    {v.attributeType}
+                                                  </td>
+                                                  <td className="px-2 py-1 font-semibold text-[#0B1B3A]">
+                                                    {v.name}
+                                                  </td>
                                                   <td className="px-2 py-1 font-mono text-slate-500">
                                                     {v.sku || v.note || '-'}
                                                   </td>
@@ -443,35 +500,46 @@ export function CatalogBrochurePreviewModal({
                         })}
                       </div>
                     ) : (
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         {group.items.map((item) => {
-                          const meta = formatCatalogMetaLine(item, { includePrice: false });
+                          const gallery = getItemGalleryImages(item);
                           const structured = item.descriptionHtml
                             ? richHtmlToStructuredLines(item.descriptionHtml)
                             : [item.description];
                           const varSummary = formatVariantsSummary(item.variants);
+                          const kicker = [item.brand?.toUpperCase(), item.sku]
+                            .filter(Boolean)
+                            .join(' · ');
+
                           return (
                             <div
                               key={item.id}
-                              className="rounded-lg border border-slate-200 bg-white overflow-hidden flex flex-col"
+                              className="rounded-xl border border-slate-200 bg-white overflow-hidden flex flex-col"
                             >
-                              <CatalogProductImage
-                                src={item.imageUrl}
-                                alt={item.name}
-                                categoryName={group.category.name}
-                                aspectClassName="aspect-[4/3]"
-                              />
-                              <div className="p-3 flex-1 flex flex-col justify-between gap-2">
-                                <div>
-                                  {item.brand && (
-                                    <div className="text-[10px] font-bold uppercase tracking-wider text-[#1B5E99] mb-0.5 truncate">
-                                      {item.brand}
+                              <div className="relative bg-[#F8FAFC] border-b border-slate-200">
+                                <CatalogProductImage
+                                  src={gallery[0] || item.imageUrl}
+                                  alt={item.name}
+                                  categoryName={group.category.name}
+                                  aspectClassName="aspect-[16/10]"
+                                />
+                                {item.isFeatured && (
+                                  <span className="absolute top-2.5 left-2.5 rounded bg-[#D9AA32] text-[#0B1B3A] text-[9px] font-extrabold px-2 py-0.5">
+                                    UNGGULAN
+                                  </span>
+                                )}
+                              </div>
+                              <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+                                <div className="space-y-1.5">
+                                  {kicker && (
+                                    <div className="text-[10px] font-bold uppercase tracking-wider text-[#1B5E99] truncate">
+                                      {kicker}
                                     </div>
                                   )}
-                                  <div className="text-xs font-bold text-[#0B1B3A] line-clamp-2">
+                                  <div className="text-sm font-bold text-[#0B1B3A] leading-snug line-clamp-2">
                                     {item.name}
                                   </div>
-                                  <div className="mt-1 space-y-0.5 text-[11px] text-slate-600 leading-snug">
+                                  <div className="space-y-0.5 text-xs text-slate-600 leading-relaxed">
                                     {structured.slice(0, 4).map((line, lIdx) => (
                                       <p key={lIdx} className="line-clamp-2">
                                         {line}
@@ -479,20 +547,18 @@ export function CatalogBrochurePreviewModal({
                                     ))}
                                   </div>
                                   {varSummary && (
-                                    <p className="mt-1 text-[10px] text-slate-500 truncate">
+                                    <p className="text-[11px] text-slate-500 truncate pt-0.5">
                                       Varian: {varSummary}
                                     </p>
                                   )}
                                 </div>
-                                <div className="space-y-1">
-                                  {meta && (
-                                    <div className="pt-1.5 border-t border-slate-100 text-[10px] font-mono font-semibold text-[#1B5E99] truncate">
-                                      {meta}
-                                    </div>
-                                  )}
-                                  <div className="text-[10px] font-bold text-[#0B1B3A]">
+                                <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2 text-[11px]">
+                                  <span className="font-mono font-semibold text-slate-500">
+                                    {item.unitLabel ? `Satuan: ${item.unitLabel}` : ''}
+                                  </span>
+                                  <span className="font-bold text-[#1B5E99]">
                                     Minta Penawaran →
-                                  </div>
+                                  </span>
                                 </div>
                               </div>
                             </div>
@@ -503,18 +569,55 @@ export function CatalogBrochurePreviewModal({
                   </section>
                 ))
               )}
+
+              {customItems.length > 0 && (
+                <section className="space-y-2.5">
+                  <div>
+                    <h4 className="text-sm font-bold text-[#0B1B3A] pb-1">
+                      Permintaan Barang Khusus / Di Luar Katalog
+                    </h4>
+                    <div className="h-[2px] w-16 bg-[#D9AA32]" />
+                  </div>
+                  <div className="border border-slate-200 rounded-lg overflow-hidden">
+                    <table className="w-full text-xs text-left">
+                      <thead className="bg-[#0B1B3A] text-white">
+                        <tr>
+                          <th className="px-3 py-2 w-10">No</th>
+                          <th className="px-3 py-2">Nama &amp; Spesifikasi Barang</th>
+                          <th className="px-3 py-2 text-right w-16">Qty</th>
+                          <th className="px-3 py-2 w-20">Satuan</th>
+                          <th className="px-3 py-2">Catatan</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {customItems.map((c, idx) => (
+                          <tr key={c.id}>
+                            <td className="px-3 py-2 text-slate-500">{idx + 1}</td>
+                            <td className="px-3 py-2 font-semibold text-[#0B1B3A]">{c.name}</td>
+                            <td className="px-3 py-2 text-right font-mono font-bold tabular-nums">
+                              {sanitizeCatalogQty(c.qty, 1)}
+                            </td>
+                            <td className="px-3 py-2">{c.unitLabel || 'Unit'}</td>
+                            <td className="px-3 py-2 text-slate-600">{c.notes || '-'}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              )}
             </div>
 
             {/* Bottom Corporate Consultation Bar */}
-            <div className="bg-[#0B1B3A] border-t-2 border-[#D9AA32] px-6 py-5 text-white">
+            <div className="bg-[#0B1B3A] border-t-4 border-[#D9AA32] px-6 sm:px-8 py-5 text-white">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="space-y-2">
                   <div className="flex items-center gap-2 text-[#D9AA32] text-xs font-semibold uppercase tracking-wider">
                     <CheckCircle2 className="h-4 w-4" />
-                    <span>Siap Melayani Pengadaan Perusahaan</span>
+                    <span>Konsultasi &amp; Penawaran Resmi B2B</span>
                   </div>
                   <h4 className="text-base sm:text-lg font-bold">
-                    Konsultasikan Kebutuhan Pengadaan Anda Sekarang!
+                    Konsultasikan Kebutuhan Pengadaan Anda
                   </h4>
                   <div className="flex flex-wrap gap-x-5 gap-y-1.5 text-xs text-slate-300">
                     <span className="inline-flex items-center gap-1.5">

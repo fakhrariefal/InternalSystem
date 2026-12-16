@@ -1,4 +1,4 @@
-import { Download, FileDown, Plus, Send, ShoppingBag, Sparkles, Trash2, X } from 'lucide-react';
+import { Download, Eye, FileDown, Plus, Send, ShoppingBag, Sparkles, Trash2, X } from 'lucide-react';
 import React from 'react';
 import {
   formatCatalogMetaLine,
@@ -35,6 +35,7 @@ interface CatalogSelectionDrawerProps {
   onRemoveCustomItem: (customId: string) => void;
   onOpenRfqModal: (focusCustom?: boolean) => void;
   onDownloadPdf: (mode: 'selected' | 'all') => void;
+  onPreviewPdf?: (mode: 'selected' | 'all') => void;
   pdfLayoutMode?: CatalogPdfLayoutMode;
   onChangePdfLayoutMode?: (mode: CatalogPdfLayoutMode) => void;
   pdfHeaderStyle?: PdfHeaderStyle;
@@ -58,6 +59,7 @@ export function CatalogSelectionDrawer({
   onRemoveCustomItem,
   onOpenRfqModal,
   onDownloadPdf,
+  onPreviewPdf,
   pdfLayoutMode = 'grid',
   onChangePdfLayoutMode,
   pdfHeaderStyle = 'clean',
@@ -309,7 +311,7 @@ export function CatalogSelectionDrawer({
               type="button"
               variant="outline"
               size="sm"
-              disabled={exportingPdf || selectedRows.length === 0}
+              disabled={exportingPdf || totalItemsCount === 0}
               onClick={() => onDownloadPdf('selected')}
               className="bg-white gap-1.5"
             >
@@ -328,6 +330,19 @@ export function CatalogSelectionDrawer({
               <span>Semua PDF</span>
             </Button>
           </div>
+          {onPreviewPdf && (
+            <button
+              type="button"
+              disabled={totalAllItems === 0 && totalItemsCount === 0}
+              onClick={() => onPreviewPdf(totalItemsCount > 0 ? 'selected' : 'all')}
+              className="w-full min-h-[34px] rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-xs font-semibold text-[#1B5E99] inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+            >
+              <Eye className="h-3.5 w-3.5" />
+              <span>
+                {totalItemsCount > 0 ? 'Pratinjau Desain PDF Pilihan' : 'Pratinjau Desain Brosur PDF'}
+              </span>
+            </button>
+          )}
         </div>
       </div>
     </div>

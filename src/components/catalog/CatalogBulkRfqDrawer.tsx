@@ -13,6 +13,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { cn } from '../../lib/utils';
 import {
+  buildBulkRfqEmailHtml,
+  buildBulkRfqEmailMessage,
+  buildBulkRfqEmailSubject,
+  buildBulkRfqMailtoUrl,
   buildBulkRfqWhatsappMessage,
   buildBulkRfqWhatsappUrl,
   getItemGalleryImages,
@@ -52,6 +56,8 @@ interface CatalogBulkRfqDrawerProps {
   openCustomComposerInitially?: boolean;
   recipientCompanyName: string;
   recipientPhone?: string;
+  recipientEmail?: string;
+  catalogUrl?: string;
   selectedRows: SelectedCatalogRow[];
   customItems: CustomRfqItem[];
   quoteName: string;
@@ -84,6 +90,8 @@ export function CatalogBulkRfqDrawer({
   openCustomComposerInitially = false,
   recipientCompanyName,
   recipientPhone,
+  recipientEmail,
+  catalogUrl,
   selectedRows,
   customItems,
   quoteName,
@@ -113,12 +121,19 @@ export function CatalogBulkRfqDrawer({
   const nameInputRef = useRef<HTMLInputElement | null>(null);
   const customNameInputRef = useRef<HTMLInputElement | null>(null);
 
+  const [postSubmitTab, setPostSubmitTab] = useState<'summary' | 'email'>('summary');
   const [showCustomForm, setShowCustomForm] = useState(false);
   const [customName, setCustomName] = useState('');
   const [customQty, setCustomQty] = useState('1');
   const [customUnit, setCustomUnit] = useState('PCS');
   const [customNote, setCustomNote] = useState('');
   const [customError, setCustomError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (submittedQuote) {
+      setPostSubmitTab('summary');
+    }
+  }, [submittedQuote]);
 
   useEffect(() => {
     if (!open || submittedQuote) return;
@@ -226,109 +241,421 @@ export function CatalogBulkRfqDrawer({
               submittedQuote.customItems
             );
 
+            const emailParams = {
+              refCode: submittedQuote.refCode,
+              submittedAt: submittedQuote.submittedAt,
+              recipientCompany: recipientCompanyName,
+              catalogUrl,
+              sender: {
+                name: submittedQuote.name,
+                companyName: submittedQuote.companyName,
+                whatsapp: submittedQuote.whatsapp,
+                email: submittedQuote.email,
+                notes: submittedQuote.notes,
+              },
+              items: submittedQuote.items,
+              customItems: submittedQuote.customItems,
+            };
+            const emailSubject = buildBulkRfqEmailSubject({
+              refCode: submittedQuote.refCode,
+              senderCompany: submittedQuote.companyName,
+              senderName: submittedQuote.name,
+              totalCount: submittedCount,
+            });
+            const emailPlainBody = buildBulkRfqEmailMessage(emailParams);
+            const emailHtmlBody = buildBulkRfqEmailHtml(emailParams);
+            const mailtoUrl =
+              buildBulkRfqMailtoUrl({
+                toEmail: recipientEmail,
+                subject: emailSubject,
+                body: emailPlainBody,
+              }) || selectionInquiryMailto;
+
+            const copyPlainFallback = (text: string): boolean => {
+              try {
+                const ta = document.createElement('textarea');
+                ta.value = text;
+                ta.setAttribute('readonly', '');
+                ta.style.position = 'fixed';
+                ta.style.left = '-9999px';
+                document.body.appendChild(ta);
+                ta.select();
+                const ok = document.execCommand('copy');
+                document.body.removeChild(ta);
+                return ok;
+              } catch {
+                return false;
+              }
+            };
+
+            const handleCopyWhatsapp = async () => {
+              try {
+                if (navigator.clipboard?.writeText) {
+                  await navigator.clipboard.writeText(whatsappMessage);
+                  toast.success('Pesan WhatsApp disalin ke clipboard.');
+                  return;
+                }
+              } catch {
+                // fallback below
+              }
+              if (copyPlainFallback(whatsappMessage)) {
+                toast.success('Pesan WhatsApp disalin ke clipboard.');
+              } else {
+                toast.error('Tidak dapat mengakses clipboard browser. Silakan salin manual.');
+              }
+            };
+
+            const handleCopyFormattedEmail = async () => {
+              const fallbackPlain = `Subjek: ${emailSubject}\n\n${emailPlainBody}`;
+              try {
+                if (
+                  typeof ClipboardItem !== 'undefined' &&
+                  navigator.clipboard?.write
+                ) {
+                  const htmlBlob = new Blob([emailHtmlBody], { type: 'text/html' });
+                  const textBlob = new Blob([emailPlainBody], { type: 'text/plain' });
+                  await navigator.clipboard.write([
+                    new ClipboardItem({
+                      'text/html': htmlBlob,
+                      'text/plain': textBlob,
+                    }),
+                  ]);
+                  toast.success(
+                    'Format email penawaran disalin. Tempel langsung di Gmail atau Outlook.'
+                  );
+                  return;
+                }
+              } catch {
+                // fallback to writeText below
+              }
+              try {
+                if (navigator.clipboard?.writeText) {
+                  await navigator.clipboard.writeText(fallbackPlain);
+                  toast.success('Format email penawaran disalin ke clipboard.');
+                  return;
+                }
+              } catch {
+                // fallback to execCommand below
+              }
+              if (copyPlainFallback(fallbackPlain)) {
+                toast.success('Format email penawaran disalin ke clipboard.');
+              } else {
+                toast.error('Tidak dapat mengakses clipboard browser. Silakan salin manual.');
+              }
+            };
+
             return (
               <div className="flex-1 flex flex-col overflow-hidden">
-                <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+                <div className="px-4 sm:px-5 pt-3 pb-2 border-b border-slate-200 bg-[#F8FAFC] flex items-center justify-between gap-2 shrink-0">
                   <div
-                    data-testid="rfq-success-state"
-                    className="rounded-xl bg-emerald-50 border border-emerald-200 p-4 space-y-2"
+                    className="inline-flex items-center p-0.5 rounded-lg border border-slate-200 bg-slate-100 text-xs"
+                    role="tablist"
+                    aria-label="Pilih tampilan ringkasan penawaran"
                   >
-                    <div className="flex items-center gap-2 text-emerald-800 font-bold text-sm">
-                      <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
-                      <span>Permintaan Penawaran Siap Dikirim</span>
-                    </div>
-                    <p className="text-xs text-emerald-900 leading-relaxed">
-                      Referensi <span className="font-mono font-bold">{submittedQuote.refCode}</span> untuk{' '}
-                      <strong>
-                        {submittedCount} produk ({submittedTotalUnits} unit)
-                      </strong>{' '}
-                      sudah dirangkum. Lanjutkan lewat WhatsApp agar tim sales langsung memproses penawaran terbaik untuk{' '}
-                      <strong>{submittedQuote.companyName}</strong>.
-                    </p>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={postSubmitTab === 'summary'}
+                      onClick={() => setPostSubmitTab('summary')}
+                      className={cn(
+                        'px-3 py-1.5 rounded-md font-semibold transition-colors cursor-pointer whitespace-nowrap',
+                        postSubmitTab === 'summary'
+                          ? 'bg-white text-[#0B1B3A] shadow-xs'
+                          : 'text-slate-600 hover:text-[#0B1B3A]'
+                      )}
+                    >
+                      Ringkasan &amp; WhatsApp
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={postSubmitTab === 'email'}
+                      data-testid="rfq-tab-email-preview"
+                      onClick={() => setPostSubmitTab('email')}
+                      className={cn(
+                        'px-3 py-1.5 rounded-md font-semibold transition-colors cursor-pointer whitespace-nowrap',
+                        postSubmitTab === 'email'
+                          ? 'bg-white text-[#0B1B3A] shadow-xs'
+                          : 'text-slate-600 hover:text-[#0B1B3A]'
+                      )}
+                    >
+                      Pratinjau Email
+                    </button>
                   </div>
+                  <span className="text-[11px] font-mono font-semibold text-slate-500 tabular-nums">
+                    {submittedQuote.refCode}
+                  </span>
+                </div>
 
-                  <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-1.5 text-xs">
-                    <div className="font-bold text-[#0B1B3A]">Data Pengirim</div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 text-slate-600">
-                      <div>
-                        <span className="text-slate-400">Nama: </span>
-                        <span className="font-semibold text-[#0B1B3A]">{submittedQuote.name}</span>
+                <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+                  {postSubmitTab === 'summary' ? (
+                    <>
+                      <div
+                        data-testid="rfq-success-state"
+                        className="rounded-xl bg-emerald-50 border border-emerald-200 p-4 space-y-2"
+                      >
+                        <div className="flex items-center gap-2 text-emerald-800 font-bold text-sm">
+                          <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
+                          <span>Permintaan Penawaran Siap Dikirim</span>
+                        </div>
+                        <p className="text-xs text-emerald-900 leading-relaxed">
+                          Referensi{' '}
+                          <span className="font-mono font-bold">{submittedQuote.refCode}</span> untuk{' '}
+                          <strong>
+                            {submittedCount} produk ({submittedTotalUnits} unit)
+                          </strong>{' '}
+                          sudah dirangkum. Kirim lewat WhatsApp atau Email agar tim sales langsung
+                          memproses penawaran resmi untuk{' '}
+                          <strong>{submittedQuote.companyName}</strong>.
+                        </p>
                       </div>
-                      <div>
-                        <span className="text-slate-400">Perusahaan: </span>
-                        <span className="font-semibold text-[#0B1B3A]">
-                          {submittedQuote.companyName}
-                        </span>
-                      </div>
-                      <div>
-                        <span className="text-slate-400">WhatsApp: </span>
-                        <span className="font-mono font-medium text-[#0B1B3A]">
-                          {submittedQuote.whatsapp}
-                        </span>
-                      </div>
-                      <div>
-                        <span className="text-slate-400">Email: </span>
-                        <span className="font-medium text-[#0B1B3A]">{submittedQuote.email}</span>
-                      </div>
-                    </div>
-                    {submittedQuote.notes && (
-                      <div className="pt-1.5 mt-1.5 border-t border-slate-100 text-slate-600">
-                        <span className="text-slate-400">Catatan: </span>
-                        <span className="text-[#0B1B3A]">{submittedQuote.notes}</span>
-                      </div>
-                    )}
-                  </div>
 
-                  <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-3.5 space-y-2.5 text-xs">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-[#0B1B3A]">
-                        Daftar Barang Diminta ({submittedCount} item · {submittedTotalUnits} unit)
-                      </span>
-                    </div>
-                    {submittedQuote.items.length > 0 && (
-                      <ol className="max-h-40 overflow-y-auto space-y-1.5 list-decimal pl-4 text-slate-700">
-                        {submittedQuote.items.map((it) => (
-                          <li key={it.id}>
-                            <span className="font-semibold text-[#0B1B3A]">{it.name}</span>
-                            {it.variantLabel ? ` (${it.variantLabel})` : ''}
-                            {it.brand ? ` · ${it.brand}` : ''} —{' '}
-                            <span className="font-mono font-bold text-[#1B5E99] tabular-nums">
-                              {it.qty} {it.unitLabel || 'Unit'}
+                      <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-1.5 text-xs">
+                        <div className="font-bold text-[#0B1B3A]">Data Pengirim</div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 text-slate-600">
+                          <div>
+                            <span className="text-slate-400">Nama: </span>
+                            <span className="font-semibold text-[#0B1B3A]">
+                              {submittedQuote.name}
                             </span>
-                          </li>
-                        ))}
-                      </ol>
-                    )}
-                    {submittedQuote.customItems.length > 0 && (
-                      <div className="pt-2 border-t border-slate-200 space-y-1.5">
-                        <div className="font-bold text-[#1B5E99]">Barang Custom / Di Luar Katalog</div>
-                        <ol className="space-y-1 list-decimal pl-4 text-slate-700">
-                          {submittedQuote.customItems.map((custom) => (
-                            <li key={custom.id}>
-                              <span className="font-semibold text-[#0B1B3A]">{custom.name}</span> —{' '}
-                              <span className="font-mono font-bold text-[#1B5E99] tabular-nums">
-                                {custom.qty} {custom.unitLabel || 'Unit'}
-                              </span>
-                              {custom.notes ? ` (${custom.notes})` : ''}
-                            </li>
-                          ))}
-                        </ol>
+                          </div>
+                          <div>
+                            <span className="text-slate-400">Perusahaan: </span>
+                            <span className="font-semibold text-[#0B1B3A]">
+                              {submittedQuote.companyName}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-slate-400">WhatsApp: </span>
+                            <span className="font-mono font-medium text-[#0B1B3A]">
+                              {submittedQuote.whatsapp}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-slate-400">Email: </span>
+                            <span className="font-medium text-[#0B1B3A]">
+                              {submittedQuote.email}
+                            </span>
+                          </div>
+                        </div>
+                        {submittedQuote.notes && (
+                          <div className="pt-1.5 mt-1.5 border-t border-slate-100 text-slate-600">
+                            <span className="text-slate-400">Catatan: </span>
+                            <span className="text-[#0B1B3A]">{submittedQuote.notes}</span>
+                          </div>
+                        )}
                       </div>
-                    )}
-                  </div>
+
+                      <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-3.5 space-y-2.5 text-xs">
+                        <div className="flex items-center justify-between">
+                          <span className="font-bold text-[#0B1B3A]">
+                            Daftar Barang Diminta ({submittedCount} item · {submittedTotalUnits}{' '}
+                            unit)
+                          </span>
+                        </div>
+                        {submittedQuote.items.length > 0 && (
+                          <ol className="max-h-44 overflow-y-auto space-y-1.5 list-decimal pl-4 text-slate-700">
+                            {submittedQuote.items.map((it) => (
+                              <li key={it.id}>
+                                <span className="font-semibold text-[#0B1B3A]">{it.name}</span>
+                                {it.variantLabel ? ` (${it.variantLabel})` : ''}
+                                {it.brand ? ` · ${it.brand}` : ''} —{' '}
+                                <span className="font-mono font-bold text-[#1B5E99] tabular-nums">
+                                  {it.qty} {it.unitLabel || 'Unit'}
+                                </span>
+                              </li>
+                            ))}
+                          </ol>
+                        )}
+                        {submittedQuote.customItems.length > 0 && (
+                          <div className="pt-2 border-t border-slate-200 space-y-1.5">
+                            <div className="font-bold text-[#1B5E99]">
+                              Barang Custom / Di Luar Katalog
+                            </div>
+                            <ol className="space-y-1 list-decimal pl-4 text-slate-700">
+                              {submittedQuote.customItems.map((custom) => (
+                                <li key={custom.id}>
+                                  <span className="font-semibold text-[#0B1B3A]">
+                                    {custom.name}
+                                  </span>{' '}
+                                  —{' '}
+                                  <span className="font-mono font-bold text-[#1B5E99] tabular-nums">
+                                    {custom.qty} {custom.unitLabel || 'Unit'}
+                                  </span>
+                                  {custom.notes ? ` (${custom.notes})` : ''}
+                                </li>
+                              ))}
+                            </ol>
+                          </div>
+                        )}
+                      </div>
+                    </>
+                  ) : (
+                    <div data-testid="rfq-email-preview-pane" className="space-y-3">
+                      <div className="rounded-lg border border-slate-200 bg-[#F8FAFC] px-3.5 py-2.5 space-y-1 text-xs">
+                        <div className="flex items-baseline gap-2">
+                          <span className="text-slate-400 shrink-0 w-14">Kepada</span>
+                          <span className="font-mono text-[#0B1B3A] truncate">
+                            {recipientEmail || 'sales@domestiqhub.co.id'}
+                          </span>
+                        </div>
+                        <div className="flex items-baseline gap-2">
+                          <span className="text-slate-400 shrink-0 w-14">Subjek</span>
+                          <span className="font-semibold text-[#0B1B3A] leading-snug">
+                            {emailSubject}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl border border-slate-200 bg-white overflow-hidden shadow-xs">
+                        <div className="bg-[#0B1B3A] px-4 py-3 border-b-2 border-[#D9AA32] text-white">
+                          <div className="text-[10px] font-bold uppercase tracking-wider text-[#D9AA32]">
+                            Permintaan Penawaran Harga (RFQ)
+                          </div>
+                          <div className="text-sm font-bold mt-0.5">{recipientCompanyName}</div>
+                          <div className="text-[11px] text-slate-300 mt-0.5 tabular-nums">
+                            {submittedQuote.refCode} · {submittedCount} Item ({submittedTotalUnits}{' '}
+                            Unit)
+                          </div>
+                        </div>
+
+                        <div className="p-4 space-y-3 text-xs text-slate-700 leading-relaxed">
+                          <p>
+                            Kepada Yth.{' '}
+                            <strong className="text-[#0B1B3A]">
+                              Tim Sales &amp; Procurement {recipientCompanyName}
+                            </strong>
+                            ,
+                          </p>
+                          <p>
+                            Dengan hormat, kami mengajukan permintaan penawaran harga resmi untuk
+                            kebutuhan pengadaan berikut:
+                          </p>
+
+                          {submittedQuote.items.length > 0 && (
+                            <div className="border border-slate-200 rounded-lg overflow-hidden">
+                              <table className="w-full text-left border-collapse text-[11px]">
+                                <thead className="bg-slate-100 text-[#0B1B3A]">
+                                  <tr>
+                                    <th className="px-2.5 py-1.5 font-bold w-8">No</th>
+                                    <th className="px-2.5 py-1.5 font-bold">
+                                      Produk &amp; Spesifikasi
+                                    </th>
+                                    <th className="px-2.5 py-1.5 font-bold text-right w-14">Qty</th>
+                                    <th className="px-2.5 py-1.5 font-bold w-16">Satuan</th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100">
+                                  {submittedQuote.items.map((it, idx) => (
+                                    <tr
+                                      key={it.id}
+                                      className={idx % 2 === 1 ? 'bg-slate-50/70' : 'bg-white'}
+                                    >
+                                      <td className="px-2.5 py-2 text-slate-500 align-top">
+                                        {idx + 1}
+                                      </td>
+                                      <td className="px-2.5 py-2 align-top">
+                                        <div className="font-semibold text-[#0B1B3A]">
+                                          {it.name}
+                                        </div>
+                                        {[it.brand, it.sku, it.variantLabel].filter(Boolean).length >
+                                          0 && (
+                                          <div className="text-[10px] text-slate-500 mt-0.5">
+                                            {[it.brand, it.sku, it.variantLabel]
+                                              .filter(Boolean)
+                                              .join(' · ')}
+                                          </div>
+                                        )}
+                                      </td>
+                                      <td className="px-2.5 py-2 text-right font-mono font-bold text-[#0B1B3A] tabular-nums align-top">
+                                        {it.qty}
+                                      </td>
+                                      <td className="px-2.5 py-2 text-slate-600 align-top">
+                                        {it.unitLabel || 'Unit'}
+                                      </td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          )}
+
+                          {submittedQuote.customItems.length > 0 && (
+                            <div className="border border-slate-200 rounded-lg overflow-hidden">
+                              <div className="bg-[#F4F7FB] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#1B5E99] border-b border-slate-200">
+                                Barang Khusus / Di Luar Katalog
+                              </div>
+                              <table className="w-full text-left border-collapse text-[11px]">
+                                <tbody className="divide-y divide-slate-100">
+                                  {submittedQuote.customItems.map((c, idx) => (
+                                    <tr key={c.id}>
+                                      <td className="px-2.5 py-2 text-slate-500 w-8 align-top">
+                                        {idx + 1}
+                                      </td>
+                                      <td className="px-2.5 py-2 align-top">
+                                        <div className="font-semibold text-[#0B1B3A]">{c.name}</div>
+                                        {c.notes && (
+                                          <div className="text-[10px] text-[#1B5E99]">
+                                            {c.notes}
+                                          </div>
+                                        )}
+                                      </td>
+                                      <td className="px-2.5 py-2 text-right font-mono font-bold text-[#0B1B3A] tabular-nums w-14 align-top">
+                                        {c.qty}
+                                      </td>
+                                      <td className="px-2.5 py-2 text-slate-600 w-16 align-top">
+                                        {c.unitLabel || 'Unit'}
+                                      </td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          )}
+
+                          {submittedQuote.notes && (
+                            <div className="rounded-lg bg-[#F8FAFC] border border-slate-200 px-3 py-2 text-[11px] text-slate-700">
+                              <span className="font-bold text-[#0B1B3A]">Catatan: </span>
+                              {submittedQuote.notes}
+                            </div>
+                          )}
+
+                          <div className="rounded-lg bg-[#F8FAFC] border border-slate-200 px-3 py-2 text-[11px] space-y-0.5 text-slate-600">
+                            <div className="font-bold text-[#0B1B3A]">Identitas Pemohon</div>
+                            <div>
+                              {submittedQuote.name} — {submittedQuote.companyName}
+                            </div>
+                            <div className="font-mono text-[10px]">
+                              WA: {submittedQuote.whatsapp} · Email: {submittedQuote.email}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <div className="p-4 sm:px-5 border-t border-slate-200 bg-slate-50 space-y-2.5 shrink-0">
-                  <a
-                    href={whatsappUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    data-testid="rfq-continue-whatsapp"
-                    className="w-full min-h-[44px] px-4 py-2.5 rounded-lg bg-[#16A34A] hover:bg-[#15803D] text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors shadow-xs"
-                  >
-                    <MessageCircle className="h-4 w-4 shrink-0" />
-                    <span>Lanjut via WhatsApp</span>
-                  </a>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <a
+                      href={whatsappUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      data-testid="rfq-continue-whatsapp"
+                      className="min-h-[42px] px-4 py-2 rounded-lg bg-[#16A34A] hover:bg-[#15803D] text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors shadow-xs whitespace-nowrap"
+                    >
+                      <MessageCircle className="h-4 w-4 shrink-0" />
+                      <span>Lanjut via WhatsApp</span>
+                    </a>
+                    <a
+                      href={mailtoUrl}
+                      data-testid="rfq-send-email"
+                      className="min-h-[42px] px-4 py-2 rounded-lg bg-[#0B1B3A] hover:bg-[#152C57] text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors shadow-xs whitespace-nowrap"
+                    >
+                      <Mail className="h-4 w-4 shrink-0 text-[#D9AA32]" />
+                      <span>Kirim via Email</span>
+                    </a>
+                  </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -336,32 +663,31 @@ export function CatalogBulkRfqDrawer({
                         type="button"
                         variant="outline"
                         size="sm"
-                        onClick={async () => {
-                          if (navigator.clipboard?.writeText) {
-                            await navigator.clipboard.writeText(whatsappMessage);
-                            toast.success('Pesan penawaran disalin ke clipboard.');
-                          }
-                        }}
-                        className="bg-white gap-1"
+                        onClick={() => void handleCopyWhatsapp()}
+                        className="bg-white gap-1 whitespace-nowrap"
                       >
                         <Copy className="h-3.5 w-3.5" />
-                        <span>Salin Pesan</span>
+                        <span>Salin WA</span>
                       </Button>
-                      <a
-                        href={selectionInquiryMailto}
-                        className="min-h-[34px] px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-[#0B1B3A] hover:bg-slate-100 inline-flex items-center gap-1"
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        data-testid="rfq-copy-email"
+                        onClick={() => void handleCopyFormattedEmail()}
+                        className="bg-white gap-1 whitespace-nowrap"
                       >
-                        <Mail className="h-3.5 w-3.5" />
-                        <span>Email</span>
-                      </a>
-                      {submittedQuote.items.length > 0 && (
+                        <Copy className="h-3.5 w-3.5" />
+                        <span>Salin Email</span>
+                      </Button>
+                      {submittedCount > 0 && (
                         <Button
                           type="button"
                           variant="outline"
                           size="sm"
                           disabled={exportingPdf}
                           onClick={onDownloadSelectedPdf}
-                          className="bg-white gap-1"
+                          className="bg-white gap-1 whitespace-nowrap"
                         >
                           <Download className="h-3.5 w-3.5" />
                           <span>PDF</span>

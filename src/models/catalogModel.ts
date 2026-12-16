@@ -992,3 +992,331 @@ export function buildBulkRfqWhatsappUrl(
   const waPhone = normalizeWhatsappPhoneForWaMe(targetPhone);
   return `https://wa.me/${waPhone}?text=${encodeURIComponent(message)}`;
 }
+
+export interface BulkRfqEmailItem {
+  name: string;
+  brand?: string;
+  sku?: string;
+  unitLabel?: string;
+  qty?: number;
+  variantLabel?: string;
+}
+
+export interface BulkRfqEmailCustomItem {
+  name: string;
+  qty: number;
+  unitLabel?: string;
+  notes?: string;
+}
+
+export interface BulkRfqEmailParams {
+  refCode?: string;
+  submittedAt?: string;
+  recipientCompany: string;
+  catalogUrl?: string;
+  sender: {
+    name?: string;
+    companyName?: string;
+    whatsapp?: string;
+    email?: string;
+    notes?: string;
+  };
+  items: BulkRfqEmailItem[];
+  customItems?: BulkRfqEmailCustomItem[];
+}
+
+function escapeEmailHtml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+export function buildBulkRfqEmailSubject(params: {
+  refCode?: string;
+  senderCompany?: string;
+  senderName?: string;
+  totalCount: number;
+}): string {
+  const refPrefix = params.refCode?.trim() ? `[${params.refCode.trim()}] ` : '';
+  const clientLabel = (params.senderCompany || params.senderName || '').trim();
+  const countLabel = `${Math.max(1, params.totalCount)} Item`;
+  return clientLabel
+    ? `${refPrefix}Permintaan Penawaran Harga (${countLabel}) — ${clientLabel}`
+    : `${refPrefix}Permintaan Penawaran Harga Produk E-Katalog (${countLabel})`;
+}
+
+export function buildBulkRfqEmailMessage(params: BulkRfqEmailParams): string {
+  const {
+    refCode,
+    submittedAt,
+    recipientCompany,
+    catalogUrl,
+    sender,
+    items,
+    customItems = [],
+  } = params;
+  const totalCount = items.length + customItems.length;
+  const totalUnits = getTotalSelectionUnits(
+    items.map((it) => ({ qty: sanitizeCatalogQty(it.qty, 1) })),
+    customItems
+  );
+  const cleanName = (sender.name || '').trim();
+  const cleanCompany = (sender.companyName || '').trim();
+  const cleanWhatsapp = (sender.whatsapp || '').trim();
+  const cleanEmail = (sender.email || '').trim();
+  const cleanNotes = (sender.notes || '').trim();
+  const dateDisplay =
+    (submittedAt || '').trim() ||
+    new Date().toLocaleDateString('id-ID', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
+
+  const sepMajor = '==================================================';
+  const sepMinor = '--------------------------------------------------';
+
+  const lines: string[] = [
+    'Kepada Yth.',
+    `Tim Sales & Procurement — ${recipientCompany}`,
+    '',
+    'Dengan hormat,',
+    '',
+    'Melalui email ini kami mengajukan permintaan penawaran harga resmi (Request for Quotation) untuk kebutuhan pengadaan berikut:',
+    '',
+    'RINGKASAN PERMINTAAN PENAWARAN',
+    sepMajor,
+  ];
+
+  if (refCode?.trim()) {
+    lines.push(`No. Referensi  : ${refCode.trim()}`);
+  }
+  lines.push(`Tanggal        : ${dateDisplay}`);
+  if (cleanCompany) {
+    lines.push(`Perusahaan     : ${cleanCompany}`);
+  }
+  if (cleanName) {
+    lines.push(`Nama PIC       : ${cleanName}`);
+  }
+  lines.push(`Total Barang   : ${totalCount} Item (${totalUnits} Total Qty)`);
+
+  if (items.length > 0) {
+    lines.push('', 'I. DAFTAR PRODUK KATALOG', sepMinor);
+    items.forEach((item, idx) => {
+      const qtyNum = sanitizeCatalogQty(item.qty, 1);
+      const unitStr = (item.unitLabel || 'Unit').trim();
+      const brandSku = [item.brand, item.sku].filter(Boolean).join(' · ');
+      lines.push(`${idx + 1}. ${item.name}`);
+      if (brandSku) {
+        lines.push(`   Brand / SKU : ${brandSku}`);
+      }
+      if (item.variantLabel?.trim()) {
+        lines.push(`   Varian      : ${item.variantLabel.trim()}`);
+      }
+      lines.push(`   Kebutuhan   : ${qtyNum} ${unitStr}`);
+      if (idx < items.length - 1) lines.push('');
+    });
+  }
+
+  if (customItems.length > 0) {
+    lines.push('', 'II. BARANG KHUSUS / DI LUAR KATALOG', sepMinor);
+    customItems.forEach((custom, idx) => {
+      const qtyNum = sanitizeCatalogQty(custom.qty, 1);
+      const unitStr = (custom.unitLabel || 'Unit').trim();
+      lines.push(`${idx + 1}. ${custom.name}`);
+      lines.push(`   Kebutuhan   : ${qtyNum} ${unitStr}`);
+      if (custom.notes?.trim()) {
+        lines.push(`   Spesifikasi : ${custom.notes.trim()}`);
+      }
+      if (idx < customItems.length - 1) lines.push('');
+    });
+  }
+
+  if (cleanNotes) {
+    lines.push('', 'CATATAN KEBUTUHAN & PENGIRIMAN', sepMinor, cleanNotes);
+  }
+
+  if (cleanName || cleanCompany || cleanWhatsapp || cleanEmail) {
+    lines.push('', 'IDENTITAS PEMOHON', sepMinor);
+    if (cleanName) lines.push(`Nama PIC       : ${cleanName}`);
+    if (cleanCompany) lines.push(`Perusahaan     : ${cleanCompany}`);
+    if (cleanWhatsapp) lines.push(`No. WhatsApp   : ${cleanWhatsapp}`);
+    if (cleanEmail) lines.push(`Email          : ${cleanEmail}`);
+  }
+
+  if (catalogUrl?.trim()) {
+    lines.push('', `Referensi E-Katalog: ${catalogUrl.trim()}`);
+  }
+
+  lines.push(
+    '',
+    'Mohon kesediaannya untuk mengirimkan surat penawaran resmi (Quotation) beserta informasi harga terbaik, ketersediaan stok, dan estimasi waktu pengiriman.',
+    '',
+    'Atas perhatian dan kerja samanya, kami ucapkan terima kasih.',
+    '',
+    'Hormat kami,',
+    ''
+  );
+
+  if (cleanName) lines.push(cleanName);
+  if (cleanCompany) lines.push(cleanCompany);
+  const footerContacts = [
+    cleanWhatsapp ? `WA: ${cleanWhatsapp}` : '',
+    cleanEmail ? `Email: ${cleanEmail}` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  if (footerContacts) lines.push(footerContacts);
+
+  return lines.join('\n');
+}
+
+export function buildBulkRfqEmailHtml(params: BulkRfqEmailParams): string {
+  const {
+    refCode,
+    submittedAt,
+    recipientCompany,
+    catalogUrl,
+    sender,
+    items,
+    customItems = [],
+  } = params;
+  const totalCount = items.length + customItems.length;
+  const totalUnits = getTotalSelectionUnits(
+    items.map((it) => ({ qty: sanitizeCatalogQty(it.qty, 1) })),
+    customItems
+  );
+  const dateDisplay =
+    (submittedAt || '').trim() ||
+    new Date().toLocaleDateString('id-ID', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
+
+  const itemRowsHtml = items
+    .map((item, idx) => {
+      const qtyNum = sanitizeCatalogQty(item.qty, 1);
+      const unitStr = escapeEmailHtml((item.unitLabel || 'Unit').trim());
+      const meta = [item.brand, item.sku, item.variantLabel]
+        .filter(Boolean)
+        .map((m) => escapeEmailHtml(String(m)))
+        .join(' &middot; ');
+      const rowBg = idx % 2 === 1 ? '#F8FAFC' : '#FFFFFF';
+      return `<tr style="background:${rowBg};">
+        <td style="padding:10px 12px;border-bottom:1px solid #E2E8F0;color:#64748B;font-size:12px;vertical-align:top;">${idx + 1}</td>
+        <td style="padding:10px 12px;border-bottom:1px solid #E2E8F0;vertical-align:top;">
+          <div style="font-weight:600;color:#0B1B3A;font-size:13px;line-height:1.35;">${escapeEmailHtml(item.name)}</div>
+          ${meta ? `<div style="margin-top:3px;color:#475569;font-size:11px;">${meta}</div>` : ''}
+        </td>
+        <td style="padding:10px 12px;border-bottom:1px solid #E2E8F0;text-align:right;font-weight:700;color:#0B1B3A;font-size:13px;white-space:nowrap;vertical-align:top;">${qtyNum}</td>
+        <td style="padding:10px 12px;border-bottom:1px solid #E2E8F0;color:#475569;font-size:12px;white-space:nowrap;vertical-align:top;">${unitStr}</td>
+      </tr>`;
+    })
+    .join('');
+
+  const customRowsHtml = customItems
+    .map((custom, idx) => {
+      const qtyNum = sanitizeCatalogQty(custom.qty, 1);
+      const unitStr = escapeEmailHtml((custom.unitLabel || 'Unit').trim());
+      const rowBg = idx % 2 === 1 ? '#F8FAFC' : '#FFFFFF';
+      return `<tr style="background:${rowBg};">
+        <td style="padding:10px 12px;border-bottom:1px solid #E2E8F0;color:#64748B;font-size:12px;vertical-align:top;">${idx + 1}</td>
+        <td style="padding:10px 12px;border-bottom:1px solid #E2E8F0;vertical-align:top;">
+          <div style="font-weight:600;color:#0B1B3A;font-size:13px;line-height:1.35;">${escapeEmailHtml(custom.name)}</div>
+          ${custom.notes?.trim() ? `<div style="margin-top:3px;color:#1B5E99;font-size:11px;">Spek: ${escapeEmailHtml(custom.notes.trim())}</div>` : ''}
+        </td>
+        <td style="padding:10px 12px;border-bottom:1px solid #E2E8F0;text-align:right;font-weight:700;color:#0B1B3A;font-size:13px;white-space:nowrap;vertical-align:top;">${qtyNum}</td>
+        <td style="padding:10px 12px;border-bottom:1px solid #E2E8F0;color:#475569;font-size:12px;white-space:nowrap;vertical-align:top;">${unitStr}</td>
+      </tr>`;
+    })
+    .join('');
+
+  const cleanName = escapeEmailHtml((sender.name || '-').trim());
+  const cleanCompany = escapeEmailHtml((sender.companyName || '-').trim());
+  const cleanWhatsapp = escapeEmailHtml((sender.whatsapp || '-').trim());
+  const cleanEmail = escapeEmailHtml((sender.email || '-').trim());
+  const cleanNotes = (sender.notes || '').trim();
+
+  return `<div style="font-family:'Plus Jakarta Sans',Arial,Helvetica,sans-serif;max-width:680px;color:#0F172A;background:#FFFFFF;border:1px solid #E2E8F0;border-radius:10px;overflow:hidden;">
+  <div style="background:#0B1B3A;padding:18px 22px;border-bottom:3px solid #D9AA32;">
+    <div style="font-size:11px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#D9AA32;">Permintaan Penawaran Harga (RFQ)</div>
+    <div style="margin-top:4px;font-size:17px;font-weight:700;color:#FFFFFF;">${escapeEmailHtml(recipientCompany)}</div>
+    <div style="margin-top:6px;font-size:12px;color:#CBD5E1;">
+      ${refCode?.trim() ? `Ref: <strong style="color:#FFFFFF;">${escapeEmailHtml(refCode.trim())}</strong> &middot; ` : ''}${escapeEmailHtml(dateDisplay)} &middot; ${totalCount} Item (${totalUnits} Unit)
+    </div>
+  </div>
+  <div style="padding:20px 22px;font-size:13px;line-height:1.6;color:#334155;">
+    <p style="margin:0 0 10px 0;">Kepada Yth. <strong>Tim Sales &amp; Procurement ${escapeEmailHtml(recipientCompany)}</strong>,</p>
+    <p style="margin:0 0 16px 0;">Dengan hormat, kami mengajukan permintaan penawaran harga resmi untuk kebutuhan pengadaan berikut:</p>
+    ${items.length > 0 ? `<div style="margin-bottom:16px;">
+      <div style="font-size:11px;font-weight:700;letter-spacing:0.05em;text-transform:uppercase;color:#1B5E99;margin-bottom:6px;">Daftar Produk Katalog (${items.length})</div>
+      <table style="width:100%;border-collapse:collapse;border:1px solid #E2E8F0;">
+        <thead>
+          <tr style="background:#F1F5F9;">
+            <th style="padding:8px 12px;text-align:left;font-size:11px;color:#0B1B3A;border-bottom:1px solid #CBD5E1;width:36px;">No</th>
+            <th style="padding:8px 12px;text-align:left;font-size:11px;color:#0B1B3A;border-bottom:1px solid #CBD5E1;">Produk &amp; Spesifikasi</th>
+            <th style="padding:8px 12px;text-align:right;font-size:11px;color:#0B1B3A;border-bottom:1px solid #CBD5E1;width:64px;">Qty</th>
+            <th style="padding:8px 12px;text-align:left;font-size:11px;color:#0B1B3A;border-bottom:1px solid #CBD5E1;width:80px;">Satuan</th>
+          </tr>
+        </thead>
+        <tbody>${itemRowsHtml}</tbody>
+      </table>
+    </div>` : ''}
+    ${customItems.length > 0 ? `<div style="margin-bottom:16px;">
+      <div style="font-size:11px;font-weight:700;letter-spacing:0.05em;text-transform:uppercase;color:#1B5E99;margin-bottom:6px;">Barang Khusus / Di Luar Katalog (${customItems.length})</div>
+      <table style="width:100%;border-collapse:collapse;border:1px solid #E2E8F0;">
+        <thead>
+          <tr style="background:#F1F5F9;">
+            <th style="padding:8px 12px;text-align:left;font-size:11px;color:#0B1B3A;border-bottom:1px solid #CBD5E1;width:36px;">No</th>
+            <th style="padding:8px 12px;text-align:left;font-size:11px;color:#0B1B3A;border-bottom:1px solid #CBD5E1;">Nama / Spesifikasi Barang</th>
+            <th style="padding:8px 12px;text-align:right;font-size:11px;color:#0B1B3A;border-bottom:1px solid #CBD5E1;width:64px;">Qty</th>
+            <th style="padding:8px 12px;text-align:left;font-size:11px;color:#0B1B3A;border-bottom:1px solid #CBD5E1;width:80px;">Satuan</th>
+          </tr>
+        </thead>
+        <tbody>${customRowsHtml}</tbody>
+      </table>
+    </div>` : ''}
+    ${cleanNotes ? `<div style="margin-bottom:16px;padding:12px 14px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:6px;">
+      <div style="font-size:11px;font-weight:700;color:#0B1B3A;margin-bottom:4px;">Catatan Kebutuhan &amp; Pengiriman</div>
+      <div style="font-size:12.5px;color:#334155;">${escapeEmailHtml(cleanNotes)}</div>
+    </div>` : ''}
+    <div style="padding:12px 14px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:6px;margin-bottom:16px;">
+      <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;color:#0B1B3A;margin-bottom:6px;">Identitas Pemohon</div>
+      <table style="width:100%;border-collapse:collapse;font-size:12.5px;">
+        <tr><td style="padding:2px 0;color:#64748B;width:110px;">Nama PIC</td><td style="padding:2px 0;font-weight:600;color:#0B1B3A;">${cleanName}</td></tr>
+        <tr><td style="padding:2px 0;color:#64748B;">Perusahaan</td><td style="padding:2px 0;font-weight:600;color:#0B1B3A;">${cleanCompany}</td></tr>
+        <tr><td style="padding:2px 0;color:#64748B;">No. WhatsApp</td><td style="padding:2px 0;color:#0F172A;">${cleanWhatsapp}</td></tr>
+        <tr><td style="padding:2px 0;color:#64748B;">Email</td><td style="padding:2px 0;color:#0F172A;">${cleanEmail}</td></tr>
+      </table>
+    </div>
+    <p style="margin:0 0 14px 0;">Mohon kesediaannya untuk mengirimkan penawaran resmi beserta estimasi ketersediaan stok dan lead time pengiriman.${catalogUrl?.trim() ? ` Referensi katalog: <a href="${escapeEmailHtml(catalogUrl.trim())}" style="color:#1B5E99;">Buka E-Katalog</a>.` : ''}</p>
+    <p style="margin:0;">Hormat kami,<br/><strong>${cleanName}</strong> — ${cleanCompany}</p>
+  </div>
+</div>`;
+}
+
+export function buildBulkRfqMailtoUrl(params: {
+  toEmail?: string;
+  subject: string;
+  body: string;
+}): string {
+  const email = (params.toEmail || '').trim() || 'sales@domestiqhub.co.id';
+  const normalizedBody = params.body.replace(/\r?\n/g, '\r\n');
+  let encodedBody = encodeURIComponent(normalizedBody);
+  const maxBodyEncodedLength = 1850;
+  if (encodedBody.length > maxBodyEncodedLength) {
+    const truncatedNotice = encodeURIComponent(
+      '\r\n\r\n[Daftar terlalu panjang untuk tautan mailto — gunakan tombol "Salin Email" di e-katalog untuk menempel seluruh tabel produk dengan lengkap.]'
+    );
+    const sliceLen = Math.max(200, maxBodyEncodedLength - truncatedNotice.length);
+    let safeSlice = encodedBody.slice(0, sliceLen);
+    // Avoid cutting inside a percent-encoded sequence like %0D or %E2%80%94
+    safeSlice = safeSlice.replace(/%[0-9A-Fa-f]{0,2}$/, '');
+    encodedBody = `${safeSlice}${truncatedNotice}`;
+  }
+  return `mailto:${email}?subject=${encodeURIComponent(params.subject)}&body=${encodedBody}`;
+}

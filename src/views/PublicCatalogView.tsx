@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
+import { CatalogBrochurePreviewModal } from '../components/CatalogBrochurePreviewModal';
 import { CatalogProductImage } from '../components/CatalogProductImage';
 import {
   CatalogBulkRfqDrawer,
@@ -35,6 +36,9 @@ import {
 import { Button, Input, NativeSelect } from '../components/ui/primitives';
 import { cn } from '../lib/utils';
 import {
+  buildBulkRfqEmailMessage,
+  buildBulkRfqEmailSubject,
+  buildBulkRfqMailtoUrl,
   buildPublicCatalogUrl,
   CATALOG_VALUE_PILLARS,
   countSelectedInCategory,
@@ -97,6 +101,7 @@ export function PublicCatalogView({
   const [rfqModalOpen, setRfqModalOpen] = useState(false);
   const [openCustomInRfq, setOpenCustomInRfq] = useState(false);
   const [exportingPdf, setExportingPdf] = useState(false);
+  const [pdfPreviewMode, setPdfPreviewMode] = useState<'selected' | 'all' | null>(null);
   const [pdfLayoutMode, setPdfLayoutMode] = useState<CatalogPdfLayoutMode>('grid');
   const [pdfHeaderStyle, setPdfHeaderStyle] = useState<PdfHeaderStyle>('clean');
   const [copiedContact, setCopiedContact] = useState(false);
@@ -616,10 +621,11 @@ export function PublicCatalogView({
 
   const handleDownloadPdf = async (mode: 'selected' | 'all') => {
     const targetGroups = mode === 'selected' ? selectedGroups : allPublishedGroups;
-    if (targetGroups.length === 0) {
+    const targetCustomItems = mode === 'selected' ? customItems : [];
+    if (targetGroups.length === 0 && targetCustomItems.length === 0) {
       toast.error(
         mode === 'selected'
-          ? 'Pilih minimal 1 produk katalog terlebih dahulu.'
+          ? 'Pilih minimal 1 produk katalog atau tambahkan barang custom terlebih dahulu.'
           : 'Belum ada item katalog yang tersedia untuk diunduh.'
       );
       return;
@@ -640,6 +646,8 @@ export function PublicCatalogView({
         company,
         groups: targetGroups,
         categories: snapshot?.categories || [],
+        customItems: targetCustomItems,
+        refCode: mode === 'selected' ? submittedQuote?.refCode : undefined,
         publicUrl,
         fileName,
         hidePrices: true,
@@ -647,14 +655,14 @@ export function PublicCatalogView({
         customNote: mode === 'selected' ? quoteNotes.trim() : undefined,
         brochureTitle:
           mode === 'selected'
-            ? 'KATALOG PRODUK PILIHAN KHUSUS'
-            : 'KATALOG PRODUK & SOLUSI BISNIS TERLENGKAP',
+            ? 'KATALOG PRODUK PILIHAN & PERMINTAAN PENAWARAN'
+            : 'KATALOG PRODUK & SOLUSI PENGADAAN B2B',
         layoutMode: pdfLayoutMode,
         headerStyle: pdfHeaderStyle,
       });
       toast.success(
         mode === 'selected'
-          ? `PDF pilihan (${selectedRows.length} produk) berhasil diunduh.`
+          ? `PDF pilihan (${selectedRows.length + targetCustomItems.length} item) berhasil diunduh.`
           : 'Brosur lengkap E-Katalog PDF berhasil diunduh.'
       );
     } catch (err) {
@@ -682,48 +690,53 @@ export function PublicCatalogView({
   };
 
   const selectionInquiryMailto = useMemo(() => {
-    const email = company.email || 'sales@domestiqhub.co.id';
-    const label = quoteCompany.trim() || quoteName.trim();
-    const subject = label
-      ? `Permintaan Penawaran Katalog - ${label}`
-      : `Permintaan Penawaran Produk E-Katalog (${totalSelectedCount} Item)`;
-    const contactParts = [quoteWhatsapp.trim(), quoteEmail.trim()].filter(Boolean).join(' / ');
-    const catalogLines = selectedRows.map(({ item, entry }, idx) => {
-      const meta = [item.brand, item.sku, entry.variantLabel].filter(Boolean).join(' · ');
-      const unitStr = item.unitLabel ? ` ${item.unitLabel}` : '';
-      return `${idx + 1}. ${item.name}${meta ? ` (${meta})` : ''} — Qty: ${entry.qty}${unitStr}`;
+    const emailItems = selectedRows.map(({ item, entry }) => ({
+      name: item.name,
+      brand: item.brand,
+      sku: item.sku,
+      unitLabel: item.unitLabel,
+      qty: entry.qty,
+      variantLabel: entry.variantLabel,
+    }));
+    const subject = buildBulkRfqEmailSubject({
+      refCode: submittedQuote?.refCode,
+      senderCompany: quoteCompany,
+      senderName: quoteName,
+      totalCount: totalSelectedCount,
     });
-    const customLines = customItems.map((c, idx) => {
-      const unitStr = c.unitLabel ? ` ${c.unitLabel}` : '';
-      return `${selectedRows.length + idx + 1}. [Custom] ${c.name} — Qty: ${c.qty}${unitStr}${c.notes ? ` (${c.notes})` : ''}`;
+    const body = buildBulkRfqEmailMessage({
+      refCode: submittedQuote?.refCode,
+      submittedAt: submittedQuote?.submittedAt,
+      recipientCompany: company.companyName,
+      catalogUrl: publicUrl,
+      sender: {
+        name: quoteName,
+        companyName: quoteCompany,
+        whatsapp: quoteWhatsapp,
+        email: quoteEmail,
+        notes: quoteNotes,
+      },
+      items: emailItems,
+      customItems,
     });
-
-    const lines = [
-      `Halo Tim Sales ${company.companyName},`,
-      '',
-      quoteName.trim()
-        ? `Perkenalkan saya ${quoteName.trim()}${quoteCompany.trim() ? ` dari ${quoteCompany.trim()}` : ''}${contactParts ? ` (${contactParts})` : ''}.`
-        : 'Mohon informasi ketersediaan dan penawaran resmi untuk daftar item berikut:',
-      '',
-      ...catalogLines,
-      ...customLines,
-      '',
-      quoteNotes.trim() ? `Catatan kebutuhan: ${quoteNotes.trim()}` : '',
-      'Terima kasih.',
-    ]
-      .filter((l, idx, arr) => !(l === '' && arr[idx - 1] === ''))
-      .join('\n');
-    return `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(lines)}`;
+    return buildBulkRfqMailtoUrl({
+      toEmail: company.email || 'sales@domestiqhub.co.id',
+      subject,
+      body,
+    });
   }, [
     company.companyName,
     company.email,
     customItems,
+    publicUrl,
     quoteCompany,
     quoteEmail,
     quoteName,
     quoteNotes,
     quoteWhatsapp,
     selectedRows,
+    submittedQuote?.refCode,
+    submittedQuote?.submittedAt,
     totalSelectedCount,
   ]);
 
@@ -1432,6 +1445,8 @@ export function PublicCatalogView({
         openCustomComposerInitially={openCustomInRfq}
         recipientCompanyName={company.companyName}
         recipientPhone={company.phone}
+        recipientEmail={company.email}
+        catalogUrl={publicUrl}
         selectedRows={selectedRows}
         customItems={customItems}
         quoteName={quoteName}
@@ -1476,10 +1491,33 @@ export function PublicCatalogView({
         onRemoveCustomItem={handleRemoveCustomItem}
         onOpenRfqModal={(focusCustom) => openRfqModal({ openCustom: focusCustom })}
         onDownloadPdf={(mode) => void handleDownloadPdf(mode)}
+        onPreviewPdf={(mode) => {
+          setDrawerOpen(false);
+          setPdfPreviewMode(mode);
+        }}
         pdfLayoutMode={pdfLayoutMode}
         onChangePdfLayoutMode={setPdfLayoutMode}
         pdfHeaderStyle={pdfHeaderStyle}
         onChangePdfHeaderStyle={setPdfHeaderStyle}
+      />
+
+      <CatalogBrochurePreviewModal
+        open={pdfPreviewMode !== null}
+        onClose={() => setPdfPreviewMode(null)}
+        company={company}
+        groups={pdfPreviewMode === 'selected' ? selectedGroups : allPublishedGroups}
+        categories={snapshot?.categories || []}
+        customItems={pdfPreviewMode === 'selected' ? customItems : []}
+        recipientName={
+          pdfPreviewMode === 'selected' ? quoteCompany.trim() || quoteName.trim() : undefined
+        }
+        publicUrl={publicUrl}
+        exporting={exportingPdf}
+        layoutMode={pdfLayoutMode}
+        onChangeLayoutMode={setPdfLayoutMode}
+        headerStyle={pdfHeaderStyle}
+        onChangeHeaderStyle={setPdfHeaderStyle}
+        onExportPdf={() => void handleDownloadPdf(pdfPreviewMode || 'all')}
       />
 
       <CatalogProductDetailModal

@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildBulkRfqEmailHtml,
+  buildBulkRfqEmailMessage,
+  buildBulkRfqEmailSubject,
+  buildBulkRfqMailtoUrl,
   buildBulkRfqWhatsappMessage,
   buildBulkRfqWhatsappUrl,
   buildCatalogItemPayloadFromProduct,
@@ -683,4 +687,96 @@ test('per-item qty selection entries, category toggle, custom item validation, a
   assert.ok(qtyMsg.includes('1. Helm V-Gard (MSA Safety · PPE-01 · Warna: Kuning) — Qty: 40 PCS'));
   assert.ok(qtyMsg.includes('*Barang Tambahan / Di Luar Katalog:*'));
   assert.ok(qtyMsg.includes('1. Pompa Grundfos CR 5-8 — Qty: 2 UNIT (3 Phase)'));
+});
+
+test('formal B2B email RFQ builders generate structured subject, plain text, HTML, and CRLF-safe mailto URLs', () => {
+  const subject = buildBulkRfqEmailSubject({
+    refCode: 'RFQ-20261216-404',
+    senderCompany: 'PT Konstruksi Nusantara',
+    senderName: 'Budi Santoso',
+    totalCount: 2,
+  });
+  assert.equal(
+    subject,
+    '[RFQ-20261216-404] Permintaan Penawaran Harga (2 Item) — PT Konstruksi Nusantara'
+  );
+
+  const emailParams = {
+    refCode: 'RFQ-20261216-404',
+    submittedAt: '16 Des 2026',
+    recipientCompany: 'PT Domestiq Hub Indonesia',
+    catalogUrl: 'https://erp.domestiqhub.id/?catalog=1',
+    sender: {
+      name: 'Budi Santoso',
+      companyName: 'PT Konstruksi Nusantara',
+      whatsapp: '0812-3456-7890',
+      email: 'budi@konstruksi.co.id',
+      notes: 'Mohon lampirkan TOP 30 hari & ongkir Cikarang.',
+    },
+    items: [
+      {
+        name: 'Helm Proyek Safety MSA V-Gard',
+        brand: 'MSA Safety',
+        sku: 'PPE-HLM-001',
+        unitLabel: 'PCS',
+        qty: 40,
+        variantLabel: 'Warna: Kuning Proyek',
+      },
+    ],
+    customItems: [
+      {
+        name: 'Pompa Grundfos CR 5-8',
+        qty: 2,
+        unitLabel: 'UNIT',
+        notes: '3 Phase 380V',
+      },
+    ],
+  };
+
+  const plainBody = buildBulkRfqEmailMessage(emailParams);
+  assert.ok(plainBody.includes('Kepada Yth.'));
+  assert.ok(plainBody.includes('Tim Sales & Procurement — PT Domestiq Hub Indonesia'));
+  assert.ok(plainBody.includes('No. Referensi  : RFQ-20261216-404'));
+  assert.ok(plainBody.includes('I. DAFTAR PRODUK KATALOG'));
+  assert.ok(plainBody.includes('Brand / SKU : MSA Safety · PPE-HLM-001'));
+  assert.ok(plainBody.includes('Varian      : Warna: Kuning Proyek'));
+  assert.ok(plainBody.includes('Kebutuhan   : 40 PCS'));
+  assert.ok(plainBody.includes('II. BARANG KHUSUS / DI LUAR KATALOG'));
+  assert.ok(plainBody.includes('1. Pompa Grundfos CR 5-8'));
+  assert.ok(plainBody.includes('IDENTITAS PEMOHON'));
+  assert.ok(plainBody.includes('Hormat kami,'));
+  assert.equal(plainBody.includes('*Daftar Produk'), false);
+
+  const htmlBody = buildBulkRfqEmailHtml({
+    ...emailParams,
+    sender: { ...emailParams.sender, name: 'Budi <Admin> & Tim' },
+  });
+  assert.ok(htmlBody.includes('<table'));
+  assert.ok(htmlBody.includes('Permintaan Penawaran Harga (RFQ)'));
+  assert.ok(htmlBody.includes('Budi &lt;Admin&gt; &amp; Tim'));
+  assert.equal(htmlBody.includes('<Admin>'), false);
+
+  const mailtoUrl = buildBulkRfqMailtoUrl({
+    toEmail: 'sales@domestiqhub.co.id',
+    subject,
+    body: plainBody,
+  });
+  assert.ok(mailtoUrl.startsWith('mailto:sales@domestiqhub.co.id?subject='));
+  assert.ok(mailtoUrl.includes('%0D%0A'));
+
+  const hugeItems = Array.from({ length: 40 }, (_, i) => ({
+    name: `Produk Industri Panjang Nomor ${i + 1} Spesifikasi Tinggi`,
+    brand: 'Schneider',
+    sku: `SKU-${i + 1}`,
+    unitLabel: 'PCS',
+    qty: 10,
+  }));
+  const hugeBody = buildBulkRfqEmailMessage({ ...emailParams, items: hugeItems });
+  const cappedMailto = buildBulkRfqMailtoUrl({
+    toEmail: 'sales@domestiqhub.co.id',
+    subject,
+    body: hugeBody,
+  });
+  assert.ok(cappedMailto.length < 2400);
+  assert.ok(cappedMailto.includes(encodeURIComponent('Salin Email')));
 });
