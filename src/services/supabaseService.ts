@@ -1,4 +1,5 @@
 import type { User as SupabaseUser } from '@supabase/supabase-js';
+import { emitErpTableMutation } from '../lib/erpMutationBus';
 import { supabase } from '../lib/supabase';
 import { sanitizeAuthProfileFields } from '../models/erpLogic';
 import { normalizeUserRole } from '../models/rbac';
@@ -1865,6 +1866,7 @@ export async function markSeedCompletedInSupabase(
     })
     .eq('id', companyId);
   throwIfError(error, 'companies.mark_seed');
+  emitErpTableMutation('companies');
 }
 
 // ============================================================================
@@ -2498,6 +2500,7 @@ export function subscribeErpCollections(
       const partial = await refreshErpTables(companyId, tablesToFetch, options);
       if (!cancelled && Object.keys(partial).length > 0) {
         onUpdate(partial);
+        emitErpTableMutation(tablesToFetch);
       }
     } catch (err) {
       if (!cancelled) {
@@ -2741,6 +2744,7 @@ export async function postJournalAtomicRpc(
     }
     throwIfError(error, 'rpc_post_journal_atomic');
   }
+  emitErpTableMutation('journal_entries');
 }
 
 export async function recordInvoicePaymentAtomicRpc(params: {
@@ -2799,6 +2803,11 @@ export async function recordInvoicePaymentAtomicRpc(params: {
     }
     throwIfError(error, 'rpc_record_invoice_payment_atomic');
   }
+  emitErpTableMutation([
+    'invoices',
+    'invoice_payments',
+    ...(params.journal ? ['journal_entries'] : []),
+  ]);
 }
 
 export async function recordStockMovementAtomicRpc(params: {
@@ -2828,6 +2837,7 @@ export async function recordStockMovementAtomicRpc(params: {
     }
     throwIfError(error, 'rpc_stock_movement_atomic');
   }
+  emitErpTableMutation(['products', 'stock_movements']);
 }
 
 export async function managePostingPeriodRpc(params: {
@@ -2876,6 +2886,7 @@ export async function managePostingPeriodRpc(params: {
     }
     throwIfError(error, 'rpc_manage_posting_period');
   }
+  emitErpTableMutation('accounting_periods');
   const obj = data as Record<string, unknown> | null;
   return obj && obj.id ? { id: str(obj.id) } : null;
 }
@@ -2892,6 +2903,7 @@ export async function deletePostingPeriodInSupabase(
   if (error && !isTableMissingError(error)) {
     throwIfError(error, 'accounting_periods.delete');
   }
+  emitErpTableMutation('accounting_periods');
 }
 
 export async function upsertGlDeterminationRpc(
@@ -2935,6 +2947,7 @@ export async function upsertGlDeterminationRpc(
     }
     throwIfError(error, 'rpc_upsert_gl_account_determination');
   }
+  emitErpTableMutation('gl_account_determinations');
 }
 
 export async function updateProductValuationMethodInSupabase(params: {
@@ -2962,6 +2975,7 @@ export async function updateProductValuationMethodInSupabase(params: {
   if (error && !isTableMissingError(error)) {
     throwIfError(error, 'products.updateValuation');
   }
+  emitErpTableMutation('products');
 }
 
 export async function upsertInventoryCostLayerInSupabase(
@@ -3002,6 +3016,7 @@ export async function upsertInventoryCostLayerInSupabase(
   if (error && !isTableMissingError(error)) {
     throwIfError(error, 'inventory_cost_layers.upsert');
   }
+  emitErpTableMutation('inventory_cost_layers');
 }
 
 export async function saveAndPostLandedCostRpc(params: {
@@ -3093,10 +3108,12 @@ export async function saveAndPostLandedCostRpc(params: {
           throwIfError(allocRes.error, 'landed_cost_allocations.upsert');
         }
       }
+      emitErpTableMutation(['landed_costs', 'landed_cost_allocations', 'inventory_cost_layers', 'products', 'journal_entries']);
       return;
     }
     throwIfError(rpcRes.error, 'rpc_post_landed_cost');
   }
+  emitErpTableMutation(['landed_costs', 'landed_cost_allocations', 'inventory_cost_layers', 'products', 'journal_entries']);
 }
 
 export async function upsertApprovalRuleInSupabase(
@@ -3127,6 +3144,7 @@ export async function upsertApprovalRuleInSupabase(
   if (error && !isTableMissingError(error)) {
     throwIfError(error, 'approval_rules.upsert');
   }
+  emitErpTableMutation('approval_rules');
 }
 
 export async function upsertApprovalRequestInSupabase(
@@ -3171,6 +3189,7 @@ export async function upsertApprovalRequestInSupabase(
   if (error && !isTableMissingError(error)) {
     throwIfError(error, 'approval_requests.upsert');
   }
+  emitErpTableMutation('approval_requests');
 }
 
 export async function processApprovalDecisionRpc(params: {
@@ -3209,6 +3228,7 @@ export async function processApprovalDecisionRpc(params: {
     }
     throwIfError(rpcRes.error, 'rpc_process_approval_decision');
   }
+  emitErpTableMutation(['approval_requests', 'purchase_orders', 'sales_orders']);
 }
 
 export async function enrichFieldAuditLogInSupabase(params: {
@@ -3260,6 +3280,7 @@ export async function saveSupabaseRecord(
     clean.updated_at = now;
     const { error } = await supabase.from('companies').update(clean).eq('id', companyId);
     throwIfError(error, 'companies.update');
+    emitErpTableMutation('companies');
     return;
   }
 
@@ -3283,6 +3304,7 @@ export async function saveSupabaseRecord(
             p_movement: row,
           });
           if (!rpcErr) {
+            emitErpTableMutation(['stock_movements', 'products']);
             return;
           }
           console.warn('[saveSupabaseRecord: rpc_stock_movement_atomic warning]:', rpcErr.message);
@@ -3295,6 +3317,7 @@ export async function saveSupabaseRecord(
         console.warn('[saveSupabaseRecord: stock_movements fallback locally]:', movErr.message);
         return;
       }
+      emitErpTableMutation('stock_movements');
       return;
     }
 
@@ -3305,6 +3328,7 @@ export async function saveSupabaseRecord(
       ({ error } = await supabase.from(table).insert(fallbackRow));
     }
     throwIfError(error, `${table}.insert`);
+    emitErpTableMutation(table);
   } else {
     delete row.id;
     delete row.company_id;
@@ -3320,6 +3344,7 @@ export async function saveSupabaseRecord(
       ({ error } = await supabase.from(table).update(fallbackRow).eq('id', docId).eq('company_id', companyId));
     }
     throwIfError(error, `${table}.update`);
+    emitErpTableMutation(table);
   }
 }
 
@@ -3356,6 +3381,7 @@ export async function upsertPeriodOrBudget(
     const { error } = await supabase.from(table).insert(row);
     throwIfError(error, `${table}.insert`);
   }
+  emitErpTableMutation(table);
 }
 
 export async function deleteSupabaseRecord(
@@ -3366,6 +3392,7 @@ export async function deleteSupabaseRecord(
   const table = COLLECTION_TO_TABLE[collection];
   const { error } = await supabase.from(table).delete().eq('id', docId).eq('company_id', companyId);
   throwIfError(error, `${table}.delete`);
+  emitErpTableMutation(table);
 }
 
 export async function deleteSupabaseRecordsBatch(
@@ -3382,6 +3409,7 @@ export async function deleteSupabaseRecordsBatch(
     .in('id', uniqueIds)
     .eq('company_id', companyId);
   throwIfError(error, `${table}.deleteBatch`);
+  emitErpTableMutation(table);
 }
 
 export async function deleteSupabaseMixedEntries(
@@ -3435,6 +3463,7 @@ export async function appendPoLog(
   );
   const { error } = await supabase.from('purchase_order_logs').insert(row);
   throwIfError(error, 'purchase_order_logs.insert');
+  emitErpTableMutation(['purchase_order_logs', 'purchase_orders']);
 }
 
 export async function appendInvoicePayment(
@@ -3461,6 +3490,7 @@ export async function appendInvoicePayment(
   );
   const { error } = await supabase.from('invoice_payments').insert(row);
   throwIfError(error, 'invoice_payments.insert');
+  emitErpTableMutation(['invoice_payments', 'invoices']);
 }
 
 export async function createImmutableRecord(
@@ -3496,6 +3526,7 @@ export async function markNotificationReadInSupabase(
     .eq('id', notifId)
     .eq('company_id', companyId);
   throwIfError(error, 'notifications.markRead');
+  emitErpTableMutation('notifications');
 }
 
 export async function resetTotalDatabaseInSupabase(
@@ -3598,6 +3629,7 @@ export async function resetTotalDatabaseInSupabase(
     false,
     companyId
   );
+  emitErpTableMutation('*');
 }
 
 export async function seedInitialDataToSupabase(
@@ -3731,6 +3763,7 @@ export async function seedInitialDataToSupabase(
     companyId
   );
 
+  emitErpTableMutation('*');
   return true;
 }
 
@@ -4421,6 +4454,7 @@ export async function createMrpDraftPurchaseOrdersRpc(params: {
 
   if (!rpcRes.error && rpcRes.data && typeof rpcRes.data === 'object') {
     const resObj = rpcRes.data as Record<string, unknown>;
+    emitErpTableMutation(['purchase_orders', 'purchase_order_logs']);
     return {
       usedRpc: true,
       createdPoIds: Array.isArray(resObj.createdPoIds)

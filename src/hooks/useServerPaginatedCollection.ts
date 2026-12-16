@@ -1,5 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AuthMode } from '../controllers/useErpController';
+import {
+  doesMutationAffectCollection,
+  reconcileServerItemsWithLocal,
+  subscribeErpTableMutation,
+} from '../lib/erpMutationBus';
 import { paginateItems } from '../models/erpUpgrades';
 import {
   fetchPaginatedErpCollection,
@@ -27,7 +32,7 @@ export interface UseServerPaginatedCollectionOptions<T> {
   journalType?: string;
   sortField?: string;
   sortAsc?: boolean;
-  /** Optional state signature (e.g. length + updated timestamp) so local mutations refresh server view */
+  /** Optional explicit post-commit sync token (avoid passing pre-commit array length) */
   syncTrigger?: number | string;
 }
 
@@ -82,13 +87,39 @@ export function useServerPaginatedCollection<T>(
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [manualTick, setManualTick] = useState(0);
+  const [mutationTick, setMutationTick] = useState(0);
+  const requestSeqRef = useRef(0);
 
   const refresh = useCallback(() => {
     setManualTick((prev) => prev + 1);
   }, []);
 
   useEffect(() => {
+    if (!canQueryServer) return;
+    let coalesceTimer: number | null = null;
+
+    const unsubscribe = subscribeErpTableMutation((mutatedTables) => {
+      if (!doesMutationAffectCollection(collection, mutatedTables)) return;
+      if (coalesceTimer !== null) {
+        window.clearTimeout(coalesceTimer);
+      }
+      coalesceTimer = window.setTimeout(() => {
+        coalesceTimer = null;
+        setMutationTick((prev) => prev + 1);
+      }, 75);
+    });
+
+    return () => {
+      if (coalesceTimer !== null) {
+        window.clearTimeout(coalesceTimer);
+      }
+      unsubscribe();
+    };
+  }, [canQueryServer, collection]);
+
+  useEffect(() => {
     if (!canQueryServer) {
+      requestSeqRef.current += 1;
       setServerItems(null);
       setError(null);
       setLoading(false);
@@ -96,6 +127,7 @@ export function useServerPaginatedCollection<T>(
     }
 
     let cancelled = false;
+    const reqId = ++requestSeqRef.current;
     setLoading(true);
     setError(null);
 
@@ -117,7 +149,7 @@ export function useServerPaginatedCollection<T>(
       sortAsc,
     })
       .then((result) => {
-        if (cancelled) return;
+        if (cancelled || reqId !== requestSeqRef.current) return;
         setServerItems(result.items);
         setServerTotal(result.totalCount);
         setServerTotalPages(result.totalPages);
@@ -125,12 +157,14 @@ export function useServerPaginatedCollection<T>(
         setServerTo(result.to);
       })
       .catch((err) => {
-        if (cancelled) return;
+        if (cancelled || reqId !== requestSeqRef.current) return;
         setError(err instanceof Error ? err.message : String(err));
         setServerItems(null);
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!cancelled && reqId === requestSeqRef.current) {
+          setLoading(false);
+        }
       });
 
     return () => {
@@ -146,6 +180,7 @@ export function useServerPaginatedCollection<T>(
     journalType,
     ledgerType,
     manualTick,
+    mutationTick,
     page,
     pageSize,
     periodPreset,
@@ -157,14 +192,19 @@ export function useServerPaginatedCollection<T>(
     warehouseId,
   ]);
 
+  const reconciledServerItems = useMemo(
+    () => (serverItems ? reconcileServerItemsWithLocal(serverItems, localItems) : null),
+    [localItems, serverItems]
+  );
+
   const localPaged = useMemo(
     () => paginateItems(localItems, page, pageSize),
     [localItems, page, pageSize]
   );
 
-  if (canQueryServer && serverItems !== null) {
+  if (canQueryServer && reconciledServerItems !== null) {
     return {
-      items: serverItems,
+      items: reconciledServerItems,
       totalItems: serverTotal,
       currentPage: Math.min(page, serverTotalPages),
       totalPages: serverTotalPages,

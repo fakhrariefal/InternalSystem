@@ -203,7 +203,6 @@ export function SystemView({ erp }: { erp: ErpController }) {
     page: auditPage,
     pageSize: auditPageSize,
     periodPreset: auditPeriod,
-    syncTrigger: state.auditLogs.length,
   });
 
   const auditIds = useMemo(() => filteredAuditLogs.map((l) => l.id), [filteredAuditLogs]);

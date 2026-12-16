@@ -623,12 +623,80 @@ export function createInitialSeedState(): ErpState {
     { id: 'prd_29', sku: 'SRV-PCK-029', name: 'Biaya Palet Kayu & Jasa Packing', cat: 'cat_pkg', catName: 'Kemasan & ATK Kantor', uom: 'LOT', buy: 0, sell: 75000, curr: 'IDR', min: 0, max: 0, s1: 0, s2: 0, s3: 0, isService: true, weightKg: 0, valuation: 'MOVING_AVERAGE' },
   ];
 
+function getSeedProductThumbnail(sku: string, cat: string): string {
+  if (sku === 'PPE-HLM-001') {
+    return "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='16' fill='%23FFFBEB'/><path d='M25 60 C25 35 75 35 75 60 Z' fill='%23F59E0B'/><path d='M18 60 Q50 56 82 60 Q82 65 76 66 L24 66 Q18 65 18 60 Z' fill='%23D97706'/><rect x='46' y='32' width='8' height='28' rx='3' fill='%23B45309'/><circle cx='50' cy='46' r='4' fill='%23FEF3C7'/></svg>";
+  }
+  if (sku === 'PPE-SHO-002') {
+    return "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='16' fill='%23F1F5F9'/><path d='M28 26 L46 26 L46 48 L68 52 C78 54 84 62 82 72 L22 72 L22 32 Z' fill='%231E293B'/><path d='M18 70 L84 70 L84 76 Q50 78 18 76 Z' fill='%2364748B'/><path d='M64 54 C72 56 78 62 76 70 L58 70 Z' fill='%2394A3B8'/><circle cx='36' cy='36' r='2' fill='%23CBD5E1'/><circle cx='42' cy='42' r='2' fill='%23CBD5E1'/></svg>";
+  }
+  if (sku === 'PPE-VST-003') {
+    return "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='16' fill='%23FFF7ED'/><path d='M30 20 L42 20 L50 36 L58 20 L70 20 L76 78 L24 78 Z' fill='%23EA580C'/><rect x='25' y='46' width='50' height='7' fill='%23F8FAFC'/><rect x='25' y='60' width='50' height='7' fill='%23F8FAFC'/><path d='M42 20 L50 36 L58 20 Z' fill='%23FFF7ED'/></svg>";
+  }
+  if (sku === 'PPE-GLV-004') {
+    return "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='16' fill='%23FEFCE8'/><path d='M32 42 L32 26 C32 22 40 22 40 26 L40 40 L46 24 C46 20 54 20 54 24 L54 40 L60 28 C60 24 68 24 68 28 L68 56 C68 76 32 76 32 60 Z' fill='%23CA8A04'/><rect x='28' y='64' width='44' height='14' rx='3' fill='%23A16207'/></svg>";
+  }
+  if (sku === 'PPE-HRN-005') {
+    return "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='16' fill='%23F8FAFC'/><path d='M32 20 L38 20 L62 76 L56 76 Z' fill='%232563EB'/><path d='M68 20 L62 20 L38 76 L44 76 Z' fill='%232563EB'/><rect x='28' y='42' width='44' height='6' fill='%23E11D48'/><circle cx='50' cy='45' r='5' fill='%2394A3B8'/></svg>";
+  }
+  if (sku === 'ELK-KBL-006') {
+    return "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='16' fill='%23F8FAFC'/><ellipse cx='50' cy='34' rx='28' ry='12' fill='%23334155'/><path d='M22 34 L22 66 C22 74 78 74 78 66 L78 34 Z' fill='%230F172A'/><ellipse cx='50' cy='66' rx='28' ry='12' fill='%231E293B'/><circle cx='50' cy='34' r='8' fill='%23E2E8F0'/></svg>";
+  }
+  if (sku === 'ELK-MCB-007') {
+    return "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='16' fill='%23F1F5F9'/><rect x='28' y='22' width='44' height='56' rx='5' fill='%23F8FAFC' stroke='%23CBD5E1' stroke-width='2'/><rect x='42' y='32' width='16' height='18' rx='2' fill='%23E2E8F0'/><rect x='46' y='34' width='8' height='14' rx='2' fill='%23EF4444'/><circle cx='50' cy='62' r='4' fill='%2322C55E'/></svg>";
+  }
+  if (sku === 'ELK-LED-008') {
+    return "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='16' fill='%23F0FDF4'/><path d='M44 20 L56 20 L58 34 L42 34 Z' fill='%23475569'/><path d='M42 34 L20 62 L80 62 L58 34 Z' fill='%230284C7'/><ellipse cx='50' cy='62' rx='30' ry='10' fill='%23E0F2FE'/><circle cx='50' cy='62' r='14' fill='%23FEF08A'/></svg>";
+  }
+  if (sku === 'PIP-PVC-011') {
+    return "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='16' fill='%23EFF6FF'/><ellipse cx='26' cy='50' rx='8' ry='18' fill='%232563EB'/><path d='M26 32 L74 32 C80 32 86 40 86 50 C86 60 80 68 74 68 L26 68 Z' fill='%233B82F6'/><ellipse cx='74' cy='50' rx='8' ry='18' fill='%2360A5FA'/></svg>";
+  }
+  if (sku === 'PIP-VLV-012') {
+    return "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='16' fill='%23F8FAFC'/><path d='M22 42 L42 50 L22 58 Z M78 42 L58 50 L78 58 Z' fill='%2364748B'/><circle cx='50' cy='50' r='10' fill='%23475569'/><rect x='48' y='28' width='4' height='14' fill='%23334155'/><rect x='34' y='22' width='36' height='7' rx='2' fill='%23DC2626'/></svg>";
+  }
+  if (sku === 'TLS-DRL-015') {
+    return "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='16' fill='%23F0FDFA'/><path d='M74 34 L74 38 L64 42 L64 30 Z' fill='%2364748B'/><path d='M30 28 L64 28 L64 46 L48 46 L44 68 L32 68 L34 46 L30 44 Z' fill='%230D9488'/><rect x='28' y='68' width='22' height='10' rx='2' fill='%231E293B'/></svg>";
+  }
+  if (sku === 'TLS-GRD-016') {
+    return "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='16' fill='%23EFF6FF'/><rect x='22' y='42' width='40' height='16' rx='3' fill='%231D4ED8'/><rect x='62' y='40' width='16' height='20' rx='2' fill='%23475569'/><ellipse cx='78' cy='50' rx='6' ry='22' fill='%2394A3B8'/></svg>";
+  }
+  if (sku === 'PKG-STF-021') {
+    return "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='16' fill='%23F8FAFC'/><rect x='36' y='20' width='28' height='60' rx='4' fill='%23E2E8F0' stroke='%23CBD5E1'/><ellipse cx='50' cy='20' rx='14' ry='5' fill='%2394A3B8'/><ellipse cx='50' cy='80' rx='14' ry='5' fill='%23CBD5E1'/></svg>";
+  }
+  if (sku === 'PKG-KRD-023') {
+    return "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='16' fill='%23FEFCE8'/><path d='M50 20 L78 34 L50 48 L22 34 Z' fill='%23D97706'/><path d='M22 34 L50 48 L50 78 L22 64 Z' fill='%23B45309'/><path d='M78 34 L50 48 L50 78 L78 64 Z' fill='%2392400E'/></svg>";
+  }
+  if (sku === 'CLN-DGR-025') {
+    return "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='16' fill='%23EFF6FF'/><ellipse cx='50' cy='28' rx='22' ry='8' fill='%231D4ED8'/><path d='M28 28 L28 72 C28 80 72 80 72 72 L72 28 Z' fill='%232563EB'/><ellipse cx='50' cy='72' rx='22' ry='8' fill='%231E40AF'/><rect x='38' y='44' width='24' height='14' fill='%23FFFFFF' rx='2'/></svg>";
+  }
+  if (cat === 'cat_ppe') {
+    return "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='16' fill='%23FFFBEB'/><path d='M25 60 C25 35 75 35 75 60 Z' fill='%23F59E0B'/><path d='M18 60 Q50 56 82 60 L76 66 L24 66 Z' fill='%23D97706'/></svg>";
+  }
+  if (cat === 'cat_elk') {
+    return "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='16' fill='%23FEF9C3'/><polygon points='52,18 32,52 48,52 44,82 68,44 52,44' fill='%23EAB308'/></svg>";
+  }
+  if (cat === 'cat_pip') {
+    return "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='16' fill='%23EFF6FF'/><rect x='24' y='38' width='52' height='24' rx='4' fill='%233B82F6'/><circle cx='34' cy='50' r='5' fill='%2393C5FD'/></svg>";
+  }
+  if (cat === 'cat_tls') {
+    return "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='16' fill='%23F1F5F9'/><rect x='26' y='44' width='48' height='12' rx='3' fill='%23475569'/><circle cx='32' cy='50' r='8' fill='%230F172A'/><circle cx='68' cy='50' r='8' fill='%230F172A'/></svg>";
+  }
+  if (cat === 'cat_pkg') {
+    return "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='16' fill='%23FEFCE8'/><path d='M50 22 L78 36 L50 50 L22 36 Z' fill='%23D97706'/><path d='M22 36 L50 50 L50 78 L22 64 Z' fill='%23B45309'/><path d='M78 36 L50 50 L50 78 L78 64 Z' fill='%2392400E'/></svg>";
+  }
+  if (cat === 'cat_cln') {
+    return "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='16' fill='%23F0FDF4'/><rect x='34' y='28' width='32' height='50' rx='6' fill='%2316A34A'/><rect x='42' y='20' width='16' height='8' fill='%2315803D'/></svg>";
+  }
+  return "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='16' fill='%23F8FAFC'/><rect x='30' y='30' width='40' height='40' rx='6' fill='%2394A3B8'/></svg>";
+}
+
   const products: Product[] = productSpecs.map((p) => {
     const baseIdr = p.curr === 'USD' ? p.buy * 16200 : p.buy;
     return {
       id: p.id,
       sku: p.sku,
       name: p.name,
+      imageUrl: getSeedProductThumbnail(p.sku, p.cat),
       categoryId: p.cat,
       categoryName: p.catName,
       uomCode: p.uom,

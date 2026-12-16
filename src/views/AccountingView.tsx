@@ -491,7 +491,6 @@ export function AccountingView({ erp }: { erp: ErpController }) {
     status: journalStatusFilter,
     journalType: journalTypeFilter,
     periodPreset: jnlPeriod,
-    syncTrigger: state.journalEntries.length,
   });
 
   const filteredCoaRows = useMemo(() => {
@@ -524,7 +523,6 @@ export function AccountingView({ erp }: { erp: ErpController }) {
     ledgerType: invoiceLedgerFilter,
     status: invoiceStatusFilter,
     periodPreset: invPeriod,
-    syncTrigger: state.invoices.length,
   });
 
   const pphSummary = useMemo(

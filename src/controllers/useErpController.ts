@@ -55,7 +55,41 @@ export function useErpController() {
   const [authMode, setAuthMode] = useState<AuthMode>('loading');
   const [supabaseUser, setSupabaseUser] = useState<SupabaseUser | null>(null);
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
-  const [activeModule, setActiveModule] = useState<AppModule>('dashboard');
+  const [activeModule, setActiveModuleState] = useState<AppModule>(() => {
+    try {
+      const saved = window.sessionStorage?.getItem('domestiq_active_module') as AppModule | null;
+      if (
+        saved &&
+        [
+          'dashboard',
+          'master',
+          'catalog',
+          'purchasing',
+          'mrp',
+          'inventory',
+          'sales',
+          'accounting',
+          'reports',
+          'system',
+        ].includes(saved)
+      ) {
+        return saved;
+      }
+    } catch {
+      // ignore
+    }
+    return 'dashboard';
+  });
+
+  const setActiveModule = useCallback((mod: AppModule) => {
+    setActiveModuleState(mod);
+    try {
+      window.sessionStorage?.setItem('domestiq_active_module', mod);
+    } catch {
+      // ignore
+    }
+  }, []);
+
   const [state, setState] = useState<ErpState>(() => createEmptyErpState());
   const [authError, setAuthError] = useState<string | null>(null);
   const [authInfo, setAuthInfo] = useState<string | null>(null);
@@ -63,12 +97,16 @@ export function useErpController() {
   const [seedingDatabase, setSeedingDatabase] = useState(false);
   const [snapshotReadyCompanyId, setSnapshotReadyCompanyId] = useState<string | null>(null);
   const authModeRef = useRef<AuthMode>('loading');
+  const currentUserRef = useRef<UserProfile | null>(null);
+  const supabaseUserRef = useRef<SupabaseUser | null>(null);
   const hydratingSessionRef = useRef<{ uid: string; promise: Promise<boolean> } | null>(null);
   const autoSeededCompaniesRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     authModeRef.current = authMode;
-  }, [authMode]);
+    currentUserRef.current = currentUser;
+    supabaseUserRef.current = supabaseUser;
+  }, [authMode, currentUser, supabaseUser]);
 
   const activeCompanyId = currentUser?.companyId || state.settings.id || '';
 
@@ -79,16 +117,31 @@ export function useErpController() {
 
     const run = (async (): Promise<boolean> => {
       setSupabaseUser(user);
-      setAuthMode((prev) => (prev === 'preview' ? 'preview' : 'loading'));
+
+      const isAlreadyAuthed =
+        authModeRef.current === 'supabase' &&
+        Boolean(currentUserRef.current) &&
+        (currentUserRef.current?.authUserId === user.id || currentUserRef.current?.uid === user.id);
+
+      // Only transition authMode to 'loading' if not already authenticated.
+      // Setting 'loading' while switching tabs unmounts AppShell, destroys active drawers/forms,
+      // and causes the entire web app to restart.
+      if (!isAlreadyAuthed) {
+        setAuthMode((prev) => (prev === 'preview' ? 'preview' : 'loading'));
+      }
+
       try {
         const resolvedEmail = user.email || '';
         if (!resolvedEmail.trim()) {
-          await supabase.auth.signOut();
-          setCurrentUser(null);
-          setSupabaseUser(null);
-          setAuthError('Email akun tidak terbaca dari sesi Supabase Auth. Silakan masuk ulang.');
-          setAuthMode('unauthenticated');
-          return false;
+          if (!isAlreadyAuthed) {
+            await supabase.auth.signOut();
+            setCurrentUser(null);
+            setSupabaseUser(null);
+            setAuthError('Email akun tidak terbaca dari sesi Supabase Auth. Silakan masuk ulang.');
+            setAuthMode('unauthenticated');
+            return false;
+          }
+          return true;
         }
 
         const profile = await ensureAuthenticatedUserProfile(user);
@@ -108,6 +161,12 @@ export function useErpController() {
         setAuthBusy(false);
         return true;
       } catch (err) {
+        // If already authed and a background refresh failed (e.g. transient 4G reconnection on tab focus),
+        // keep the existing valid session intact!
+        if (isAlreadyAuthed) {
+          console.warn('[Domestiq Hub] Background session refresh delayed:', err);
+          return true;
+        }
         const friendly = formatSupabaseAuthErrorMessage(err);
         setAuthError(friendly);
         setCurrentUser(null);
@@ -191,11 +250,28 @@ export function useErpController() {
 
     void initSession();
 
-    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: authListener } = supabase.auth.onAuthStateChange(async (event, session) => {
       if (cancelled || authModeRef.current === 'preview') return;
       if (session?.user) {
         void hydrateSupabaseSession(session.user);
+      } else if (event === 'SIGNED_OUT') {
+        setSupabaseUser(null);
+        setCurrentUser(null);
+        setAuthMode('unauthenticated');
       } else {
+        // Tab focus or token exchange may emit an intermediate null session while evaluating.
+        // Confirm with getSession() before tearing down the user's active session!
+        if (authModeRef.current === 'supabase' && currentUserRef.current) {
+          try {
+            const { data } = await supabase.auth.getSession();
+            if (data.session?.user) {
+              void hydrateSupabaseSession(data.session.user);
+              return;
+            }
+          } catch {
+            return;
+          }
+        }
         setSupabaseUser(null);
         setCurrentUser(null);
         setAuthMode('unauthenticated');
@@ -216,10 +292,16 @@ export function useErpController() {
     }
     const companyId = currentUser.companyId;
     setSnapshotReadyCompanyId(null);
-    setState((prev) => ({
-      ...createEmptyErpState(),
-      settings: { ...prev.settings, id: companyId },
-    }));
+    setState((prev) => {
+      // Preserve existing loaded ERP state across tab refocus or token refreshes
+      if (prev.settings.id === companyId && prev.products.length > 0) {
+        return prev;
+      }
+      return {
+        ...createEmptyErpState(),
+        settings: { ...prev.settings, id: companyId },
+      };
+    });
     const includeUsers =
       currentUser.role === 'Direktur' || currentUser.role === 'Manager';
     const unsub = subscribeErpCollections(

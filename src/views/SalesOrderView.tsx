@@ -17,6 +17,7 @@ import type {
 } from '../features/sales/components/salesShared';
 import { useBulkSelection } from '../hooks/useBulkSelection';
 import { useServerPaginatedCollection } from '../hooks/useServerPaginatedCollection';
+import { pickFresherRecordById } from '../lib/erpMutationBus';
 import { useI18n } from '../lib/i18n';
 import { useUiPreferences } from '../lib/uiPreferences';
 import { filterByPeriodPreset, type TablePeriodPreset } from '../models/erpUpgrades';
@@ -221,7 +222,6 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
     search: soSearch,
     status: soStatusFilter,
     periodPreset: soPeriod,
-    syncTrigger: state.salesOrders.length,
   });
 
   const filteredQts = useMemo(
@@ -236,7 +236,6 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
     page: qtPage,
     pageSize: qtPageSize,
     periodPreset: qtPeriod,
-    syncTrigger: state.salesQuotations.length,
   });
 
   useEffect(() => {
@@ -504,7 +503,11 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
     toast.success(`${selectedRets.length} Retur Penjualan diekspor ke CSV.`);
   };
 
-  const selectedSo: SalesOrder | undefined = state.salesOrders.find((s) => s.id === selectedSoId);
+  const selectedSo: SalesOrder | undefined = pickFresherRecordById(
+    selectedSoId,
+    state.salesOrders,
+    pagedSos.items
+  );
 
   const companyIsPkp = isCompanyPkp(state.settings);
   const effectiveTaxRate = getEffectiveTaxRatePercent(state.settings);

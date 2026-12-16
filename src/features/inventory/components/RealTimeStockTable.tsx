@@ -4,6 +4,7 @@ import {
   ArrowUpDown,
   Download,
   FileSpreadsheet,
+  Package,
   PackageSearch,
   QrCode,
   RotateCcw,
@@ -11,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import type { Dispatch, SetStateAction } from 'react';
+import { getCatalogMonogram } from '../../../models/catalogModel';
 import { BulkActionBar, SelectCheckbox } from '../../../components/ui/BulkActions';
 import {
   DensityToggleButton,
@@ -417,15 +419,55 @@ export function RealTimeStockTable({
                 >
                   <CardContent className="p-4 space-y-3 text-xs">
                     <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-start gap-2 min-w-0">
+                      <div className="flex items-start gap-2.5 min-w-0">
                         <SelectCheckbox
                           checked={stockSelection.isSelected(p.id)}
                           onChange={() => stockSelection.toggleOne(p.id)}
                           ariaLabel={`Pilih stok ${p.name}`}
-                          className="mt-0.5"
+                          className="mt-1"
                         />
+                        <button
+                          type="button"
+                          onClick={() => onOpenDetailDrawer({ entityType: 'product', id: p.id })}
+                          aria-label={`Buka detail ${p.name}`}
+                          className="h-11 w-11 rounded-lg shrink-0 overflow-hidden border border-slate-200 bg-[#F8FAFC] flex items-center justify-center group/mthumb hover:border-[#1B5E99] cursor-pointer"
+                        >
+                          {p.imageUrl || p.galleryImages?.[0] ? (
+                            <img
+                              src={p.imageUrl || p.galleryImages?.[0]}
+                              alt={p.name}
+                              referrerPolicy="no-referrer"
+                              loading="lazy"
+                              className="h-full w-full object-cover transition-transform duration-150 group-hover/mthumb:scale-105"
+                              onError={(e) => {
+                                (e.currentTarget as HTMLElement).style.display = 'none';
+                                const fallback = e.currentTarget.parentElement?.querySelector('.stock-thumb-fallback-m') as HTMLElement | null;
+                                if (fallback) fallback.style.display = 'flex';
+                              }}
+                            />
+                          ) : null}
+                          <div
+                            className={cn(
+                              'stock-thumb-fallback-m h-full w-full flex flex-col items-center justify-center',
+                              p.imageUrl || p.galleryImages?.[0] ? 'hidden' : 'flex'
+                            )}
+                          >
+                            <span className="text-[10px] font-bold text-[#1B5E99] tracking-tight">
+                              {getCatalogMonogram(p.name)}
+                            </span>
+                            <span className="text-[8px] font-mono text-slate-400">
+                              {p.uomCode}
+                            </span>
+                          </div>
+                        </button>
                         <div className="min-w-0">
-                          <div className="font-semibold text-[#0B1B3A]">{p.name}</div>
+                          <button
+                            type="button"
+                            onClick={() => onOpenDetailDrawer({ entityType: 'product', id: p.id })}
+                            className="font-semibold text-[#0B1B3A] text-left hover:text-[#1B5E99] hover:underline cursor-pointer block truncate max-w-[190px] sm:max-w-[260px]"
+                          >
+                            {p.name}
+                          </button>
                           <div className="text-[11px] font-mono text-slate-500">
                             {p.sku} · {p.uomCode}
                             {p.brand ? ` · ${p.brand}` : ''}
@@ -648,13 +690,65 @@ export function RealTimeStockTable({
                           />
                         </td>
                         <td className="py-2.5 px-4">
-                          <div className="font-medium text-slate-900">{p.name}</div>
-                          <div className="text-[11px] font-mono text-slate-500">
-                            {p.sku} · {p.uomCode}
-                            {p.brand ? ` · ${p.brand}` : ''} ·{' '}
-                            <span className="text-[#154C7E] font-semibold">
-                              {(p.valuationMethod || 'MOVING_AVERAGE') === 'FIFO' ? 'FIFO' : 'AVG'}
-                            </span>
+                          <div className="flex items-center gap-3">
+                            <button
+                              type="button"
+                              onClick={() => onOpenDetailDrawer({ entityType: 'product', id: p.id })}
+                              aria-label={`Buka detail ${p.name}`}
+                              className="relative h-10 w-10 sm:h-11 sm:w-11 rounded-lg shrink-0 overflow-hidden border border-slate-200 bg-[#F8FAFC] flex items-center justify-center group/thumb hover:border-[#1B5E99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B5E99] cursor-pointer"
+                            >
+                              {p.imageUrl || p.galleryImages?.[0] ? (
+                                <img
+                                  src={p.imageUrl || p.galleryImages?.[0]}
+                                  alt={p.name}
+                                  referrerPolicy="no-referrer"
+                                  loading="lazy"
+                                  className="h-full w-full object-cover transition-transform duration-150 group-hover/thumb:scale-105"
+                                  onError={(e) => {
+                                    (e.currentTarget as HTMLElement).style.display = 'none';
+                                    const fallback = e.currentTarget.parentElement?.querySelector('.stock-thumb-fallback') as HTMLElement | null;
+                                    if (fallback) fallback.style.display = 'flex';
+                                  }}
+                                />
+                              ) : null}
+                              <div
+                                className={cn(
+                                  'stock-thumb-fallback h-full w-full flex flex-col items-center justify-center',
+                                  p.imageUrl || p.galleryImages?.[0] ? 'hidden' : 'flex'
+                                )}
+                              >
+                                <span className="text-[10px] font-bold text-[#1B5E99] tracking-tight">
+                                  {getCatalogMonogram(p.name)}
+                                </span>
+                                <span className="text-[8px] font-mono text-slate-400">
+                                  {p.uomCode}
+                                </span>
+                              </div>
+                            </button>
+                            <div className="min-w-0">
+                              <button
+                                type="button"
+                                onClick={() => onOpenDetailDrawer({ entityType: 'product', id: p.id })}
+                                className="font-medium text-slate-900 hover:text-[#1B5E99] hover:underline text-left block truncate max-w-[280px] lg:max-w-[340px] cursor-pointer"
+                              >
+                                {p.name}
+                              </button>
+                              <div className="text-[11px] font-mono text-slate-500 flex items-center gap-1.5 flex-wrap">
+                                <span>{p.sku}</span>
+                                <span>·</span>
+                                <span>{p.uomCode}</span>
+                                {p.brand && (
+                                  <>
+                                    <span>·</span>
+                                    <span className="text-slate-700 font-sans">{p.brand}</span>
+                                  </>
+                                )}
+                                <span>·</span>
+                                <span className="text-[#154C7E] font-semibold">
+                                  {(p.valuationMethod || 'MOVING_AVERAGE') === 'FIFO' ? 'FIFO' : 'AVG'}
+                                </span>
+                              </div>
+                            </div>
                           </div>
                         </td>
                         {visibleWarehouses.map((w) => (

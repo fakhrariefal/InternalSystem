@@ -379,7 +379,6 @@ export function InventoryView({ erp }: { erp: ErpController }) {
     page: movPage,
     pageSize: movPageSize,
     periodPreset: movPeriod,
-    syncTrigger: state.stockMovements.length,
   });
 
   const pagedBatches = useServerPaginatedCollection({
@@ -389,7 +388,6 @@ export function InventoryView({ erp }: { erp: ErpController }) {
     localItems: state.inventoryBatches,
     page: batchPage,
     pageSize: batchPageSize,
-    syncTrigger: state.inventoryBatches.length,
   });
 
   useEffect(() => {

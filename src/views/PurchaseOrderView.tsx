@@ -16,6 +16,7 @@ import type {
 } from '../features/purchasing/components/purchasingShared';
 import { useBulkSelection } from '../hooks/useBulkSelection';
 import { useServerPaginatedCollection } from '../hooks/useServerPaginatedCollection';
+import { pickFresherRecordById } from '../lib/erpMutationBus';
 import { useI18n } from '../lib/i18n';
 import { useUiPreferences } from '../lib/uiPreferences';
 import { filterByPeriodPreset, type TablePeriodPreset } from '../models/erpUpgrades';
@@ -171,10 +172,6 @@ export function PurchaseOrderView({ erp }: { erp: ErpController }) {
   const [retReason, setRetReason] = useState('');
   const [retQtys, setRetQtys] = useState<Record<string, string>>({});
 
-  const selectedPo: PurchaseOrder | undefined = state.purchaseOrders.find(
-    (p) => p.id === selectedPoId
-  );
-
   const filteredPos = useMemo(() => {
     const q = poSearch.trim().toLowerCase();
     return state.purchaseOrders.filter((p) => {
@@ -200,8 +197,13 @@ export function PurchaseOrderView({ erp }: { erp: ErpController }) {
     search: poSearch,
     status: statusFilter,
     periodPreset,
-    syncTrigger: state.purchaseOrders.length,
   });
+
+  const selectedPo: PurchaseOrder | undefined = pickFresherRecordById(
+    selectedPoId,
+    state.purchaseOrders,
+    pagedPos.items
+  );
 
   useEffect(() => {
     setPoPage(1);

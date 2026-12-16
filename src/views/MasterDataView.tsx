@@ -160,7 +160,6 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
     page: prodPage,
     pageSize: prodPageSize,
     search,
-    syncTrigger: state.products.length,
   });
   const supPagination = useServerPaginatedCollection({
     authMode,
@@ -170,7 +169,6 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
     page: supPage,
     pageSize: supPageSize,
     search,
-    syncTrigger: state.suppliers.length,
   });
   const cusPagination = useServerPaginatedCollection({
     authMode,
@@ -180,7 +178,6 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
     page: cusPage,
     pageSize: cusPageSize,
     search,
-    syncTrigger: state.customers.length,
   });
 
   const productSelection = useBulkSelection(prodPagination.items.map((p) => p.id));
