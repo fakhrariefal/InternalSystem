@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildBulkRfqCompactEmailMessage,
   buildBulkRfqEmailHtml,
   buildBulkRfqEmailMessage,
   buildBulkRfqEmailSubject,
+  buildBulkRfqGmailComposeUrl,
   buildBulkRfqMailtoUrl,
   buildBulkRfqWhatsappMessage,
   buildBulkRfqWhatsappUrl,
@@ -779,4 +781,28 @@ test('formal B2B email RFQ builders generate structured subject, plain text, HTM
   });
   assert.ok(cappedMailto.length < 2400);
   assert.ok(cappedMailto.includes(encodeURIComponent('Salin Email')));
+
+  const nineItems = Array.from({ length: 9 }, (_, i) => ({
+    name: `Produk Proyek ${i + 1}`,
+    brand: 'ENZO',
+    sku: `PRD-00${i + 1}`,
+    unitLabel: 'PCS',
+    qty: 1,
+  }));
+  const compactNineBody = buildBulkRfqCompactEmailMessage({ ...emailParams, items: nineItems });
+  assert.ok(compactNineBody.includes('9. Produk Proyek 9 [PRD-009] - Qty: 1 PCS'));
+  const nineMailto = buildBulkRfqMailtoUrl({
+    toEmail: 'sales@domestiqhub.co.id',
+    subject,
+    body: compactNineBody,
+  });
+  assert.ok(nineMailto.includes(encodeURIComponent('9. Produk Proyek 9')));
+
+  const gmailUrl = buildBulkRfqGmailComposeUrl({
+    toEmail: 'sales@domestiqhub.co.id',
+    subject,
+    body: plainBody,
+  });
+  assert.ok(gmailUrl.startsWith('https://mail.google.com/mail/?view=cm&fs=1&to='));
+  assert.ok(gmailUrl.includes('%0A'));
 });

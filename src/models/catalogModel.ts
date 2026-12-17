@@ -1299,6 +1299,90 @@ export function buildBulkRfqEmailHtml(params: BulkRfqEmailParams): string {
 </div>`;
 }
 
+export function buildBulkRfqCompactEmailMessage(params: BulkRfqEmailParams): string {
+  const {
+    refCode,
+    submittedAt,
+    recipientCompany,
+    sender,
+    items,
+    customItems = [],
+  } = params;
+  const totalCount = items.length + customItems.length;
+  const totalUnits = getTotalSelectionUnits(
+    items.map((it) => ({ qty: sanitizeCatalogQty(it.qty, 1) })),
+    customItems
+  );
+  const cleanName = (sender.name || '').trim();
+  const cleanCompany = (sender.companyName || '').trim();
+  const cleanWhatsapp = (sender.whatsapp || '').trim();
+  const cleanEmail = (sender.email || '').trim();
+  const cleanNotes = (sender.notes || '').trim();
+  const dateDisplay =
+    (submittedAt || '').trim() ||
+    new Date().toLocaleDateString('id-ID', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
+
+  const lines: string[] = [
+    `Kepada Yth. Tim Sales & Procurement ${recipientCompany},`,
+    '',
+    `Dengan hormat, mohon penawaran harga resmi untuk kebutuhan berikut:`,
+    refCode?.trim()
+      ? `Ref: ${refCode.trim()} | Tanggal: ${dateDisplay} | Total: ${totalCount} Item (${totalUnits} Qty)`
+      : `Tanggal: ${dateDisplay} | Total: ${totalCount} Item (${totalUnits} Qty)`,
+  ];
+
+  const maxNameLen = totalCount > 5 ? 52 : 78;
+
+  if (items.length > 0) {
+    lines.push('', 'DAFTAR PRODUK KATALOG:');
+    items.forEach((item, idx) => {
+      const qtyNum = sanitizeCatalogQty(item.qty, 1);
+      const unitStr = (item.unitLabel || 'Unit').trim();
+      const meta = totalCount > 5
+        ? [item.sku || item.brand, item.variantLabel].filter(Boolean).join(' / ')
+        : [item.brand, item.sku, item.variantLabel].filter(Boolean).join(' / ');
+      const shortName =
+        item.name.length > maxNameLen
+          ? `${item.name.slice(0, maxNameLen - 3).trim()}...`
+          : item.name;
+      lines.push(
+        `${idx + 1}. ${shortName}${meta ? ` [${meta}]` : ''} - Qty: ${qtyNum} ${unitStr}`
+      );
+    });
+  }
+
+  if (customItems.length > 0) {
+    lines.push('', 'BARANG KHUSUS / DI LUAR KATALOG:');
+    customItems.forEach((custom, idx) => {
+      const qtyNum = sanitizeCatalogQty(custom.qty, 1);
+      const unitStr = (custom.unitLabel || 'Unit').trim();
+      const noteSuffix = custom.notes?.trim() ? ` (${custom.notes.trim()})` : '';
+      lines.push(`${idx + 1}. ${custom.name}${noteSuffix} - Qty: ${qtyNum} ${unitStr}`);
+    });
+  }
+
+  if (cleanNotes) {
+    lines.push('', `Catatan: ${cleanNotes}`);
+  }
+
+  lines.push('', 'Hormat kami,');
+  if (cleanName || cleanCompany) {
+    lines.push([cleanName, cleanCompany].filter(Boolean).join(' - '));
+  }
+  const contacts = [cleanWhatsapp ? `WA: ${cleanWhatsapp}` : '', cleanEmail ? `Email: ${cleanEmail}` : '']
+    .filter(Boolean)
+    .join(' | ');
+  if (contacts) {
+    lines.push(contacts);
+  }
+
+  return lines.join('\n');
+}
+
 export function buildBulkRfqMailtoUrl(params: {
   toEmail?: string;
   subject: string;
@@ -1307,16 +1391,44 @@ export function buildBulkRfqMailtoUrl(params: {
   const email = (params.toEmail || '').trim() || 'sales@domestiqhub.co.id';
   const normalizedBody = params.body.replace(/\r?\n/g, '\r\n');
   let encodedBody = encodeURIComponent(normalizedBody);
-  const maxBodyEncodedLength = 1850;
+  const maxBodyEncodedLength = 2100;
   if (encodedBody.length > maxBodyEncodedLength) {
     const truncatedNotice = encodeURIComponent(
-      '\r\n\r\n[Daftar terlalu panjang untuk tautan mailto — gunakan tombol "Salin Email" di e-katalog untuk menempel seluruh tabel produk dengan lengkap.]'
+      '\r\n\r\n[Sebagian daftar dipersingkat untuk tautan mailto — gunakan tombol "Salin Email" di e-katalog untuk menempel tabel lengkap.]'
     );
     const sliceLen = Math.max(200, maxBodyEncodedLength - truncatedNotice.length);
     let safeSlice = encodedBody.slice(0, sliceLen);
-    // Avoid cutting inside a percent-encoded sequence like %0D or %E2%80%94
+    // Avoid cutting inside a percent-encoded sequence or mid-line
     safeSlice = safeSlice.replace(/%[0-9A-Fa-f]{0,2}$/, '');
+    const lastLineBreak = safeSlice.lastIndexOf('%0D%0A');
+    if (lastLineBreak > 180) {
+      safeSlice = safeSlice.slice(0, lastLineBreak);
+    }
     encodedBody = `${safeSlice}${truncatedNotice}`;
   }
   return `mailto:${email}?subject=${encodeURIComponent(params.subject)}&body=${encodedBody}`;
+}
+
+export function buildBulkRfqGmailComposeUrl(params: {
+  toEmail?: string;
+  subject: string;
+  body: string;
+}): string {
+  const email = (params.toEmail || '').trim() || 'sales@domestiqhub.co.id';
+  const normalizedBody = params.body.replace(/\r\n/g, '\n');
+  let encodedBody = encodeURIComponent(normalizedBody);
+  const maxBodyEncodedLength = 5000;
+  if (encodedBody.length > maxBodyEncodedLength) {
+    const truncatedNotice = encodeURIComponent(
+      '\n\n[Sebagian daftar dipersingkat — gunakan "Salin Email" di e-katalog untuk tabel lengkap.]'
+    );
+    const sliceLen = Math.max(300, maxBodyEncodedLength - truncatedNotice.length);
+    let safeSlice = encodedBody.slice(0, sliceLen).replace(/%[0-9A-Fa-f]{0,2}$/, '');
+    const lastLineBreak = safeSlice.lastIndexOf('%0A');
+    if (lastLineBreak > 300) {
+      safeSlice = safeSlice.slice(0, lastLineBreak);
+    }
+    encodedBody = `${safeSlice}${truncatedNotice}`;
+  }
+  return `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(email)}&su=${encodeURIComponent(params.subject)}&body=${encodedBody}`;
 }

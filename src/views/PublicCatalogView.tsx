@@ -36,6 +36,7 @@ import {
 import { Button, Input, NativeSelect } from '../components/ui/primitives';
 import { cn } from '../lib/utils';
 import {
+  buildBulkRfqCompactEmailMessage,
   buildBulkRfqEmailMessage,
   buildBulkRfqEmailSubject,
   buildBulkRfqMailtoUrl,
@@ -704,7 +705,7 @@ export function PublicCatalogView({
       senderName: quoteName,
       totalCount: totalSelectedCount,
     });
-    const body = buildBulkRfqEmailMessage({
+    const emailParams = {
       refCode: submittedQuote?.refCode,
       submittedAt: submittedQuote?.submittedAt,
       recipientCompany: company.companyName,
@@ -718,7 +719,11 @@ export function PublicCatalogView({
       },
       items: emailItems,
       customItems,
-    });
+    };
+    const body =
+      emailItems.length + customItems.length > 4
+        ? buildBulkRfqCompactEmailMessage(emailParams)
+        : buildBulkRfqEmailMessage(emailParams);
     return buildBulkRfqMailtoUrl({
       toEmail: company.email || 'sales@domestiqhub.co.id',
       subject,

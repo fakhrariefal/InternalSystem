@@ -2,6 +2,7 @@ import {
   CheckCircle2,
   Copy,
   Download,
+  ExternalLink,
   Mail,
   MessageCircle,
   PackagePlus,
@@ -13,9 +14,11 @@ import React, { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { cn } from '../../lib/utils';
 import {
+  buildBulkRfqCompactEmailMessage,
   buildBulkRfqEmailHtml,
   buildBulkRfqEmailMessage,
   buildBulkRfqEmailSubject,
+  buildBulkRfqGmailComposeUrl,
   buildBulkRfqMailtoUrl,
   buildBulkRfqWhatsappMessage,
   buildBulkRfqWhatsappUrl,
@@ -263,13 +266,25 @@ export function CatalogBulkRfqDrawer({
               totalCount: submittedCount,
             });
             const emailPlainBody = buildBulkRfqEmailMessage(emailParams);
+            const emailCompactMailtoBody =
+              submittedCount > 4
+                ? buildBulkRfqCompactEmailMessage(emailParams)
+                : emailPlainBody;
             const emailHtmlBody = buildBulkRfqEmailHtml(emailParams);
             const mailtoUrl =
               buildBulkRfqMailtoUrl({
                 toEmail: recipientEmail,
                 subject: emailSubject,
-                body: emailPlainBody,
+                body: emailCompactMailtoBody,
               }) || selectionInquiryMailto;
+            const gmailComposeUrl = buildBulkRfqGmailComposeUrl({
+              toEmail: recipientEmail,
+              subject: emailSubject,
+              body:
+                submittedCount > 12
+                  ? buildBulkRfqCompactEmailMessage(emailParams)
+                  : emailPlainBody,
+            });
 
             const copyPlainFallback = (text: string): boolean => {
               try {
@@ -305,7 +320,7 @@ export function CatalogBulkRfqDrawer({
               }
             };
 
-            const handleCopyFormattedEmail = async () => {
+            const handleCopyFormattedEmail = async (opts?: { silent?: boolean }) => {
               const fallbackPlain = `Subjek: ${emailSubject}\n\n${emailPlainBody}`;
               try {
                 if (
@@ -320,10 +335,12 @@ export function CatalogBulkRfqDrawer({
                       'text/plain': textBlob,
                     }),
                   ]);
-                  toast.success(
-                    'Format email penawaran disalin. Tempel langsung di Gmail atau Outlook.'
-                  );
-                  return;
+                  if (!opts?.silent) {
+                    toast.success(
+                      'Format email penawaran disalin. Tempel langsung di Gmail atau Outlook.'
+                    );
+                  }
+                  return true;
                 }
               } catch {
                 // fallback to writeText below
@@ -331,24 +348,31 @@ export function CatalogBulkRfqDrawer({
               try {
                 if (navigator.clipboard?.writeText) {
                   await navigator.clipboard.writeText(fallbackPlain);
-                  toast.success('Format email penawaran disalin ke clipboard.');
-                  return;
+                  if (!opts?.silent) {
+                    toast.success('Format email penawaran disalin ke clipboard.');
+                  }
+                  return true;
                 }
               } catch {
                 // fallback to execCommand below
               }
               if (copyPlainFallback(fallbackPlain)) {
-                toast.success('Format email penawaran disalin ke clipboard.');
-              } else {
+                if (!opts?.silent) {
+                  toast.success('Format email penawaran disalin ke clipboard.');
+                }
+                return true;
+              }
+              if (!opts?.silent) {
                 toast.error('Tidak dapat mengakses clipboard browser. Silakan salin manual.');
               }
+              return false;
             };
 
             return (
               <div className="flex-1 flex flex-col overflow-hidden">
-                <div className="px-4 sm:px-5 pt-3 pb-2 border-b border-slate-200 bg-[#F8FAFC] flex items-center justify-between gap-2 shrink-0">
+                <div className="px-4 sm:px-5 pt-3 pb-2 border-b border-slate-200 bg-[#F8FAFC] flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 shrink-0">
                   <div
-                    className="inline-flex items-center p-0.5 rounded-lg border border-slate-200 bg-slate-100 text-xs"
+                    className="inline-flex items-center p-0.5 rounded-lg border border-slate-200 bg-slate-100 text-[11px] sm:text-xs"
                     role="tablist"
                     aria-label="Pilih tampilan ringkasan penawaran"
                   >
@@ -358,7 +382,7 @@ export function CatalogBulkRfqDrawer({
                       aria-selected={postSubmitTab === 'summary'}
                       onClick={() => setPostSubmitTab('summary')}
                       className={cn(
-                        'px-3 py-1.5 rounded-md font-semibold transition-colors cursor-pointer whitespace-nowrap',
+                        'px-2.5 sm:px-3 py-1.5 rounded-md font-semibold transition-colors cursor-pointer whitespace-nowrap',
                         postSubmitTab === 'summary'
                           ? 'bg-white text-[#0B1B3A] shadow-xs'
                           : 'text-slate-600 hover:text-[#0B1B3A]'
@@ -373,7 +397,7 @@ export function CatalogBulkRfqDrawer({
                       data-testid="rfq-tab-email-preview"
                       onClick={() => setPostSubmitTab('email')}
                       className={cn(
-                        'px-3 py-1.5 rounded-md font-semibold transition-colors cursor-pointer whitespace-nowrap',
+                        'px-2.5 sm:px-3 py-1.5 rounded-md font-semibold transition-colors cursor-pointer whitespace-nowrap',
                         postSubmitTab === 'email'
                           ? 'bg-white text-[#0B1B3A] shadow-xs'
                           : 'text-slate-600 hover:text-[#0B1B3A]'
@@ -382,7 +406,7 @@ export function CatalogBulkRfqDrawer({
                       Pratinjau Email
                     </button>
                   </div>
-                  <span className="text-[11px] font-mono font-semibold text-slate-500 tabular-nums">
+                  <span className="text-[10.5px] sm:text-[11px] font-mono font-semibold text-slate-500 tabular-nums whitespace-nowrap shrink-0">
                     {submittedQuote.refCode}
                   </span>
                 </div>
@@ -650,6 +674,12 @@ export function CatalogBulkRfqDrawer({
                     <a
                       href={mailtoUrl}
                       data-testid="rfq-send-email"
+                      onClick={() => {
+                        void handleCopyFormattedEmail({ silent: true });
+                        toast.success(
+                          'Aplikasi email dibuka. Format tabel rapi juga otomatis disalin (tinggal Tempel jika app menggabung baris).'
+                        );
+                      }}
                       className="min-h-[42px] px-4 py-2 rounded-lg bg-[#0B1B3A] hover:bg-[#152C57] text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors shadow-xs whitespace-nowrap"
                     >
                       <Mail className="h-4 w-4 shrink-0 text-[#D9AA32]" />
@@ -680,6 +710,19 @@ export function CatalogBulkRfqDrawer({
                         <Copy className="h-3.5 w-3.5" />
                         <span>Salin Email</span>
                       </Button>
+                      <a
+                        href={gmailComposeUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        data-testid="rfq-open-gmail"
+                        onClick={() => {
+                          void handleCopyFormattedEmail({ silent: true });
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 px-2.5 h-8 text-xs font-medium text-slate-700 whitespace-nowrap transition-colors"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5 text-[#1B5E99]" />
+                        <span>Gmail Web</span>
+                      </a>
                       {submittedCount > 0 && (
                         <Button
                           type="button"
@@ -699,6 +742,9 @@ export function CatalogBulkRfqDrawer({
                       Kembali ke Katalog
                     </Button>
                   </div>
+                  <p className="text-[10.5px] leading-snug text-slate-500">
+                    Tips Gmail iOS: Jika aplikasi Gmail di HP menggabungkan baris otomatis, cukup ketuk <strong className="text-slate-700">Salin Email</strong> lalu <strong className="text-slate-700">Tempel (Paste)</strong> agar tabel penawaran tampil utuh.
+                  </p>
                 </div>
               </div>
             );
