@@ -370,10 +370,10 @@ export function MrpWizardView({ erp }: { erp: ErpController }) {
       {/* Header & Wizard Stepper */}
       <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3">
         <div className="space-y-1 min-w-0">
-          <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-[#0B1B3A]">
+          <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-[#0B1B3A] dark:text-slate-100">
             {tr('MRP Wizard (Perencanaan Kebutuhan Material)', 'MRP Wizard (Material Requirements Planning)')}
           </h2>
-          <p className="text-xs sm:text-sm text-slate-600">
+          <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
             {tr(
               'Analisis otomatis kebutuhan pembelian berdasarkan stok gudang, Open PO/SO, Safety Stock, Lead Time & MOQ supplier.',
               'Automated procurement planning based on on-hand inventory, Open PO/SO, Safety Stock, Supplier Lead Time & MOQ.'
@@ -407,10 +407,10 @@ export function MrpWizardView({ erp }: { erp: ErpController }) {
                 className={cn(
                   'px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed',
                   isActive
-                    ? 'bg-[#0B1B3A] text-white border-[#0B1B3A] shadow-xs'
+                    ? 'bg-[#0B1B3A] dark:bg-sky-500 text-white border-[#0B1B3A] dark:border-sky-500 shadow-xs'
                     : isReachable
-                      ? 'bg-white text-[#0B1B3A] border-slate-200 hover:bg-[#EBF3FA]'
-                      : 'bg-slate-50 text-slate-400 border-slate-200'
+                      ? 'bg-white dark:bg-[#111827] text-[#0B1B3A] dark:text-slate-100 border-slate-200 dark:border-white/[0.08] hover:bg-[#EBF3FA] dark:hover:bg-sky-500/20'
+                      : 'bg-slate-50 dark:bg-white/[0.03] text-slate-400 dark:text-slate-500 border-slate-200 dark:border-white/[0.08]'
                 )}
               >
                 {tr(item.idLabel, item.enLabel)}
@@ -426,40 +426,40 @@ export function MrpWizardView({ erp }: { erp: ErpController }) {
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             <Card>
               <CardContent className="p-4">
-                <div className="text-xs font-medium text-slate-500">
+                <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
                   {tr('SKU Fisik Aktif', 'Active Physical SKUs')}
                 </div>
-                <div className="mt-1 text-2xl font-bold text-[#0B1B3A] tabular-nums">
+                <div className="mt-1 text-2xl font-bold text-[#0B1B3A] dark:text-slate-100 tabular-nums">
                   {snapshotSummary.skuCount}
                 </div>
               </CardContent>
             </Card>
             <Card>
               <CardContent className="p-4">
-                <div className="text-xs font-medium text-slate-500">
+                <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
                   {tr('Total On-Hand Saat Ini', 'Current On-Hand Stock')}
                 </div>
-                <div className="mt-1 text-2xl font-bold text-[#0B1B3A] tabular-nums">
+                <div className="mt-1 text-2xl font-bold text-[#0B1B3A] dark:text-slate-100 tabular-nums">
                   {snapshotSummary.totalOnHand.toLocaleString('id-ID')}
                 </div>
               </CardContent>
             </Card>
             <Card>
               <CardContent className="p-4">
-                <div className="text-xs font-medium text-slate-500">
+                <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
                   {tr('PO Terbuka (Supply)', 'Open POs (Supply)')}
                 </div>
-                <div className="mt-1 text-2xl font-bold text-[#1B5E99] tabular-nums">
+                <div className="mt-1 text-2xl font-bold text-[#1B5E99] dark:text-sky-400 tabular-nums">
                   {snapshotSummary.openPoCount}
                 </div>
               </CardContent>
             </Card>
             <Card>
               <CardContent className="p-4">
-                <div className="text-xs font-medium text-slate-500">
+                <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
                   {tr('SO Terbuka (Demand)', 'Open SOs (Demand)')}
                 </div>
-                <div className="mt-1 text-2xl font-bold text-[#8F670D] tabular-nums">
+                <div className="mt-1 text-2xl font-bold text-[#8F670D] dark:text-amber-300 tabular-nums">
                   {snapshotSummary.openSoCount}
                 </div>
               </CardContent>
@@ -469,7 +469,7 @@ export function MrpWizardView({ erp }: { erp: ErpController }) {
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
-                <CalendarClock className="h-4 w-4 text-[#1B5E99]" />
+                <CalendarClock className="h-4 w-4 text-[#1B5E99] dark:text-sky-400" />
                 {tr('Langkah 1: Konfigurasi Horizon Perencanaan & Cakupan Gudang', 'Step 1: Planning Horizon & Warehouse Scope')}
               </CardTitle>
             </CardHeader>
@@ -498,7 +498,7 @@ export function MrpWizardView({ erp }: { erp: ErpController }) {
                             'px-2.5 py-1 rounded-md text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap',
                             activePreset
                               ? 'bg-[#1B5E99] text-white border-[#1B5E99]'
-                              : 'bg-white text-slate-700 border-slate-200 hover:bg-[#EBF3FA]'
+                              : 'bg-white dark:bg-[#111827] text-slate-700 dark:text-slate-300 border-slate-200 dark:border-white/[0.08] hover:bg-[#EBF3FA] dark:hover:bg-sky-500/20'
                           )}
                         >
                           +{days} {tr('Hari', 'Days')}
@@ -526,7 +526,7 @@ export function MrpWizardView({ erp }: { erp: ErpController }) {
                       </option>
                     ))}
                   </NativeSelect>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
                     {tr(
                       'Analisis per gudang mendeteksi defisit stok spesifik gudang regional walaupun stok pusat mencukupi.',
                       'Single-warehouse analysis detects regional warehouse deficits even if central stock is positive.'
@@ -538,20 +538,20 @@ export function MrpWizardView({ erp }: { erp: ErpController }) {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
                 <label
                   htmlFor="mrp-include-draft"
-                  className="flex items-start gap-3 p-3.5 rounded-lg border border-slate-200 bg-slate-50/70 hover:bg-white transition-colors cursor-pointer"
+                  className="flex items-start gap-3 p-3.5 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-slate-50/70 dark:bg-white/[0.03] hover:bg-white dark:hover:bg-white/[0.08] transition-colors cursor-pointer"
                 >
                   <input
                     id="mrp-include-draft"
                     type="checkbox"
                     checked={includeDraftOrders}
                     onChange={(e) => setIncludeDraftOrders(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#1B5E99] focus:ring-[#1B5E99]"
+                    className="mt-0.5 h-4 w-4 rounded border-slate-300 dark:border-white/[0.14] text-[#1B5E99] dark:text-sky-400 focus:ring-[#1B5E99]"
                   />
                   <span className="space-y-0.5">
-                    <span className="block text-sm font-semibold text-[#0B1B3A]">
+                    <span className="block text-sm font-semibold text-[#0B1B3A] dark:text-slate-100">
                       {tr('Sertakan PO & SO berstatus Draft', 'Include Draft Purchase & Sales Orders')}
                     </span>
-                    <span className="block text-xs text-slate-500">
+                    <span className="block text-xs text-slate-500 dark:text-slate-400">
                       {tr(
                         'Memperhitungkan dokumen Draft sebagai rencana pasokan/permintaan berjalan.',
                         'Include Draft documents as planned supply and demand signals.'
@@ -562,20 +562,20 @@ export function MrpWizardView({ erp }: { erp: ErpController }) {
 
                 <label
                   htmlFor="mrp-only-shortage"
-                  className="flex items-start gap-3 p-3.5 rounded-lg border border-slate-200 bg-slate-50/70 hover:bg-white transition-colors cursor-pointer"
+                  className="flex items-start gap-3 p-3.5 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-slate-50/70 dark:bg-white/[0.03] hover:bg-white dark:hover:bg-white/[0.08] transition-colors cursor-pointer"
                 >
                   <input
                     id="mrp-only-shortage"
                     type="checkbox"
                     checked={onlyShortage}
                     onChange={(e) => setOnlyShortage(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#1B5E99] focus:ring-[#1B5E99]"
+                    className="mt-0.5 h-4 w-4 rounded border-slate-300 dark:border-white/[0.14] text-[#1B5E99] dark:text-sky-400 focus:ring-[#1B5E99]"
                   />
                   <span className="space-y-0.5">
-                    <span className="block text-sm font-semibold text-[#0B1B3A]">
+                    <span className="block text-sm font-semibold text-[#0B1B3A] dark:text-slate-100">
                       {tr('Tampilkan hanya item perlu beli', 'Show shortage SKUs only')}
                     </span>
-                    <span className="block text-xs text-slate-500">
+                    <span className="block text-xs text-slate-500 dark:text-slate-400">
                       {tr(
                         'Menyaring tabel Langkah 2 khusus SKU dengan Projected Available Stock di bawah 0.',
                         'Filter Step 2 results to SKUs with negative Projected Available Stock.'
@@ -585,13 +585,13 @@ export function MrpWizardView({ erp }: { erp: ErpController }) {
                 </label>
               </div>
 
-              <div className="rounded-lg border border-slate-200 bg-[#F4F7FB] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="rounded-lg border border-slate-200 dark:border-white/[0.08] bg-[#F4F7FB] dark:bg-white/[0.04] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="space-y-1">
-                  <div className="text-xs font-semibold text-[#0B1B3A] flex items-center gap-1.5">
-                    <Calculator className="h-3.5 w-3.5 text-[#1B5E99]" />
+                  <div className="text-xs font-semibold text-[#0B1B3A] dark:text-slate-100 flex items-center gap-1.5">
+                    <Calculator className="h-3.5 w-3.5 text-[#1B5E99] dark:text-sky-400" />
                     {tr('Rumus Kalkulasi Net Requirements SAP MRP', 'SAP MRP Net Requirements Formula')}
                   </div>
-                  <p className="text-xs text-slate-600 font-mono">
+                  <p className="text-xs text-slate-600 dark:text-slate-400 font-mono">
                     Projected Available = (On-Hand + Open PO) - (Open SO + Safety Stock) · Order Qty = MAX(|Projected|, MOQ) · Order Date = Required Date - Lead Time
                   </p>
                 </div>
@@ -621,52 +621,52 @@ export function MrpWizardView({ erp }: { erp: ErpController }) {
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             <Card>
               <CardContent className="p-4">
-                <div className="text-xs font-medium text-slate-500">
+                <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
                   {tr('SKU Dianalisis', 'Analyzed SKUs')}
                 </div>
-                <div className="mt-1 text-xl sm:text-2xl font-bold text-[#0B1B3A] tabular-nums">
+                <div className="mt-1 text-xl sm:text-2xl font-bold text-[#0B1B3A] dark:text-slate-100 tabular-nums">
                   {step2Stats.totalAnalyzed}
                 </div>
-                <div className="mt-0.5 text-[11px] text-slate-500 truncate">
+                <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 truncate">
                   {selectedWarehouseLabel} · s/d {horizonEndDate}
                 </div>
               </CardContent>
             </Card>
             <Card>
               <CardContent className="p-4">
-                <div className="text-xs font-medium text-slate-500">
+                <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
                   {tr('Item Perlu Beli (Shortage)', 'Replenishment Required')}
                 </div>
-                <div className="mt-1 text-xl sm:text-2xl font-bold text-[#8F670D] tabular-nums">
+                <div className="mt-1 text-xl sm:text-2xl font-bold text-[#8F670D] dark:text-amber-300 tabular-nums">
                   {step2Stats.shortageCount} SKU
                 </div>
-                <div className="mt-0.5 text-[11px] text-red-700 font-medium tabular-nums">
+                <div className="mt-0.5 text-[11px] text-red-700 dark:text-rose-400 font-medium tabular-nums">
                   {step2Stats.urgentCount} {tr('mendesak / overdue', 'urgent / overdue')}
                 </div>
               </CardContent>
             </Card>
             <Card>
               <CardContent className="p-4">
-                <div className="text-xs font-medium text-slate-500">
+                <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
                   {tr('Item Dipilih untuk PO', 'Selected for Draft PO')}
                 </div>
-                <div className="mt-1 text-xl sm:text-2xl font-bold text-[#1B5E99] tabular-nums">
+                <div className="mt-1 text-xl sm:text-2xl font-bold text-[#1B5E99] dark:text-sky-400 tabular-nums">
                   {step2Stats.selectedCount} SKU
                 </div>
-                <div className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
+                <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
                   {supplierPoGroups.length} {tr('kelompok supplier', 'supplier PO groups')}
                 </div>
               </CardContent>
             </Card>
             <Card>
               <CardContent className="p-4">
-                <div className="text-xs font-medium text-slate-500">
+                <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
                   {tr('Estimasi Nilai Belanja (DPP)', 'Estimated Purchase Value')}
                 </div>
-                <div className="mt-1 text-lg sm:text-xl font-bold text-[#0B1B3A] tabular-nums truncate">
+                <div className="mt-1 text-lg sm:text-xl font-bold text-[#0B1B3A] dark:text-slate-100 tabular-nums truncate">
                   {formatCurrency(step2Stats.selectedTotalIdr, 'IDR')}
                 </div>
-                <div className="mt-0.5 text-[11px] text-slate-500">
+                <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
                   {tr('Belum termasuk PPN', 'Before VAT')} ({taxRatePercent}%)
                 </div>
               </CardContent>
@@ -679,7 +679,7 @@ export function MrpWizardView({ erp }: { erp: ErpController }) {
                 <CardTitle>
                   {tr('Langkah 2: Tabel Rekomendasi Pengadaan MRP', 'Step 2: MRP Replenishment Recommendations')}
                 </CardTitle>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                   {tr(
                     'Sesuaikan kuantitas order atau ganti supplier per SKU sebelum mengonversi ke Draft Purchase Order.',
                     'Adjust order quantities or switch suppliers per SKU before generating grouped Draft Purchase Orders.'
@@ -707,7 +707,7 @@ export function MrpWizardView({ erp }: { erp: ErpController }) {
                 <div
                   role="group"
                   aria-label={tr('Filter status MRP', 'MRP status filter')}
-                  className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-1"
+                  className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-white/[0.03] p-1"
                 >
                   {(
                     [
@@ -724,8 +724,8 @@ export function MrpWizardView({ erp }: { erp: ErpController }) {
                       className={cn(
                         'px-3 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer',
                         statusFilter === tab.key
-                          ? 'bg-[#0B1B3A] text-white'
-                          : 'text-slate-600 hover:text-[#0B1B3A]'
+                          ? 'bg-[#0B1B3A] dark:bg-sky-500 text-white'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-[#0B1B3A] dark:hover:text-white'
                       )}
                     >
                       {tab.label}
@@ -734,7 +734,7 @@ export function MrpWizardView({ erp }: { erp: ErpController }) {
                 </div>
 
                 <div className="relative w-full md:w-80">
-                  <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Search className="h-4 w-4 text-slate-400 dark:text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <Input
                     type="search"
                     aria-label={tr('Cari SKU, nama item, atau supplier', 'Search SKU, item name, or supplier')}
@@ -748,11 +748,11 @@ export function MrpWizardView({ erp }: { erp: ErpController }) {
 
               {/* Recommendation Table */}
               {filteredRecommendations.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-slate-300 py-10 px-4 text-center space-y-2">
-                  <p className="text-sm font-semibold text-[#0B1B3A]">
+                <div className="rounded-xl border border-dashed border-slate-300 dark:border-white/[0.14] py-10 px-4 text-center space-y-2">
+                  <p className="text-sm font-semibold text-[#0B1B3A] dark:text-slate-100">
                     {tr('Tidak ada SKU yang cocok dengan filter aktif.', 'No SKUs match the active filter.')}
                   </p>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
                     {tr(
                       'Ubah kata kunci pencarian atau pilih filter "Semua" untuk melihat seluruh item.',
                       'Clear the search query or switch to "All" to inspect all analyzed items.'
@@ -760,9 +760,9 @@ export function MrpWizardView({ erp }: { erp: ErpController }) {
                   </p>
                 </div>
               ) : (
-                <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                <div className="overflow-x-auto border border-slate-200 dark:border-white/[0.08] rounded-xl">
                   <table className="w-full text-xs text-left border-collapse">
-                    <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                    <thead className="bg-slate-50 dark:bg-white/[0.03] text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-white/[0.08]">
                       <tr>
                         <th className="py-2.5 px-2 w-8 text-center">
                           <span className="sr-only">{tr('Pilih', 'Select')}</span>
@@ -799,7 +799,7 @@ export function MrpWizardView({ erp }: { erp: ErpController }) {
                         </th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100 bg-white">
+                    <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06] bg-white dark:bg-[#111827]">
                       {filteredRecommendations.map((item) => {
                         const isChecked = Boolean(selectedProductIds[item.productId]);
                         const editedQty = Math.max(
@@ -819,8 +819,8 @@ export function MrpWizardView({ erp }: { erp: ErpController }) {
                           <tr
                             key={item.productId}
                             className={cn(
-                              'hover:bg-[#F4F7FB]/80 transition-colors align-top',
-                              isChecked && 'bg-[#EBF3FA]/40'
+                              'hover:bg-[#F4F7FB]/80 dark:hover:bg-white/[0.04] transition-colors align-top',
+                              isChecked && 'bg-[#EBF3FA]/40 dark:bg-sky-500/10'
                             )}
                           >
                             <td className="py-3 px-2 text-center">
@@ -832,35 +832,35 @@ export function MrpWizardView({ erp }: { erp: ErpController }) {
                                   `Select ${item.sku} for PO`
                                 )}
                                 onChange={() => toggleItemSelection(item)}
-                                className="mt-1 h-4 w-4 rounded border-slate-300 text-[#1B5E99] focus:ring-[#1B5E99] cursor-pointer"
+                                className="mt-1 h-4 w-4 rounded border-slate-300 dark:border-white/[0.14] text-[#1B5E99] dark:text-sky-400 focus:ring-[#1B5E99] cursor-pointer"
                               />
                             </td>
                             <td className="py-2.5 px-2 space-y-0.5 max-w-[210px]">
-                              <div className="font-semibold text-[#0B1B3A] leading-snug">
+                              <div className="font-semibold text-[#0B1B3A] dark:text-slate-100 leading-snug">
                                 {item.productName}
                               </div>
-                              <div className="text-[11px] text-slate-500 font-mono">
+                              <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono">
                                 {item.sku} · {item.uomCode} · MOQ {item.moq} · LT {item.leadTimeDays}h
                               </div>
                             </td>
-                            <td className="py-3 px-1.5 text-right tabular-nums font-medium text-[#0B1B3A]">
+                            <td className="py-3 px-1.5 text-right tabular-nums font-medium text-[#0B1B3A] dark:text-slate-100">
                               {item.currentOnHand.toLocaleString('id-ID')}
                             </td>
-                            <td className="py-3 px-1.5 text-right tabular-nums text-[#1B5E99]">
+                            <td className="py-3 px-1.5 text-right tabular-nums text-[#1B5E99] dark:text-sky-400">
                               {item.openPoQty > 0 ? `+${item.openPoQty.toLocaleString('id-ID')}` : '0'}
                             </td>
-                            <td className="py-3 px-1.5 text-right tabular-nums text-[#8F670D]">
+                            <td className="py-3 px-1.5 text-right tabular-nums text-[#8F670D] dark:text-amber-300">
                               {item.openSoQty > 0 ? `-${item.openSoQty.toLocaleString('id-ID')}` : '0'}
                             </td>
-                            <td className="py-3 px-1.5 text-right tabular-nums text-slate-600">
+                            <td className="py-3 px-1.5 text-right tabular-nums text-slate-600 dark:text-slate-400">
                               {item.minSafetyStock.toLocaleString('id-ID')}
                             </td>
                             <td
                               className={cn(
                                 'py-3 px-1.5 text-right tabular-nums font-bold',
                                 item.projectedAvailableStock < 0
-                                  ? 'text-red-700'
-                                  : 'text-emerald-700'
+                                  ? 'text-red-700 dark:text-rose-400'
+                                  : 'text-emerald-700 dark:text-emerald-400'
                               )}
                             >
                               {item.projectedAvailableStock > 0
@@ -882,20 +882,20 @@ export function MrpWizardView({ erp }: { erp: ErpController }) {
                                   tone={urgencyTone(item.urgencyStatus)}
                                 />
                               </div>
-                              <div className="text-[11px] text-slate-600 tabular-nums">
+                              <div className="text-[11px] text-slate-600 dark:text-slate-400 tabular-nums">
                                 {tr('Order:', 'Order:')}{' '}
                                 <span
                                   className={cn(
                                     'font-semibold',
                                     item.recommendedOrderDate <= todayIso && item.recommendedOrderQty > 0
-                                      ? 'text-red-700'
-                                      : 'text-[#0B1B3A]'
+                                      ? 'text-red-700 dark:text-rose-400'
+                                      : 'text-[#0B1B3A] dark:text-slate-100'
                                   )}
                                 >
                                   {item.recommendedOrderDate}
                                 </span>
                               </div>
-                              <div className="text-[11px] text-slate-500 tabular-nums">
+                              <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
                                 {tr('Butuh:', 'Req:')} {item.requiredDate}
                               </div>
                             </td>
@@ -945,18 +945,18 @@ export function MrpWizardView({ erp }: { erp: ErpController }) {
                                       [item.productId]: item.moq,
                                     }))
                                   }
-                                  className="text-[11px] font-semibold text-[#8F670D] hover:underline cursor-pointer"
+                                  className="text-[11px] font-semibold text-[#8F670D] dark:text-amber-300 hover:underline cursor-pointer"
                                 >
                                   {tr(`Pakai MOQ (${item.moq})`, `Apply MOQ (${item.moq})`)}
                                 </button>
                               )}
                             </td>
                             <td className="py-2.5 px-2.5 text-right tabular-nums whitespace-nowrap">
-                              <div className="font-semibold text-[#0B1B3A]">
+                              <div className="font-semibold text-[#0B1B3A] dark:text-slate-100">
                                 {formatCurrency(rowOriginCost, item.currency)}
                               </div>
                               {item.currency !== 'IDR' && (
-                                <div className="text-[11px] text-slate-500">
+                                <div className="text-[11px] text-slate-500 dark:text-slate-400">
                                   ≈ {formatCurrency(rowIdrCost, 'IDR')}
                                 </div>
                               )}
@@ -970,18 +970,18 @@ export function MrpWizardView({ erp }: { erp: ErpController }) {
               )}
 
               {/* Bottom Step 2 Navigation Bar */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-slate-100">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-slate-100 dark:border-white/[0.06]">
                 <Button type="button" variant="outline" onClick={() => setStep(1)}>
                   <ArrowLeft className="h-4 w-4" />
                   {tr('Kembali ke Parameter', 'Back to Parameters')}
                 </Button>
 
                 <div className="flex flex-wrap items-center gap-3 justify-end">
-                  <div className="text-xs text-slate-600 tabular-nums">
+                  <div className="text-xs text-slate-600 dark:text-slate-400 tabular-nums">
                     {tr('Dipilih:', 'Selected:')}{' '}
-                    <span className="font-bold text-[#0B1B3A]">{step2Stats.selectedCount} SKU</span>
+                    <span className="font-bold text-[#0B1B3A] dark:text-slate-100">{step2Stats.selectedCount} SKU</span>
                     {' · '}
-                    <span className="font-bold text-[#1B5E99]">
+                    <span className="font-bold text-[#1B5E99] dark:text-sky-400">
                       {formatCurrency(step2Stats.selectedTotalIdr, 'IDR')}
                     </span>
                   </div>
@@ -1007,8 +1007,8 @@ export function MrpWizardView({ erp }: { erp: ErpController }) {
           {createdPos.length > 0 ? (
             <Card>
               <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-emerald-800">
-                  <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+                <CardTitle className="flex items-center gap-2 text-emerald-800 dark:text-emerald-300">
+                  <CheckCircle2 className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
                   {tr(
                     `${createdPos.length} Draft Purchase Order Berhasil Dibuat`,
                     `${createdPos.length} Draft Purchase Orders Successfully Created`
@@ -1016,16 +1016,16 @@ export function MrpWizardView({ erp }: { erp: ErpController }) {
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-5">
-                <p className="text-sm text-slate-600">
+                <p className="text-sm text-slate-600 dark:text-slate-400">
                   {tr(
                     'Seluruh dokumen telah tersimpan sebagai Draft di modul Purchase Order untuk ditinjau & disetujui Manager/Direktur sebelum dikirim ke supplier.',
                     'All documents have been saved as Drafts in the Purchase Orders module for Manager/Director review and approval.'
                   )}
                 </p>
 
-                <div className="overflow-x-auto border border-slate-200 rounded-xl">
+                <div className="overflow-x-auto border border-slate-200 dark:border-white/[0.08] rounded-xl">
                   <table className="w-full text-xs text-left">
-                    <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                    <thead className="bg-slate-50 dark:bg-white/[0.03] border-b border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-slate-400">
                       <tr>
                         <th className="py-2.5 px-3 font-semibold">{tr('Nomor PO', 'PO Number')}</th>
                         <th className="py-2.5 px-3 font-semibold">{tr('Supplier', 'Supplier')}</th>
@@ -1040,19 +1040,19 @@ export function MrpWizardView({ erp }: { erp: ErpController }) {
                         <th className="py-2.5 px-3 font-semibold">{tr('Status', 'Status')}</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100 bg-white">
+                    <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06] bg-white dark:bg-[#111827]">
                       {createdPos.map((po) => (
                         <tr key={po.id}>
-                          <td className="py-3 px-3 font-mono font-bold text-[#1B5E99]">
+                          <td className="py-3 px-3 font-mono font-bold text-[#1B5E99] dark:text-sky-400">
                             {po.poNumber}
                           </td>
-                          <td className="py-3 px-3 font-medium text-[#0B1B3A]">{po.supplierName}</td>
-                          <td className="py-3 px-3 text-slate-600">{po.warehouseName}</td>
+                          <td className="py-3 px-3 font-medium text-[#0B1B3A] dark:text-slate-100">{po.supplierName}</td>
+                          <td className="py-3 px-3 text-slate-600 dark:text-slate-400">{po.warehouseName}</td>
                           <td className="py-3 px-3 text-right tabular-nums">{po.items.length}</td>
-                          <td className="py-3 px-3 tabular-nums text-slate-600">
+                          <td className="py-3 px-3 tabular-nums text-slate-600 dark:text-slate-400">
                             {po.expectedDate || '-'}
                           </td>
-                          <td className="py-3 px-3 text-right tabular-nums font-bold text-[#0B1B3A]">
+                          <td className="py-3 px-3 text-right tabular-nums font-bold text-[#0B1B3A] dark:text-slate-100">
                             {formatCurrency(po.totalAmount, po.currency)}
                           </td>
                           <td className="py-3 px-3">
@@ -1086,13 +1086,13 @@ export function MrpWizardView({ erp }: { erp: ErpController }) {
                 <CardHeader className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
                   <div>
                     <CardTitle className="flex items-center gap-2">
-                      <PackagePlus className="h-4 w-4 text-[#1B5E99]" />
+                      <PackagePlus className="h-4 w-4 text-[#1B5E99] dark:text-sky-400" />
                       {tr(
                         `Langkah 3: Pratinjau ${supplierPoGroups.length} Draft PO per Supplier`,
                         `Step 3: Preview ${supplierPoGroups.length} Supplier Draft POs`
                       )}
                     </CardTitle>
-                    <p className="text-xs text-slate-500 mt-0.5">
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                       {tr(
                         'Item terpilih telah dikelompokkan otomatis per Supplier & Mata Uang sebelum konversi satu klik.',
                         'Selected SKUs are grouped automatically by Supplier & Currency prior to one-click Draft PO generation.'
@@ -1125,12 +1125,12 @@ export function MrpWizardView({ erp }: { erp: ErpController }) {
                   {supplierPoGroups.map((group, idx) => (
                     <div
                       key={`${group.supplierId}-${group.currency}-${idx}`}
-                      className="rounded-xl border border-slate-200 overflow-hidden bg-white"
+                      className="rounded-xl border border-slate-200 dark:border-white/[0.08] overflow-hidden bg-white dark:bg-[#111827]"
                     >
-                      <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div className="px-4 py-3 bg-slate-50 dark:bg-white/[0.03] border-b border-slate-200 dark:border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                         <div className="space-y-0.5">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-sm font-bold text-[#0B1B3A]">
+                            <span className="text-sm font-bold text-[#0B1B3A] dark:text-slate-100">
                               {group.supplierName}
                             </span>
                             <StatusLabel
@@ -1142,22 +1142,22 @@ export function MrpWizardView({ erp }: { erp: ErpController }) {
                               tone={group.supplierVerified ? 'success' : 'warning'}
                             />
                           </div>
-                          <div className="text-xs text-slate-500">
+                          <div className="text-xs text-slate-500 dark:text-slate-400">
                             {group.warehouseName} · {group.currency} · {tr('Target Tiba:', 'Expected:')}{' '}
-                            <span className="tabular-nums font-medium text-slate-700">
+                            <span className="tabular-nums font-medium text-slate-700 dark:text-slate-300">
                               {group.expectedDate}
                             </span>
                           </div>
                         </div>
                         <div className="text-left sm:text-right tabular-nums">
-                          <div className="text-xs text-slate-500">
+                          <div className="text-xs text-slate-500 dark:text-slate-400">
                             {tr('Grand Total (Inc. PPN)', 'Grand Total (Inc. VAT)')}
                           </div>
-                          <div className="text-base font-bold text-[#0B1B3A]">
+                          <div className="text-base font-bold text-[#0B1B3A] dark:text-slate-100">
                             {formatCurrency(group.totalAmount, group.currency)}
                           </div>
                           {group.currency !== 'IDR' && (
-                            <div className="text-[11px] text-slate-500">
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400">
                               ≈ {formatCurrency(group.totalAmountIdr, 'IDR')}
                             </div>
                           )}
@@ -1166,7 +1166,7 @@ export function MrpWizardView({ erp }: { erp: ErpController }) {
 
                       <div className="overflow-x-auto">
                         <table className="w-full text-xs text-left">
-                          <thead className="border-b border-slate-100 text-slate-500">
+                          <thead className="border-b border-slate-100 dark:border-white/[0.06] text-slate-500 dark:text-slate-400">
                             <tr>
                               <th className="py-2 px-4 font-semibold">SKU</th>
                               <th className="py-2 px-3 font-semibold">{tr('Nama Item', 'Product')}</th>
@@ -1179,21 +1179,21 @@ export function MrpWizardView({ erp }: { erp: ErpController }) {
                               </th>
                             </tr>
                           </thead>
-                          <tbody className="divide-y divide-slate-100">
+                          <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
                             {group.items.map((it) => (
                               <tr key={it.productId}>
-                                <td className="py-2.5 px-4 font-mono text-slate-600">{it.sku}</td>
-                                <td className="py-2.5 px-3 font-medium text-[#0B1B3A]">
+                                <td className="py-2.5 px-4 font-mono text-slate-600 dark:text-slate-400">{it.sku}</td>
+                                <td className="py-2.5 px-3 font-medium text-[#0B1B3A] dark:text-slate-100">
                                   {it.productName}
-                                  <span className="text-slate-400 font-normal"> · {it.uomCode}</span>
+                                  <span className="text-slate-400 dark:text-slate-500 font-normal"> · {it.uomCode}</span>
                                 </td>
                                 <td className="py-2.5 px-3 text-right tabular-nums font-semibold">
                                   {it.qty.toLocaleString('id-ID')}
                                 </td>
-                                <td className="py-2.5 px-3 text-right tabular-nums text-slate-600">
+                                <td className="py-2.5 px-3 text-right tabular-nums text-slate-600 dark:text-slate-400">
                                   {formatCurrency(it.unitPrice, group.currency)}
                                 </td>
-                                <td className="py-2.5 px-4 text-right tabular-nums font-semibold text-[#0B1B3A]">
+                                <td className="py-2.5 px-4 text-right tabular-nums font-semibold text-[#0B1B3A] dark:text-slate-100">
                                   {formatCurrency(it.lineTotal, group.currency)}
                                 </td>
                               </tr>
@@ -1205,7 +1205,7 @@ export function MrpWizardView({ erp }: { erp: ErpController }) {
                   ))}
 
                   {!canCreatePo && (
-                    <div className="rounded-lg border border-amber-200 bg-[#FDF7E3] px-4 py-3 text-xs text-[#8F670D] flex items-center gap-2">
+                    <div className="rounded-lg border border-amber-200 dark:border-amber-500/25 bg-[#FDF7E3] dark:bg-amber-500/12 px-4 py-3 text-xs text-[#8F670D] dark:text-amber-300 flex items-center gap-2">
                       <AlertTriangle className="h-4 w-4 shrink-0" />
                       <span>
                         {tr(
@@ -1216,7 +1216,7 @@ export function MrpWizardView({ erp }: { erp: ErpController }) {
                     </div>
                   )}
 
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-slate-100">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-slate-100 dark:border-white/[0.06]">
                     <Button
                       type="button"
                       variant="outline"

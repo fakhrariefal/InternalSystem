@@ -911,20 +911,20 @@ export function AccountingView({ erp }: { erp: ErpController }) {
   return (
     <div className="space-y-4 sm:space-y-5">
       {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="space-y-1">
-          <h2 className="text-lg sm:text-xl font-bold text-[#0B1B3A]">
+      <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-3">
+        <div className="space-y-1 min-w-0">
+          <h2 className="text-lg sm:text-xl font-bold text-[#0B1B3A] dark:text-slate-100">
             {tr('Accounting & Buku Besar (General Ledger)', 'Accounting & General Ledger')}
           </h2>
-          <p className="text-xs sm:text-sm text-slate-600">
+          <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
             {tr(
               'Pembukuan double-entry otomatis, buku besar per akun, jurnal umum, neraca saldo, laporan keuangan & hutang-piutang.',
               'Automated double-entry bookkeeping, account ledger, general journal, trial balance, financial statements & AP/AR.'
             )}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="hidden sm:inline-flex items-center rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600 font-mono tabular-nums">
+        <div className="flex flex-wrap xl:flex-nowrap items-center gap-2 shrink-0">
+          <div className="hidden sm:inline-flex items-center rounded-lg border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#111827] px-2.5 py-2 text-xs text-slate-600 dark:text-slate-400 font-mono tabular-nums whitespace-nowrap shrink-0">
             {tr('Kurs', 'FX')}: 1 USD = {formatCurrency(rate, 'IDR')}
           </div>
           <Button
@@ -933,8 +933,9 @@ export function AccountingView({ erp }: { erp: ErpController }) {
             size="sm"
             aria-label="Export Buku Besar CSV"
             onClick={handleExportBukuBesarCsv}
+            className="whitespace-nowrap shrink-0"
           >
-            <Download className="h-3.5 w-3.5 text-slate-700" />
+            <Download className="h-3.5 w-3.5 text-slate-700 dark:text-slate-300" />
             Export CSV
           </Button>
           <Button
@@ -944,7 +945,7 @@ export function AccountingView({ erp }: { erp: ErpController }) {
             aria-label="Export Buku Besar Excel"
             onClick={handleExportBukuBesarExcel}
           >
-            <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-700" />
+            <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
             Excel
           </Button>
           <Button
@@ -1037,7 +1038,7 @@ export function AccountingView({ erp }: { erp: ErpController }) {
               );
             }}
           >
-            <Printer className="h-3.5 w-3.5 text-[#0B1B3A]" />
+            <Printer className="h-3.5 w-3.5 text-[#0B1B3A] dark:text-slate-100" />
             Cetak Preview
           </Button>
           {canWrite && (
@@ -1060,15 +1061,15 @@ export function AccountingView({ erp }: { erp: ErpController }) {
         <Card>
           <CardContent className="p-3.5 sm:p-4">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] sm:text-xs font-medium text-slate-600">
+              <span className="text-[11px] sm:text-xs font-medium text-slate-600 dark:text-slate-400">
                 {tr('Kas & Bank', 'Cash & Bank')}
               </span>
-              <Landmark className="h-4 w-4 text-[#1B5E99] shrink-0" />
+              <Landmark className="h-4 w-4 text-[#1B5E99] dark:text-sky-400 shrink-0" />
             </div>
-            <div className="mt-1.5 text-sm sm:text-xl font-bold text-[#0B1B3A] font-mono tabular-nums truncate">
+            <div className="mt-1.5 text-sm sm:text-xl font-bold text-[#0B1B3A] dark:text-slate-100 font-mono tabular-nums truncate">
               {formatCompactIdr(totalCashBankIdr, lang)}
             </div>
-            <p className="mt-0.5 text-[11px] text-slate-500 truncate">
+            <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 truncate">
               {tr('Akun', 'Accounts')}{' '}
               {cashBankAccounts.length > 0
                 ? cashBankAccounts.map((a) => a.code).join(', ')
@@ -1080,15 +1081,15 @@ export function AccountingView({ erp }: { erp: ErpController }) {
         <Card>
           <CardContent className="p-3.5 sm:p-4">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] sm:text-xs font-medium text-slate-600">
+              <span className="text-[11px] sm:text-xs font-medium text-slate-600 dark:text-slate-400">
                 {tr('Piutang (AR)', 'Receivables (AR)')}
               </span>
-              <BookOpen className="h-4 w-4 text-[#1B5E99] shrink-0" />
+              <BookOpen className="h-4 w-4 text-[#1B5E99] dark:text-sky-400 shrink-0" />
             </div>
-            <div className="mt-1.5 text-sm sm:text-xl font-bold text-[#0B1B3A] font-mono tabular-nums truncate">
+            <div className="mt-1.5 text-sm sm:text-xl font-bold text-[#0B1B3A] dark:text-slate-100 font-mono tabular-nums truncate">
               {formatCompactIdr(totalArIdr, lang)}
             </div>
-            <p className="mt-0.5 text-[11px] text-slate-500 truncate">
+            <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 truncate">
               {state.invoices.filter((i) => i.ledgerType === 'AR' && i.balanceDue > 0).length}{' '}
               {tr('invoice berjalan', 'open invoices')}
             </p>
@@ -1098,15 +1099,15 @@ export function AccountingView({ erp }: { erp: ErpController }) {
         <Card>
           <CardContent className="p-3.5 sm:p-4">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] sm:text-xs font-medium text-slate-600">
+              <span className="text-[11px] sm:text-xs font-medium text-slate-600 dark:text-slate-400">
                 {tr('Hutang (AP)', 'Payables (AP)')}
               </span>
-              <CreditCard className="h-4 w-4 text-[#B88918] shrink-0" />
+              <CreditCard className="h-4 w-4 text-[#B88918] dark:text-amber-300 shrink-0" />
             </div>
-            <div className="mt-1.5 text-sm sm:text-xl font-bold text-[#0B1B3A] font-mono tabular-nums truncate">
+            <div className="mt-1.5 text-sm sm:text-xl font-bold text-[#0B1B3A] dark:text-slate-100 font-mono tabular-nums truncate">
               {formatCompactIdr(totalApIdr, lang)}
             </div>
-            <p className="mt-0.5 text-[11px] text-slate-500 truncate">
+            <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 truncate">
               {state.invoices.filter((i) => i.ledgerType === 'AP' && i.balanceDue > 0).length}{' '}
               {tr('tagihan terbuka', 'open bills')}
             </p>
@@ -1116,19 +1117,19 @@ export function AccountingView({ erp }: { erp: ErpController }) {
         <Card>
           <CardContent className="p-3.5 sm:p-4">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] sm:text-xs font-medium text-slate-600">
+              <span className="text-[11px] sm:text-xs font-medium text-slate-600 dark:text-slate-400">
                 {tr('Laba Bersih', 'Net Income')}
               </span>
-              <Scale className="h-4 w-4 text-emerald-700 shrink-0" />
+              <Scale className="h-4 w-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
             </div>
             <div
               className={`mt-1.5 text-sm sm:text-xl font-bold font-mono tabular-nums truncate ${
-                allTimeIncomeStatement.netIncomeIdr >= 0 ? 'text-emerald-700' : 'text-red-700'
+                allTimeIncomeStatement.netIncomeIdr >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-700 dark:text-rose-400'
               }`}
             >
               {formatCompactIdr(allTimeIncomeStatement.netIncomeIdr, lang)}
             </div>
-            <p className="mt-0.5 text-[11px] text-slate-500 truncate">
+            <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 truncate">
               {tr('Omzet', 'Revenue')} {formatCompactIdr(allTimeIncomeStatement.totalRevenueIdr, lang)}
             </p>
           </CardContent>
@@ -1137,15 +1138,15 @@ export function AccountingView({ erp }: { erp: ErpController }) {
 
       {/* Cross-Module ERP Integration Audit & Sync Strip */}
       {integrationAudit.totalPending > 0 ? (
-        <Card className="border-amber-200 bg-amber-50/50">
+        <Card className="border-amber-200 dark:border-amber-500/25 bg-amber-50/50">
           <CardContent className="p-3.5 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div className="flex items-start gap-3 min-w-0">
-              <div className="p-2 rounded-lg shrink-0 bg-amber-100 text-amber-800">
+              <div className="p-2 rounded-lg shrink-0 bg-amber-100 dark:bg-amber-500/18 text-amber-800 dark:text-amber-300">
                 <AlertTriangle className="h-4 w-4" />
               </div>
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs sm:text-sm font-bold text-[#0B1B3A]">
+                  <span className="text-xs sm:text-sm font-bold text-[#0B1B3A] dark:text-slate-100">
                     Audit Integrasi ERP (PO / SO / Gudang / GL)
                   </span>
                   <StatusLabel
@@ -1153,7 +1154,7 @@ export function AccountingView({ erp }: { erp: ErpController }) {
                     tone="warning"
                   />
                 </div>
-                <p className="text-[11px] sm:text-xs text-slate-600">
+                <p className="text-[11px] sm:text-xs text-slate-600 dark:text-slate-400">
                   {`Ditemukan data tertinggal — PO belum GR/Stok: ${integrationAudit.poMissingFulfillment}, PO tanpa AP/GL: ${integrationAudit.poMissingApOrGl}, SO tanpa AR/GL: ${integrationAudit.soMissingArOrGl}, Invoice tanpa Jurnal GL: ${integrationAudit.invoicesMissingGl}.`}
                 </p>
               </div>
@@ -1183,10 +1184,10 @@ export function AccountingView({ erp }: { erp: ErpController }) {
           </CardContent>
         </Card>
       ) : (
-        <div className="rounded-lg border border-slate-200 bg-slate-50/80 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="rounded-lg border border-slate-200 dark:border-white/[0.08] bg-slate-50/80 dark:bg-white/[0.04] px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-2 min-w-0">
-            <ShieldCheck className="h-4 w-4 text-emerald-700 shrink-0" />
-            <span className="font-semibold text-[#0B1B3A]">
+            <ShieldCheck className="h-4 w-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
+            <span className="font-semibold text-[#0B1B3A] dark:text-slate-100">
               {tr('Audit Integrasi ERP', 'ERP Integration Audit')}
             </span>
             <StatusLabel status={tr('Tersinkronisasi 100%', '100% Synced')} tone="success" />
@@ -1205,7 +1206,7 @@ export function AccountingView({ erp }: { erp: ErpController }) {
                   setIsSyncingIntegrations(false);
                 }
               }}
-              className="h-7 px-2.5 text-xs text-slate-600 hover:text-[#0B1B3A]"
+              className="h-7 px-2.5 text-xs text-slate-600 dark:text-slate-400 hover:text-[#0B1B3A] dark:hover:text-white"
             >
               <RefreshCw className={`h-3 w-3 ${isSyncingIntegrations ? 'animate-spin' : ''}`} />
               {isSyncingIntegrations ? tr('Sinkronisasi...', 'Syncing...') : tr('Re-Sync', 'Re-Sync')}

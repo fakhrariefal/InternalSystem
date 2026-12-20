@@ -261,15 +261,15 @@ export function PurchaseOrderTable({
 
   return (
     <>
-      <Card className="border border-slate-200 bg-gradient-to-r from-slate-50 via-white to-blue-50/30">
+      <Card className="border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#111827]">
         <CardContent className="p-4 sm:p-5 space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-start gap-3">
               <div
                 className={`p-2.5 rounded-xl ${
                   poSyncStats.unsyncedPos.length > 0
-                    ? 'bg-amber-100 text-amber-700'
-                    : 'bg-emerald-100 text-emerald-700'
+                    ? 'bg-amber-100 dark:bg-amber-500/18 text-amber-700 dark:text-amber-400'
+                    : 'bg-emerald-100 dark:bg-emerald-500/18 text-emerald-700 dark:text-emerald-400'
                 }`}
               >
                 {poSyncStats.unsyncedPos.length > 0 ? (
@@ -279,13 +279,13 @@ export function PurchaseOrderTable({
                 )}
               </div>
               <div>
-                <div className="text-sm font-bold text-[#0B1B3A] flex items-center gap-2">
+                <div className="text-sm font-bold text-[#0B1B3A] dark:text-slate-100 flex items-center gap-2">
                   <span>Status Sinkronisasi PO-to-GL (Buku Besar AP)</span>
                   <span
                     className={`text-[10px] px-2 py-0.5 rounded-full font-semibold uppercase ${
                       poSyncStats.unsyncedPos.length > 0
-                        ? 'bg-amber-100 text-amber-800'
-                        : 'bg-emerald-100 text-emerald-800'
+                        ? 'bg-amber-100 dark:bg-amber-500/18 text-amber-800 dark:text-amber-300'
+                        : 'bg-emerald-100 dark:bg-emerald-500/18 text-emerald-800 dark:text-emerald-300'
                     }`}
                   >
                     {poSyncStats.unsyncedPos.length > 0
@@ -293,7 +293,7 @@ export function PurchaseOrderTable({
                       : '100% Sync OK'}
                   </span>
                 </div>
-                <p className="text-xs text-slate-600 mt-0.5">
+                <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
                   Memantau otomatis keterkaitan Purchase Order (Received/Closed) terhadap Faktur
                   AP dan Entri Jurnal Hutang Usaha di Buku Besar.
                 </p>
@@ -318,32 +318,32 @@ export function PurchaseOrderTable({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-slate-100 text-xs">
-            <div className="rounded-lg bg-white p-2.5 border border-slate-200/70 shadow-xs">
-              <div className="text-slate-500 text-[11px]">PO Relevan (Recv/Closed)</div>
-              <div className="text-base font-bold font-mono text-[#0B1B3A] mt-0.5">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-slate-100 dark:border-white/[0.06] text-xs">
+            <div className="rounded-lg bg-white dark:bg-[#111827] p-2.5 border border-slate-200/70 dark:border-white/[0.07] shadow-xs">
+              <div className="text-slate-500 dark:text-slate-400 text-[11px]">PO Relevan (Recv/Closed)</div>
+              <div className="text-base font-bold font-mono text-[#0B1B3A] dark:text-slate-100 mt-0.5">
                 {poSyncStats.totalRelevant}
               </div>
             </div>
-            <div className="rounded-lg bg-white p-2.5 border border-slate-200/70 shadow-xs">
-              <div className="text-slate-500 text-[11px]">Tersinkron (GL / AP)</div>
-              <div className="text-base font-bold font-mono text-emerald-600 mt-0.5">
+            <div className="rounded-lg bg-white dark:bg-[#111827] p-2.5 border border-slate-200/70 dark:border-white/[0.07] shadow-xs">
+              <div className="text-slate-500 dark:text-slate-400 text-[11px]">Tersinkron (GL / AP)</div>
+              <div className="text-base font-bold font-mono text-emerald-600 dark:text-emerald-400 mt-0.5">
                 {poSyncStats.syncedCount}
               </div>
             </div>
-            <div className="rounded-lg bg-white p-2.5 border border-slate-200/70 shadow-xs">
-              <div className="text-slate-500 text-[11px]">Belum Berjurnal AP</div>
+            <div className="rounded-lg bg-white dark:bg-[#111827] p-2.5 border border-slate-200/70 dark:border-white/[0.07] shadow-xs">
+              <div className="text-slate-500 dark:text-slate-400 text-[11px]">Belum Berjurnal AP</div>
               <div
                 className={`text-base font-bold font-mono mt-0.5 ${
-                  poSyncStats.unsyncedPos.length > 0 ? 'text-amber-600' : 'text-slate-700'
+                  poSyncStats.unsyncedPos.length > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-slate-700 dark:text-slate-300'
                 }`}
               >
                 {poSyncStats.unsyncedPos.length}
               </div>
             </div>
-            <div className="rounded-lg bg-white p-2.5 border border-slate-200/70 shadow-xs">
-              <div className="text-slate-500 text-[11px]">Rasio Kepatuhan GL</div>
-              <div className="text-base font-bold font-mono text-[#154C7E] mt-0.5">
+            <div className="rounded-lg bg-white dark:bg-[#111827] p-2.5 border border-slate-200/70 dark:border-white/[0.07] shadow-xs">
+              <div className="text-slate-500 dark:text-slate-400 text-[11px]">Rasio Kepatuhan GL</div>
+              <div className="text-base font-bold font-mono text-[#154C7E] dark:text-sky-300 mt-0.5">
                 {poSyncStats.totalRelevant > 0
                   ? `${Math.round((poSyncStats.syncedCount / poSyncStats.totalRelevant) * 100)}%`
                   : '100%'}
@@ -352,20 +352,20 @@ export function PurchaseOrderTable({
           </div>
 
           {poSyncStats.unsyncedPos.length > 0 && (
-            <div className="rounded-lg bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900 space-y-1.5">
-              <div className="font-semibold flex items-center gap-1.5 text-amber-950">
-                <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
+            <div className="rounded-lg bg-amber-50 dark:bg-amber-500/12 border border-amber-200 dark:border-amber-500/25 p-3 text-xs text-amber-900 dark:text-amber-200 space-y-1.5">
+              <div className="font-semibold flex items-center gap-1.5 text-amber-950 dark:text-amber-200">
+                <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0" />
                 <span>
                   Perhatian: Ditemukan {poSyncStats.unsyncedPos.length} Purchase Order tanpa Entri
                   AP / Hutang Usaha
                 </span>
               </div>
-              <div className="text-[11px] text-amber-800 flex flex-wrap items-center gap-1.5">
+              <div className="text-[11px] text-amber-800 dark:text-amber-300 flex flex-wrap items-center gap-1.5">
                 <span>Nomor PO tertinggal:</span>
                 {poSyncStats.unsyncedPos.map((p) => (
                   <span
                     key={p.id}
-                    className="font-mono bg-amber-100 text-amber-900 px-1.5 py-0.5 rounded text-[10px] font-bold"
+                    className="font-mono bg-amber-100 dark:bg-amber-500/18 text-amber-900 dark:text-amber-200 px-1.5 py-0.5 rounded text-[10px] font-bold"
                   >
                     {p.poNumber} ({formatCurrency(p.totalAmount, p.currency)})
                   </span>
@@ -378,12 +378,12 @@ export function PurchaseOrderTable({
 
       <div
         data-testid="po-table-toolbar"
-        className="bg-white border border-slate-200 rounded-xl p-3 sm:p-4 flex flex-col xl:flex-row xl:items-center justify-between gap-3"
+        className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-white/[0.08] rounded-xl p-3 sm:p-4 flex flex-col xl:flex-row xl:items-center justify-between gap-3"
       >
         <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-0">
           {onPoSearchChange && (
             <div className="relative w-full sm:w-60 xl:w-64">
-              <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="h-4 w-4 text-slate-400 dark:text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <Input
                 aria-label={tr(
                   'Cari Purchase Order (No. PO, supplier, gudang)',
@@ -402,7 +402,7 @@ export function PurchaseOrderTable({
                   type="button"
                   aria-label={tr('Hapus pencarian Purchase Order', 'Clear Purchase Order search')}
                   onClick={() => onPoSearchChange('')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
@@ -415,7 +415,7 @@ export function PurchaseOrderTable({
               aria-label={tr('Filter status Purchase Order', 'Filter Purchase Order status')}
               value={statusFilter}
               onChange={(e) => onStatusFilterChange(e.target.value)}
-              className="h-9 min-h-[36px] md:min-h-[36px] text-xs font-medium bg-[#F8FAFC]"
+              className="h-9 min-h-[36px] md:min-h-[36px] text-xs font-medium bg-[#F8FAFC] dark:bg-white/[0.03]"
             >
               {PO_STATUS_FILTER_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -441,7 +441,7 @@ export function PurchaseOrderTable({
 
       {filteredPos.length > 0 && (
         <div className="flex items-center justify-between gap-2 md:hidden px-1">
-          <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+          <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
             <SelectCheckbox
               checked={poSelection.allVisibleSelected}
               indeterminate={poSelection.someVisibleSelected}
@@ -517,7 +517,7 @@ export function PurchaseOrderTable({
             return (
               <Card
                 key={`m_po_${po.id}`}
-                className={poSelection.isSelected(po.id) ? 'border-[#1B5E99] bg-[#F4F8FC]' : ''}
+                className={poSelection.isSelected(po.id) ? 'border-[#1B5E99] bg-[#F4F8FC] dark:bg-white/[0.04]' : ''}
               >
                 <CardContent className="p-4 space-y-3 text-xs">
                   <div className="flex items-start justify-between gap-2">
@@ -529,10 +529,10 @@ export function PurchaseOrderTable({
                         className="mt-0.5"
                       />
                       <div className="min-w-0">
-                        <div className="font-mono font-bold text-[#0B1B3A] text-sm">
+                        <div className="font-mono font-bold text-[#0B1B3A] dark:text-slate-100 text-sm">
                           {po.poNumber}
                         </div>
-                        <div className="text-[11px] text-slate-500">
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
                           {po.items.length} item · Target {po.expectedDate || '-'} · Tier {tier}
                         </div>
                       </div>
@@ -544,13 +544,13 @@ export function PurchaseOrderTable({
                   </div>
 
                   <div className="space-y-1">
-                    <div className="font-semibold text-[#0B1B3A]">{po.supplierName}</div>
-                    <div className="text-[11px] text-slate-500">Gudang: {po.warehouseName}</div>
+                    <div className="font-semibold text-[#0B1B3A] dark:text-slate-100">{po.supplierName}</div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400">Gudang: {po.warehouseName}</div>
                   </div>
 
-                  <div className="flex items-center justify-between rounded-lg bg-[#F4F7FB] px-3 py-2.5">
-                    <span className="text-[11px] text-slate-500">Total PO</span>
-                    <span className="font-mono tabular-nums font-bold text-[#0B1B3A] text-sm">
+                  <div className="flex items-center justify-between rounded-lg bg-[#F4F7FB] dark:bg-white/[0.04] px-3 py-2.5">
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400">Total PO</span>
+                    <span className="font-mono tabular-nums font-bold text-[#0B1B3A] dark:text-slate-100 text-sm">
                       {formatCurrency(po.totalAmount, po.currency)}
                     </span>
                   </div>
@@ -578,7 +578,7 @@ export function PurchaseOrderTable({
                     )}
                   </div>
 
-                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
+                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100 dark:border-white/[0.06]">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <Button
                         type="button"
@@ -599,7 +599,7 @@ export function PurchaseOrderTable({
                           aria-label={`Duplikat PO ${po.poNumber}`}
                           onClick={() => onCloneDraft('po', po.id)}
                         >
-                          <Copy className="h-3.5 w-3.5 text-[#1B5E99]" />
+                          <Copy className="h-3.5 w-3.5 text-[#1B5E99] dark:text-sky-400" />
                           Duplikat
                         </Button>
                       )}
@@ -617,7 +617,7 @@ export function PurchaseOrderTable({
                           );
                         }}
                       >
-                        <Printer className="h-3.5 w-3.5 text-[#0B1B3A]" />
+                        <Printer className="h-3.5 w-3.5 text-[#0B1B3A] dark:text-slate-100" />
                         Cetak
                       </Button>
                     </div>
@@ -628,7 +628,7 @@ export function PurchaseOrderTable({
                         size="sm"
                         aria-label={`Hapus PO ${po.poNumber}`}
                         onClick={() => onRequestDeletePo(po)}
-                        className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                        className="text-red-600 dark:text-rose-400 hover:text-red-700 dark:hover:text-rose-300 hover:bg-red-50 dark:hover:bg-rose-500/15"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                         Hapus
@@ -659,7 +659,7 @@ export function PurchaseOrderTable({
       <Card className="hidden md:block">
         <div className="max-h-[500px] overflow-auto erp-table-scroll">
           <table className="w-full text-left text-xs">
-            <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 border-b border-slate-200">
+            <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-white/[0.03] text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-white/[0.08]">
               <tr>
                 <th className="py-3 pl-4 pr-2 w-10">
                   <SelectCheckbox
@@ -669,17 +669,17 @@ export function PurchaseOrderTable({
                     ariaLabel="Pilih semua Purchase Order"
                   />
                 </th>
-                <th className="py-3 px-4 font-semibold">Nomor PO</th>
-                <th className="py-3 px-3 font-semibold">Supplier</th>
-                <th className="py-3 px-3 font-semibold">Gudang Tujuan</th>
-                <th className="py-3 px-3 font-semibold">Target Kirim</th>
-                <th className="py-3 px-3 font-semibold text-right">Total</th>
-                <th className="py-3 px-3 font-semibold">3-Way Match</th>
-                <th className="py-3 px-3 font-semibold">Status &amp; Tier</th>
-                <th className="py-3 px-4 font-semibold text-right sticky-action-col">Aksi</th>
+                <th className="py-3 px-4 font-semibold whitespace-nowrap">Nomor PO</th>
+                <th className="py-3 px-3 font-semibold whitespace-nowrap">Supplier</th>
+                <th className="py-3 px-3 font-semibold whitespace-nowrap">Gudang Tujuan</th>
+                <th className="py-3 px-3 font-semibold whitespace-nowrap">Target Kirim</th>
+                <th className="py-3 px-3 font-semibold text-right whitespace-nowrap">Total</th>
+                <th className="py-3 px-3 font-semibold whitespace-nowrap">3-Way Match</th>
+                <th className="py-3 px-3 font-semibold whitespace-nowrap">Status &amp; Tier</th>
+                <th className="py-3 px-4 font-semibold text-right sticky-action-col whitespace-nowrap">Aksi</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
               {pagedPos.items.length === 0 ? (
                 <tr>
                   <td colSpan={9} className="p-4">
@@ -701,7 +701,7 @@ export function PurchaseOrderTable({
                     <tr
                       key={po.id}
                       className={
-                        poSelection.isSelected(po.id) ? 'bg-[#F0F6FC]' : 'hover:bg-slate-50/70'
+                        poSelection.isSelected(po.id) ? 'bg-[#F0F6FC] dark:bg-sky-500/10' : 'hover:bg-slate-50/70 dark:hover:bg-white/[0.04]'
                       }
                     >
                       <td className="py-3 pl-4 pr-2">
@@ -711,24 +711,24 @@ export function PurchaseOrderTable({
                           ariaLabel={`Pilih PO ${po.poNumber}`}
                         />
                       </td>
-                      <td className="py-3 px-4">
-                        <div className="font-mono font-semibold text-slate-900">{po.poNumber}</div>
-                        <div className="text-[11px] text-slate-500">
+                      <td className="py-3 px-4 whitespace-nowrap min-w-[132px]">
+                        <div className="font-mono font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">{po.poNumber}</div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
                           {po.items.length} item · Tier {tier}
                         </div>
                       </td>
-                      <td className="py-3 px-3 font-medium text-slate-800">{po.supplierName}</td>
-                      <td className="py-3 px-3 text-slate-600">{po.warehouseName}</td>
-                      <td className="py-3 px-3 font-mono tabular-nums text-slate-600">
+                      <td className="py-3 px-3 font-medium text-slate-800 dark:text-slate-200 min-w-[165px]">{po.supplierName}</td>
+                      <td className="py-3 px-3 text-slate-600 dark:text-slate-400 min-w-[130px]">{po.warehouseName}</td>
+                      <td className="py-3 px-3 font-mono tabular-nums text-slate-600 dark:text-slate-400 whitespace-nowrap">
                         {po.expectedDate || '-'}
                       </td>
-                      <td className="py-3 px-3 text-right font-mono tabular-nums font-semibold">
+                      <td className="py-3 px-3 text-right font-mono tabular-nums font-semibold whitespace-nowrap">
                         {formatCurrency(po.totalAmount, po.currency)}
                       </td>
-                      <td className="py-3 px-3">
+                      <td className="py-3 px-3 whitespace-nowrap">
                         <StatusLabel status={match.status} tone={getMatchTone(match.status)} />
                       </td>
-                      <td className="py-3 px-3">
+                      <td className="py-3 px-3 whitespace-nowrap">
                         <StatusLabel status={po.status} tone={getPoStatusTone(po.status)} />
                       </td>
                       <td className="py-3 px-4 text-right space-x-1 whitespace-nowrap sticky-action-col">
@@ -751,7 +751,7 @@ export function PurchaseOrderTable({
                             aria-label={`Duplikat PO ${po.poNumber}`}
                             onClick={() => onCloneDraft('po', po.id)}
                           >
-                            <Copy className="h-3.5 w-3.5 text-[#1B5E99]" />
+                            <Copy className="h-3.5 w-3.5 text-[#1B5E99] dark:text-sky-400" />
                             Duplikat
                           </Button>
                         )}
@@ -769,7 +769,7 @@ export function PurchaseOrderTable({
                             );
                           }}
                         >
-                          <Printer className="h-3.5 w-3.5 text-[#0B1B3A]" />
+                          <Printer className="h-3.5 w-3.5 text-[#0B1B3A] dark:text-slate-100" />
                           Cetak
                         </Button>
                         <Button
@@ -779,7 +779,7 @@ export function PurchaseOrderTable({
                           aria-label={`Export CSV ${po.poNumber}`}
                           onClick={() => exportPurchaseOrderCsv(po)}
                         >
-                          <Download className="h-3.5 w-3.5 text-slate-600" />
+                          <Download className="h-3.5 w-3.5 text-slate-600 dark:text-slate-400" />
                           CSV
                         </Button>
                         <Button
@@ -811,7 +811,7 @@ export function PurchaseOrderTable({
                             size="sm"
                             aria-label={`Hapus PO ${po.poNumber}`}
                             onClick={() => onRequestDeletePo(po)}
-                            className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                            className="text-red-600 dark:text-rose-400 hover:text-red-700 dark:hover:text-rose-300 hover:bg-red-50 dark:hover:bg-rose-500/15"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </Button>

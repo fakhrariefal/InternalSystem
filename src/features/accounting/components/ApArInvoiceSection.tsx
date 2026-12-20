@@ -237,7 +237,7 @@ export function ApArInvoiceSection({
               toast.success(`Export e-Faktur / Coretax (${ef.rows.length} invoice) berhasil.`);
             }}
           >
-            <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-700" />
+            <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
             Export e-Faktur / Coretax CSV
           </Button>
           {canWrite && (
@@ -268,39 +268,39 @@ export function ApArInvoiceSection({
       />
 
       {/* PPh 23 Jasa Summary Strip */}
-      <Card className="bg-slate-50/70">
+      <Card className="bg-slate-50/70 dark:bg-white/[0.03]">
         <CardContent className="p-3 sm:p-3.5">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
             <div>
-              <span className="font-semibold text-[#0B1B3A]">
+              <span className="font-semibold text-[#0B1B3A] dark:text-slate-100">
                 Estimasi Rekonsiliasi PPh Pasal 23 Jasa (Tarif 2%)
               </span>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
                 Akumulasi otomatis item Jasa / Non-Stok dari Purchase Order &amp; Sales Order aktif.
               </p>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div>
-                <span className="block text-[10px] text-slate-500">Pembelian Jasa</span>
-                <span className="font-mono font-semibold text-[#0B1B3A] tabular-nums">
+                <span className="block text-[10px] text-slate-500 dark:text-slate-400">Pembelian Jasa</span>
+                <span className="font-mono font-semibold text-[#0B1B3A] dark:text-slate-100 tabular-nums">
                   {formatCompactIdr(pphSummary.servicePurchaseTotalIdr, lang)}
                 </span>
               </div>
               <div>
-                <span className="block text-[10px] text-slate-500">Penjualan Jasa</span>
-                <span className="font-mono font-semibold text-[#0B1B3A] tabular-nums">
+                <span className="block text-[10px] text-slate-500 dark:text-slate-400">Penjualan Jasa</span>
+                <span className="font-mono font-semibold text-[#0B1B3A] dark:text-slate-100 tabular-nums">
                   {formatCompactIdr(pphSummary.serviceSalesTotalIdr, lang)}
                 </span>
               </div>
               <div>
-                <span className="block text-[10px] text-slate-500">PPh 23 Terutang</span>
-                <span className="font-mono font-bold text-[#8F670D] tabular-nums">
+                <span className="block text-[10px] text-slate-500 dark:text-slate-400">PPh 23 Terutang</span>
+                <span className="font-mono font-bold text-[#8F670D] dark:text-amber-300 tabular-nums">
                   {formatCurrency(pphSummary.estimatedPph23PayableIdr, 'IDR')}
                 </span>
               </div>
               <div>
-                <span className="block text-[10px] text-slate-500">Kredit PPh 23</span>
-                <span className="font-mono font-bold text-emerald-700 tabular-nums">
+                <span className="block text-[10px] text-slate-500 dark:text-slate-400">Kredit PPh 23</span>
+                <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
                   {formatCurrency(pphSummary.estimatedPph23CreditIdr, 'IDR')}
                 </span>
               </div>
@@ -362,8 +362,8 @@ export function ApArInvoiceSection({
 
       {/* Mobile AP/AR Select All + Cards */}
       {items.length > 0 && (
-        <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs md:hidden">
-          <label className="inline-flex items-center gap-2 font-medium text-slate-700 cursor-pointer">
+        <div className="flex items-center justify-between rounded-lg border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-white/[0.03] px-3 py-2 text-xs md:hidden">
+          <label className="inline-flex items-center gap-2 font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
             <SelectCheckbox
               checked={selection.allVisibleSelected}
               indeterminate={selection.someVisibleSelected}
@@ -373,7 +373,7 @@ export function ApArInvoiceSection({
             <span>Pilih Semua ({items.length})</span>
           </label>
           {selection.selectedCount > 0 && (
-            <span className="font-semibold text-[#1B5E99]">
+            <span className="font-semibold text-[#1B5E99] dark:text-sky-400">
               {selection.selectedCount} dipilih
             </span>
           )}
@@ -410,7 +410,7 @@ export function ApArInvoiceSection({
           return (
             <Card
               key={`m_inv_${inv.id}`}
-              className={selection.isSelected(inv.id) ? 'ring-2 ring-[#1B5E99]/40 bg-[#F4F8FD]' : ''}
+              className={selection.isSelected(inv.id) ? 'ring-2 ring-[#1B5E99]/40 bg-[#F4F8FD] dark:bg-white/[0.04]' : ''}
             >
               <CardContent className="p-4 space-y-2.5 text-xs">
                 <div className="flex items-start justify-between gap-2">
@@ -422,15 +422,15 @@ export function ApArInvoiceSection({
                       className="mt-0.5"
                     />
                     <div className="min-w-0">
-                      <div className="font-mono font-bold text-[#0B1B3A] text-sm">
+                      <div className="font-mono font-bold text-[#0B1B3A] dark:text-slate-100 text-sm">
                         {inv.invoiceNumber}
                       </div>
-                      <div className="font-medium text-slate-700">{inv.counterpartyName}</div>
-                      <div className="text-[11px] text-slate-500 font-mono">
+                      <div className="font-medium text-slate-700 dark:text-slate-300">{inv.counterpartyName}</div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono">
                         {inv.referenceOrderNumber || '-'} · Jatuh Tempo: {inv.dueDate}
                       </div>
                       {inv.ledgerType === 'AR' && (
-                        <div className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-600 font-mono">
+                        <div className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-400 font-mono">
                           <span>FP: {inv.taxInvoiceNumber || linkedSo?.taxInvoiceNumber || '-'}</span>
                           {canWrite && (
                             <button
@@ -441,7 +441,7 @@ export function ApArInvoiceSection({
                                   taxNo: inv.taxInvoiceNumber || linkedSo?.taxInvoiceNumber || '',
                                 })
                               }
-                              className="inline-flex items-center text-[#1B5E99] hover:underline"
+                              className="inline-flex items-center text-[#1B5E99] dark:text-sky-400 hover:underline"
                               title="Edit No. Faktur Pajak"
                             >
                               <Pencil className="h-3 w-3" />
@@ -453,26 +453,26 @@ export function ApArInvoiceSection({
                   </div>
                   <div className="flex flex-col items-end gap-1 shrink-0">
                     <StatusLabel status={inv.status} tone={getInvTone(inv.status)} />
-                    <span className="text-[10px] font-semibold text-slate-500">
+                    <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
                       {inv.ledgerType === 'AP' ? 'AP (Hutang)' : 'AR (Piutang)'}
                     </span>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 rounded-lg bg-[#F4F7FB] p-2.5">
+                <div className="grid grid-cols-2 gap-2 rounded-lg bg-[#F4F7FB] dark:bg-white/[0.04] p-2.5">
                   <div>
-                    <span className="text-[10px] text-slate-500 block">Total Tagihan</span>
+                    <span className="text-[10px] text-slate-500 dark:text-slate-400 block">Total Tagihan</span>
                     <span className="font-mono tabular-nums font-medium">
                       {formatCurrency(inv.totalAmount, inv.currency)}
                     </span>
                   </div>
                   <div className="text-right">
-                    <span className="text-[10px] text-slate-500 block">Sisa Tagihan</span>
-                    <span className="font-mono tabular-nums font-bold text-[#0B1B3A]">
+                    <span className="text-[10px] text-slate-500 dark:text-slate-400 block">Sisa Tagihan</span>
+                    <span className="font-mono tabular-nums font-bold text-[#0B1B3A] dark:text-slate-100">
                       {formatCurrency(inv.balanceDue, inv.currency)}
                     </span>
                     {inv.currency === 'USD' && inv.balanceDue > 0 && (
-                      <div className="text-[10px] text-slate-400 font-mono">
+                      <div className="text-[10px] text-slate-400 dark:text-slate-500 font-mono">
                         ≈ {formatCurrency(idrBalance, 'IDR')}
                       </div>
                     )}
@@ -517,7 +517,7 @@ export function ApArInvoiceSection({
                       )
                     }
                   >
-                    <Printer className="h-3.5 w-3.5 text-[#0B1B3A]" />
+                    <Printer className="h-3.5 w-3.5 text-[#0B1B3A] dark:text-slate-100" />
                     Cetak Preview
                   </Button>
                   {(inv.payments || []).length > 0 && (
@@ -528,7 +528,7 @@ export function ApArInvoiceSection({
                       className="flex-1"
                       onClick={() => setReceiptModalInv(inv)}
                     >
-                      <Receipt className="h-3.5 w-3.5 text-emerald-700" />
+                      <Receipt className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
                       Kwitansi ({(inv.payments || []).length})
                     </Button>
                   )}
@@ -550,7 +550,7 @@ export function ApArInvoiceSection({
                       variant="ghost"
                       size="sm"
                       aria-label={`Hapus invoice ${inv.invoiceNumber}`}
-                      className="text-red-600 hover:bg-red-50 px-2"
+                      className="text-red-600 dark:text-rose-400 hover:bg-red-50 dark:hover:bg-rose-500/15 px-2"
                       onClick={() =>
                         onRequestConfirm({
                           title: `Hapus Invoice ${inv.invoiceNumber}?`,
@@ -592,7 +592,7 @@ export function ApArInvoiceSection({
       <Card className="hidden md:block">
         <div className="erp-table-scroll max-h-[540px] overflow-auto">
           <table className="w-full text-left text-xs">
-            <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 border-b border-slate-200 shadow-[0_1px_0_0_rgba(226,232,240,1)]">
+            <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-white/[0.03] text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-white/[0.08] shadow-[0_1px_0_0_rgba(226,232,240,1)]">
               <tr>
                 <th className="py-3 pl-3 pr-1.5 w-9">
                   <SelectCheckbox
@@ -612,10 +612,10 @@ export function ApArInvoiceSection({
                 <th className="sticky-action-col py-3 px-2 font-semibold text-right whitespace-nowrap">Aksi</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
               {items.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="py-10 text-center text-slate-500">
+                  <td colSpan={9} className="py-10 text-center text-slate-500 dark:text-slate-400">
                     Tidak ada tagihan AP/AR pada filter saat ini.
                   </td>
                 </tr>
@@ -649,7 +649,7 @@ export function ApArInvoiceSection({
                   return (
                     <tr
                       key={inv.id}
-                      className={selection.isSelected(inv.id) ? 'bg-[#EFF5FB]/70' : 'hover:bg-[#F4F7FB]'}
+                      className={selection.isSelected(inv.id) ? 'bg-[#EFF5FB]/70 dark:bg-sky-500/10' : 'hover:bg-[#F4F7FB] dark:hover:bg-white/[0.06]'}
                     >
                       <td className="py-3 pl-3 pr-1.5">
                         <SelectCheckbox
@@ -658,7 +658,7 @@ export function ApArInvoiceSection({
                           ariaLabel={`Pilih invoice ${inv.invoiceNumber}`}
                         />
                       </td>
-                      <td className="py-3 px-1.5 font-mono font-semibold text-[#0B1B3A] whitespace-nowrap">
+                      <td className="py-3 px-1.5 font-mono font-semibold text-[#0B1B3A] dark:text-slate-100 whitespace-nowrap">
                         {inv.invoiceNumber}
                       </td>
                       <td className="py-3 px-1.5 whitespace-nowrap">
@@ -667,14 +667,14 @@ export function ApArInvoiceSection({
                           tone={inv.ledgerType === 'AP' ? 'warning' : 'info'}
                         />
                       </td>
-                      <td className="py-3 px-1.5 font-medium text-slate-800 max-w-[130px]">
+                      <td className="py-3 px-1.5 font-medium text-slate-800 dark:text-slate-200 max-w-[130px]">
                         <div className="line-clamp-2">{inv.counterpartyName}</div>
                       </td>
-                      <td className="py-3 px-1.5 font-mono text-slate-500 whitespace-nowrap">
+                      <td className="py-3 px-1.5 font-mono text-slate-500 dark:text-slate-400 whitespace-nowrap">
                         <div>{inv.referenceOrderNumber || '-'}</div>
-                        <div className="text-[10px] text-slate-400">Tempo: {inv.dueDate}</div>
+                        <div className="text-[10px] text-slate-400 dark:text-slate-500">Tempo: {inv.dueDate}</div>
                         {inv.ledgerType === 'AR' && (
-                          <div className="mt-0.5 flex items-center gap-1 text-[10px] text-slate-500">
+                          <div className="mt-0.5 flex items-center gap-1 text-[10px] text-slate-500 dark:text-slate-400">
                             <span>FP: {inv.taxInvoiceNumber || linkedSo?.taxInvoiceNumber || '-'}</span>
                             {canWrite && (
                               <button
@@ -685,7 +685,7 @@ export function ApArInvoiceSection({
                                     taxNo: inv.taxInvoiceNumber || linkedSo?.taxInvoiceNumber || '',
                                   })
                                 }
-                                className="text-[#1B5E99] hover:underline"
+                                className="text-[#1B5E99] dark:text-sky-400 hover:underline"
                                 title="Edit No. Seri Faktur Pajak"
                               >
                                 <Pencil className="h-3 w-3" />
@@ -696,14 +696,14 @@ export function ApArInvoiceSection({
                       </td>
                       <td className="py-3 px-1.5 text-right font-mono tabular-nums whitespace-nowrap">
                         <div>{formatCurrency(inv.totalAmount, inv.currency)}</div>
-                        <div className="text-[10px] text-emerald-700">
+                        <div className="text-[10px] text-emerald-700 dark:text-emerald-400">
                           Bayar: {formatCurrency(inv.paidAmount, inv.currency)}
                         </div>
                       </td>
                       <td className="py-3 px-1.5 text-right font-mono tabular-nums font-semibold whitespace-nowrap">
                         <div>{formatCurrency(inv.balanceDue, inv.currency)}</div>
                         {inv.currency === 'USD' && inv.balanceDue > 0 && (
-                          <div className="text-[10px] text-slate-400">
+                          <div className="text-[10px] text-slate-400 dark:text-slate-500">
                             ≈ {formatCurrency(idrBalance, 'IDR')}
                           </div>
                         )}
@@ -752,7 +752,7 @@ export function ApArInvoiceSection({
                               )
                             }
                           >
-                            <Printer className="h-3.5 w-3.5 text-[#0B1B3A]" />
+                            <Printer className="h-3.5 w-3.5 text-[#0B1B3A] dark:text-slate-100" />
                             PDF
                           </Button>
                           {(inv.payments || []).length > 0 && (
@@ -764,7 +764,7 @@ export function ApArInvoiceSection({
                               title="Cetak Kwitansi Pembayaran"
                               onClick={() => setReceiptModalInv(inv)}
                             >
-                              <Receipt className="h-3.5 w-3.5 text-emerald-700" />
+                              <Receipt className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
                               Kwitansi
                             </Button>
                           )}
@@ -780,7 +780,7 @@ export function ApArInvoiceSection({
                               Bayar
                             </Button>
                           ) : inv.balanceDue <= 0 ? (
-                            <span className="inline-flex items-center px-1.5 text-[11px] font-semibold text-emerald-700">
+                            <span className="inline-flex items-center px-1.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
                               Lunas
                             </span>
                           ) : null}
@@ -791,7 +791,7 @@ export function ApArInvoiceSection({
                               size="icon"
                               aria-label={`Hapus invoice ${inv.invoiceNumber}`}
                               title="Hapus invoice permanen"
-                              className="text-red-600 hover:bg-red-50"
+                              className="text-red-600 dark:text-rose-400 hover:bg-red-50 dark:hover:bg-rose-500/15"
                               onClick={() =>
                                 onRequestConfirm({
                                   title: `Hapus Invoice ${inv.invoiceNumber}?`,
@@ -889,10 +889,10 @@ export function ApArInvoiceSection({
                       <div
                         className={`rounded-xl border px-3.5 py-2.5 text-xs ${
                           isOk
-                            ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                            ? 'border-emerald-200 dark:border-emerald-500/25 bg-emerald-50 dark:bg-emerald-500/12 text-emerald-800 dark:text-emerald-300'
                             : isVar
-                              ? 'border-red-200 bg-red-50 text-red-800'
-                              : 'border-amber-200 bg-amber-50 text-amber-900'
+                              ? 'border-red-200 dark:border-rose-500/25 bg-red-50 dark:bg-rose-500/12 text-red-800 dark:text-rose-300'
+                              : 'border-amber-200 dark:border-amber-500/25 bg-amber-50 dark:bg-amber-500/12 text-amber-900 dark:text-amber-200'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2 font-semibold">
@@ -990,21 +990,21 @@ export function ApArInvoiceSection({
                   </div>
 
                   {(payInvoice.payments || []).length > 0 && (
-                    <div className="border-t border-slate-100 pt-4 space-y-2">
-                      <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    <div className="border-t border-slate-100 dark:border-white/[0.06] pt-4 space-y-2">
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                         Riwayat Cicilan
                       </div>
                       <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
                         {(payInvoice.payments || []).map((pm) => (
                           <div
                             key={pm.id}
-                            className="flex items-center justify-between gap-2 text-xs text-slate-600 bg-slate-50 px-3 py-2 rounded-lg"
+                            className="flex items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-white/[0.03] px-3 py-2 rounded-lg"
                           >
                             <span className="truncate">
                               {pm.paymentMethod} ({pm.referenceNo})
                             </span>
                             <div className="flex items-center gap-1.5 shrink-0">
-                              <span className="font-mono font-medium text-[#0B1B3A]">
+                              <span className="font-mono font-medium text-[#0B1B3A] dark:text-slate-100">
                                 {formatCurrency(pm.amount, pm.currency)}
                               </span>
                               <Button
@@ -1019,7 +1019,7 @@ export function ApArInvoiceSection({
                                   )
                                 }
                               >
-                                <Printer className="h-3 w-3 text-[#0B1B3A]" />
+                                <Printer className="h-3 w-3 text-[#0B1B3A] dark:text-slate-100" />
                                 Cetak Preview
                               </Button>
                             </div>
@@ -1111,20 +1111,20 @@ export function ApArInvoiceSection({
               <DialogBody>
                 <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
                   {(receiptModalInv.payments || []).length === 0 ? (
-                    <p className="text-xs text-slate-500">Belum ada pembayaran tercatat.</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">Belum ada pembayaran tercatat.</p>
                   ) : (
                     (receiptModalInv.payments || []).map((pm) => (
                       <div
                         key={pm.id}
-                        className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-xs"
+                        className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-slate-50/70 dark:bg-white/[0.03] p-3 text-xs"
                       >
                         <div className="space-y-0.5">
-                          <div className="font-semibold text-[#0B1B3A]">
+                          <div className="font-semibold text-[#0B1B3A] dark:text-slate-100">
                             {pm.paymentMethod} · Ref: <span className="font-mono">{pm.referenceNo || '-'}</span>
                           </div>
-                          <div className="text-[11px] text-slate-500">
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400">
                             Tanggal {(pm.paidAt || '').slice(0, 10)} · Nominal{' '}
-                            <span className="font-mono font-bold text-emerald-700">
+                            <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400">
                               {formatCurrency(pm.amount, pm.currency)}
                             </span>
                           </div>
@@ -1141,7 +1141,7 @@ export function ApArInvoiceSection({
                               )
                             }
                           >
-                            <Printer className="h-3.5 w-3.5 text-[#0B1B3A]" />
+                            <Printer className="h-3.5 w-3.5 text-[#0B1B3A] dark:text-slate-100" />
                             Cetak Preview
                           </Button>
                         </div>
@@ -1265,14 +1265,14 @@ export function ApArInvoiceSection({
             </div>
 
             {bankMatches.length > 0 && (
-              <div className="border border-slate-200 rounded-xl overflow-hidden">
-                <div className="bg-slate-50 px-3.5 py-2 border-b border-slate-200 flex items-center justify-between text-xs font-semibold text-[#0B1B3A]">
+              <div className="border border-slate-200 dark:border-white/[0.08] rounded-xl overflow-hidden">
+                <div className="bg-slate-50 dark:bg-white/[0.03] px-3.5 py-2 border-b border-slate-200 dark:border-white/[0.08] flex items-center justify-between text-xs font-semibold text-[#0B1B3A] dark:text-slate-100">
                   <span>Hasil Pencocokan Semi-Otomatis ({bankMatches.length} transaksi)</span>
-                  <span className="text-[11px] text-slate-500">
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
                     {bankMatches.filter((m) => m.matchedInvoice).length} cocok
                   </span>
                 </div>
-                <div className="max-h-60 overflow-auto divide-y divide-slate-100 text-xs">
+                <div className="max-h-60 overflow-auto divide-y divide-slate-100 dark:divide-white/[0.06] text-xs">
                   {bankMatches.map((m) => {
                     const checked = selectedBankRowIds.includes(m.bankRow.id);
                     const inv = m.matchedInvoice;
@@ -1291,15 +1291,15 @@ export function ApArInvoiceSection({
                               );
                             }}
                             aria-label={`Pilih mutasi ${m.bankRow.description}`}
-                            className="mt-1 h-4 w-4 rounded border-slate-300"
+                            className="mt-1 h-4 w-4 rounded border-slate-300 dark:border-white/[0.14]"
                           />
                           <div className="min-w-0">
-                            <div className="font-medium text-[#0B1B3A] truncate">
+                            <div className="font-medium text-[#0B1B3A] dark:text-slate-100 truncate">
                               {m.bankRow.description}
                             </div>
-                            <div className="text-[11px] font-mono text-slate-500">
+                            <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
                               {m.bankRow.date} · {m.bankRow.direction === 'CR' ? 'Kredit Masuk (AR)' : 'Debit Keluar (AP)'} ·{' '}
-                              <span className="font-semibold text-slate-800">
+                              <span className="font-semibold text-slate-800 dark:text-slate-200">
                                 {formatCurrency(m.bankRow.amount, 'IDR')}
                               </span>
                             </div>
@@ -1308,10 +1308,10 @@ export function ApArInvoiceSection({
                         <div className="flex items-center gap-2 shrink-0">
                           {inv ? (
                             <div className="text-right">
-                              <div className="font-mono font-semibold text-[#1B5E99]">
+                              <div className="font-mono font-semibold text-[#1B5E99] dark:text-sky-400">
                                 {inv.invoiceNumber}
                               </div>
-                              <div className="text-[10px] text-emerald-700 font-semibold">
+                              <div className="text-[10px] text-emerald-700 dark:text-emerald-400 font-semibold">
                                 {m.matchConfidence === 'exact_ref' ? 'Cocok No. Invoice' : 'Cocok Nominal'}
                               </div>
                             </div>

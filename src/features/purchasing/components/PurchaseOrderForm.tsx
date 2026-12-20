@@ -266,7 +266,7 @@ export function PurchaseOrderForm({
             {/* Section 1: Informasi Header */}
             <section aria-label="Informasi Header" className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-[#0B1B3A]">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[#0B1B3A] dark:text-slate-100">
                   1. Informasi Header
                 </h3>
                 <StatusLabel
@@ -275,7 +275,7 @@ export function PurchaseOrderForm({
                 />
               </div>
 
-              <div className="rounded-xl border border-slate-200/90 bg-slate-50/55 p-4 space-y-3.5">
+              <div className="rounded-xl border border-slate-200/90 dark:border-white/[0.08] bg-slate-50/55 p-4 space-y-3.5">
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
                   <div className="space-y-1.5 sm:col-span-2">
                     <Label htmlFor="po-sup">Supplier</Label>
@@ -410,24 +410,24 @@ export function PurchaseOrderForm({
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/70 text-xs text-slate-600">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/70 dark:border-white/[0.07] text-xs text-slate-600 dark:text-slate-400">
                   <span>
                     Batas Approval Manager:{' '}
-                    <span className="font-mono tabular-nums font-medium text-[#0B1B3A]">
+                    <span className="font-mono tabular-nums font-medium text-[#0B1B3A] dark:text-slate-100">
                       {formatCurrency(managerLimitIdr, 'IDR')}
                     </span>
                   </span>
                   {selectedSupplier && (
-                    <span className="text-[11px] text-slate-500">
-                      Default Master Vendor: <strong className="text-[#0B1B3A]">{selectedSupplier.code}</strong>
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Default Master Vendor: <strong className="text-[#0B1B3A] dark:text-slate-100">{selectedSupplier.code}</strong>
                     </span>
                   )}
                 </div>
               </div>
 
               {!supplierEligibility.allowed && (
-                <div className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-800 flex items-start gap-2">
-                  <AlertTriangle className="h-4 w-4 text-red-600 shrink-0 mt-0.5" />
+                <div className="rounded-lg border border-red-200 dark:border-rose-500/25 bg-red-50 dark:bg-rose-500/12 px-3.5 py-2.5 text-xs text-red-800 dark:text-rose-300 flex items-start gap-2">
+                  <AlertTriangle className="h-4 w-4 text-red-600 dark:text-rose-400 shrink-0 mt-0.5" />
                   <div>
                     <div className="font-semibold">Transaksi Membutuhkan Verifikasi Admin</div>
                     <div>{supplierEligibility.reason}</div>
@@ -437,9 +437,9 @@ export function PurchaseOrderForm({
             </section>
 
             {/* Section 2: Line Items */}
-            <section aria-label="Line Items" className="border-t border-slate-100 pt-5 space-y-3">
+            <section aria-label="Line Items" className="border-t border-slate-100 dark:border-white/[0.06] pt-5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-[#0B1B3A]">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[#0B1B3A] dark:text-slate-100">
                   2. Line Items — Daftar Item &amp; Jasa ({draftItems.length})
                 </h3>
                 <div className="flex flex-wrap items-center gap-2">
@@ -448,7 +448,7 @@ export function PurchaseOrderForm({
                     variant="outline"
                     size="sm"
                     onClick={() => setDraftItems((prev) => [...prev, buildPoManualServiceRow()])}
-                    className="border-[#BFD9EF] text-[#154C7E] hover:bg-[#EBF3FA]"
+                    className="border-[#BFD9EF] dark:border-sky-400/25 text-[#154C7E] dark:text-sky-300 hover:bg-[#EBF3FA] dark:hover:bg-sky-500/20"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     Add Service
@@ -481,8 +481,8 @@ export function PurchaseOrderForm({
                 </div>
               </div>
 
-              <div className="rounded-xl border border-slate-200 overflow-hidden bg-white">
-                <div className="hidden md:grid md:grid-cols-[minmax(0,1fr)_88px_148px_132px_36px] gap-2.5 px-3.5 py-2.5 bg-slate-50/90 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] overflow-hidden bg-white dark:bg-[#111827]">
+                <div className="hidden md:grid md:grid-cols-[minmax(0,1fr)_88px_148px_132px_36px] gap-2.5 px-3.5 py-2.5 bg-slate-50/90 dark:bg-white/[0.04] border-b border-slate-200 dark:border-white/[0.08] text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   <div>Produk / Jasa Manual</div>
                   <div className="text-right">Qty</div>
                   <div className="text-right">Harga ({currency})</div>
@@ -490,7 +490,7 @@ export function PurchaseOrderForm({
                   <div />
                 </div>
 
-                <div className="divide-y divide-slate-100">
+                <div className="divide-y divide-slate-100 dark:divide-white/[0.06]">
                   {draftItems.map((row, idx) => {
                     const prod = products.find((pr) => pr.id === row.productId);
                     const isManualSvc = Boolean(row.isManualService || (row.isService && !prod));
@@ -503,7 +503,7 @@ export function PurchaseOrderForm({
                       >
                         <div className="col-span-12 md:col-span-1 space-y-1">
                           <div className="flex items-center justify-between md:hidden">
-                            <Label className="text-[11px] text-slate-500">
+                            <Label className="text-[11px] text-slate-500 dark:text-slate-400">
                               {isManualSvc ? `Service #${idx + 1}` : `Item #${idx + 1}`}
                             </Label>
                             {draftItems.length > 1 && (
@@ -513,7 +513,7 @@ export function PurchaseOrderForm({
                                 onClick={() =>
                                   setDraftItems((prev) => prev.filter((_, i) => i !== idx))
                                 }
-                                className="text-xs font-medium text-red-600 hover:underline cursor-pointer"
+                                className="text-xs font-medium text-red-600 dark:text-rose-400 hover:underline cursor-pointer"
                               >
                                 Hapus
                               </button>
@@ -569,12 +569,12 @@ export function PurchaseOrderForm({
 
                           <div className="text-[11px] pl-0.5">
                             {isSvc ? (
-                              <span className="text-[#154C7E] font-medium">
+                              <span className="text-[#154C7E] dark:text-sky-300 font-medium">
                                 Service / Non-Stok · Otomatis masuk Beban Operasional (tidak
                                 menambah stok)
                               </span>
                             ) : (
-                              <span className="text-slate-500">
+                              <span className="text-slate-500 dark:text-slate-400">
                                 Barang Stok · {prod?.uomCode || row.uomCode || 'PCS'}
                               </span>
                             )}
@@ -582,7 +582,7 @@ export function PurchaseOrderForm({
                         </div>
 
                         <div className="col-span-4 md:col-span-1 space-y-1">
-                          <Label className="text-[11px] text-slate-500 md:hidden">Qty</Label>
+                          <Label className="text-[11px] text-slate-500 dark:text-slate-400 md:hidden">Qty</Label>
                           <Input
                             type="text"
                             inputMode="numeric"
@@ -602,7 +602,7 @@ export function PurchaseOrderForm({
                         </div>
 
                         <div className="col-span-8 md:col-span-1 space-y-1">
-                          <Label className="text-[11px] text-slate-500 md:hidden">
+                          <Label className="text-[11px] text-slate-500 dark:text-slate-400 md:hidden">
                             {isSvc ? `Biaya (${currency})` : `Harga (${currency})`}
                           </Label>
                           <Input
@@ -623,8 +623,8 @@ export function PurchaseOrderForm({
                           />
                         </div>
 
-                        <div className="col-span-12 md:col-span-1 flex items-center justify-between md:justify-end md:h-10 text-xs font-mono tabular-nums font-semibold text-[#0B1B3A] pt-1 md:pt-0">
-                          <span className="text-[11px] font-sans font-normal text-slate-500 md:hidden">
+                        <div className="col-span-12 md:col-span-1 flex items-center justify-between md:justify-end md:h-10 text-xs font-mono tabular-nums font-semibold text-[#0B1B3A] dark:text-slate-100 pt-1 md:pt-0">
+                          <span className="text-[11px] font-sans font-normal text-slate-500 dark:text-slate-400 md:hidden">
                             Subtotal baris
                           </span>
                           <span>{formatCurrency(lineTotal, currency)}</span>
@@ -640,7 +640,7 @@ export function PurchaseOrderForm({
                               onClick={() =>
                                 setDraftItems((prev) => prev.filter((_, i) => i !== idx))
                               }
-                              className="h-8 w-8 text-slate-400 hover:text-red-600 hover:bg-red-50"
+                              className="h-8 w-8 text-slate-400 dark:text-slate-500 hover:text-red-600 dark:hover:text-rose-300 hover:bg-red-50 dark:hover:bg-rose-500/15"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </Button>
@@ -654,12 +654,12 @@ export function PurchaseOrderForm({
             </section>
 
             {/* Catatan, Dokumen & Terms & Conditions */}
-            <div className="border-t border-slate-100 pt-5 space-y-4">
+            <div className="border-t border-slate-100 dark:border-white/[0.06] pt-5 space-y-4">
               <div
                 role="note"
-                className="rounded-lg border border-amber-300/90 bg-amber-50/90 px-3.5 py-2.5 text-[11.5px] text-amber-950 flex items-start gap-2"
+                className="rounded-lg border border-amber-300/90 dark:border-amber-500/35 bg-amber-50/90 dark:bg-amber-500/12 px-3.5 py-2.5 text-[11.5px] text-amber-950 dark:text-amber-200 flex items-start gap-2"
               >
-                <FileCheck2 className="h-4 w-4 text-amber-700 shrink-0 mt-0.5" />
+                <FileCheck2 className="h-4 w-4 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
                 <div>
                   <span className="font-bold">Catatan Wajib Dokumen Supplier: </span>
                   <span>{MANDATORY_PO_ATTACHMENT_NOTE}</span>
@@ -681,9 +681,9 @@ export function PurchaseOrderForm({
                   <Label htmlFor="po-doc">Dokumen Pendukung (Quotation / Proforma)</Label>
                   <label
                     htmlFor="po-doc"
-                    className="flex items-center gap-2.5 border border-dashed border-slate-300 rounded-lg p-3.5 text-xs text-slate-600 cursor-pointer hover:bg-slate-50 min-h-[88px]"
+                    className="flex items-center gap-2.5 border border-dashed border-slate-300 dark:border-white/[0.14] rounded-lg p-3.5 text-xs text-slate-600 dark:text-slate-400 cursor-pointer hover:bg-slate-50 dark:hover:bg-white/[0.05] min-h-[88px]"
                   >
-                    <Upload className="h-4 w-4 text-[#1B5E99] shrink-0" />
+                    <Upload className="h-4 w-4 text-[#1B5E99] dark:text-sky-400 shrink-0" />
                     <span className="truncate">
                       {docFile ? docFile.name : 'Unggah PDF / gambar quotation supplier'}
                     </span>
@@ -707,7 +707,7 @@ export function PurchaseOrderForm({
                     variant="ghost"
                     size="sm"
                     onClick={() => setPoTerms(getDefaultPurchaseOrderTerms())}
-                    className="h-7 px-2 text-[11px] text-slate-600 hover:text-[#0B1B3A]"
+                    className="h-7 px-2 text-[11px] text-slate-600 dark:text-slate-400 hover:text-[#0B1B3A] dark:hover:text-white"
                   >
                     <RotateCcw className="h-3 w-3" />
                     Reset Default B2B
@@ -719,7 +719,7 @@ export function PurchaseOrderForm({
                   value={poTerms}
                   onChange={(e) => setPoTerms(e.target.value)}
                   placeholder="Syarat pembayaran, ketentuan pengiriman, garansi/klaim, dan klausul B2B..."
-                  className="bg-white text-xs leading-relaxed min-h-[84px]"
+                  className="bg-white dark:bg-[#111827] text-xs leading-relaxed min-h-[84px]"
                 />
               </div>
             </div>
@@ -740,14 +740,14 @@ export function PurchaseOrderForm({
                 {currency === 'USD' && (
                   <span>
                     Estimasi IDR:{' '}
-                    <strong className="font-mono tabular-nums text-[#0B1B3A]">
+                    <strong className="font-mono tabular-nums text-[#0B1B3A] dark:text-slate-100">
                       {formatCurrency(previewTotalIdr, 'IDR')}
                     </strong>
                   </span>
                 )}
                 <span>
                   Otoritas Approval:{' '}
-                  <strong className="text-[#0B1B3A]">
+                  <strong className="text-[#0B1B3A] dark:text-slate-100">
                     {previewNeedsDirector ? 'Direktur' : 'Manager'}
                   </strong>
                 </span>
@@ -756,9 +756,9 @@ export function PurchaseOrderForm({
           />
 
           <DialogFooter>
-            <div className="text-xs text-slate-500">
+            <div className="text-xs text-slate-500 dark:text-slate-400">
               {draftItems.length} item ·{' '}
-              <span className="font-medium text-[#0B1B3A]">
+              <span className="font-medium text-[#0B1B3A] dark:text-slate-100">
                 {previewNeedsDirector ? 'Approval Direktur' : 'Approval Manager'}
               </span>
             </div>

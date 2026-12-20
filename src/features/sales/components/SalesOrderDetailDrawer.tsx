@@ -114,7 +114,7 @@ export function SalesOrderDetailDrawer({
         {selectedSo && (
           <>
             <DialogHeader structured>
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 pr-8">
                 <div>
                   <DialogTitle className="font-mono">{selectedSo.soNumber}</DialogTitle>
                   <DialogDescription>
@@ -127,9 +127,9 @@ export function SalesOrderDetailDrawer({
 
             <DialogBody>
               {selectedSoCustomer && (
-                <div className="rounded-lg border border-[#BFD9EF] bg-[#EBF3FA]/60 px-3 py-2.5 text-xs text-[#0B1B3A] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="rounded-lg border border-[#BFD9EF] dark:border-sky-400/25 bg-[#EBF3FA]/60 dark:bg-sky-500/12 px-3 py-2.5 text-xs text-[#0B1B3A] dark:text-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div className="flex items-start gap-2">
-                    <MapPin className="h-4 w-4 text-[#1B5E99] shrink-0 mt-0.5" />
+                    <MapPin className="h-4 w-4 text-[#1B5E99] dark:text-sky-400 shrink-0 mt-0.5" />
                     <div>
                       <span className="font-semibold">Alamat Pengiriman: </span>
                       <span>
@@ -158,35 +158,35 @@ export function SalesOrderDetailDrawer({
                   return (
                     <div
                       key={`m_so_it_${lineKey}_${it.productId}`}
-                      className="rounded-lg border border-slate-200 bg-white p-3 space-y-2 text-xs"
+                      className="rounded-lg border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#111827] p-3 space-y-2 text-xs"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <div className="font-semibold text-[#0B1B3A] flex items-center gap-1.5 flex-wrap">
+                          <div className="font-semibold text-[#0B1B3A] dark:text-slate-100 flex items-center gap-1.5 flex-wrap">
                             <span>{it.productName}</span>
                             {isSvc && (
-                              <span className="inline-flex px-1.5 py-0.5 rounded bg-[#EBF3FA] text-[#154C7E] text-[10px] font-semibold">
+                              <span className="inline-flex px-1.5 py-0.5 rounded bg-[#EBF3FA] dark:bg-sky-500/15 text-[#154C7E] dark:text-sky-300 text-[10px] font-semibold">
                                 Non-Stok
                               </span>
                             )}
                           </div>
-                          <div className="text-[11px] font-mono text-slate-500">{it.sku}</div>
+                          <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">{it.sku}</div>
                         </div>
-                        <span className="font-mono font-semibold text-[#0B1B3A] shrink-0">
+                        <span className="font-mono font-semibold text-[#0B1B3A] dark:text-slate-100 shrink-0">
                           {formatCurrency(it.lineTotal, selectedSo.currency)}
                         </span>
                       </div>
 
-                      <div className="grid grid-cols-2 gap-2 rounded bg-[#F4F7FB] p-2 text-[11px]">
+                      <div className="grid grid-cols-2 gap-2 rounded bg-[#F4F7FB] dark:bg-white/[0.04] p-2 text-[11px]">
                         <div>
-                          <span className="text-slate-500 block">Order</span>
+                          <span className="text-slate-500 dark:text-slate-400 block">Order</span>
                           <span className="font-mono font-semibold">
                             {it.qty} {it.uomCode}
                           </span>
                         </div>
                         <div className="text-right">
-                          <span className="text-slate-500 block">Terkirim</span>
-                          <span className="font-mono font-semibold text-[#1B5E99]">
+                          <span className="text-slate-500 dark:text-slate-400 block">Terkirim</span>
+                          <span className="font-mono font-semibold text-[#1B5E99] dark:text-sky-400">
                             {it.fulfilledQty} {it.uomCode}
                           </span>
                         </div>
@@ -194,7 +194,7 @@ export function SalesOrderDetailDrawer({
 
                       {deliverMode && (
                         <div className="space-y-1 pt-1">
-                          <Label className="text-[11px] text-[#0B1B3A]">
+                          <Label className="text-[11px] text-[#0B1B3A] dark:text-slate-100">
                             Kirim Sekarang (Sisa: {rem} {it.uomCode})
                           </Label>
                           <Input
@@ -222,9 +222,9 @@ export function SalesOrderDetailDrawer({
               </div>
 
               {/* Desktop Line Items Table */}
-              <div className="hidden md:block border border-slate-200 rounded-lg overflow-x-auto">
+              <div className="hidden md:block border border-slate-200 dark:border-white/[0.08] rounded-lg overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                  <thead className="bg-slate-50 dark:bg-white/[0.03] border-b border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-slate-400">
                     <tr>
                       <th className="py-2.5 px-3">Produk</th>
                       <th className="py-2.5 px-3 text-right">Order</th>
@@ -233,7 +233,7 @@ export function SalesOrderDetailDrawer({
                       {deliverMode && <th className="py-2.5 px-3 text-right">Kirim Sekarang</th>}
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
                     {selectedSo.items.map((it, idx) => {
                       const lineKey = `line_${idx}`;
                       const rem = Math.max(0, it.qty - it.fulfilledQty);
@@ -241,20 +241,20 @@ export function SalesOrderDetailDrawer({
                       return (
                         <tr key={`${lineKey}_${it.productId}`}>
                           <td className="py-2.5 px-3">
-                            <div className="font-medium text-slate-900 flex items-center gap-1.5 flex-wrap">
+                            <div className="font-medium text-slate-900 dark:text-slate-100 flex items-center gap-1.5 flex-wrap">
                               <span>{it.productName}</span>
                               {isSvc && (
-                                <span className="inline-flex px-1.5 py-0.5 rounded bg-[#EBF3FA] text-[#154C7E] text-[10px] font-semibold">
+                                <span className="inline-flex px-1.5 py-0.5 rounded bg-[#EBF3FA] dark:bg-sky-500/15 text-[#154C7E] dark:text-sky-300 text-[10px] font-semibold">
                                   Non-Stok
                                 </span>
                               )}
                             </div>
-                            <div className="text-[11px] font-mono text-slate-500">{it.sku}</div>
+                            <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">{it.sku}</div>
                           </td>
                           <td className="py-2.5 px-3 text-right font-mono tabular-nums">
                             {it.qty} {it.uomCode}
                           </td>
-                          <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#1B5E99] font-semibold">
+                          <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#1B5E99] dark:text-sky-400 font-semibold">
                             {it.fulfilledQty} {it.uomCode}
                           </td>
                           <td className="py-2.5 px-3 text-right font-mono tabular-nums">
@@ -292,21 +292,21 @@ export function SalesOrderDetailDrawer({
               {/* Terms & Conditions + Ringkasan Total inside SO Detail */}
               {!deliverMode && (
                 <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.4fr)_minmax(240px,0.8fr)] gap-3.5 items-start">
-                  <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2 text-xs">
+                  <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-slate-50/70 dark:bg-white/[0.03] p-3.5 space-y-2 text-xs">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-bold uppercase tracking-wider text-[11px] text-[#0B1B3A]">
+                      <span className="font-bold uppercase tracking-wider text-[11px] text-[#0B1B3A] dark:text-slate-100">
                         Terms &amp; Conditions
                       </span>
                       {selectedSo.quotationNumber && (
-                        <span className="font-mono text-[11px] font-semibold text-[#154C7E] bg-[#EBF3FA] px-2 py-0.5 rounded">
+                        <span className="font-mono text-[11px] font-semibold text-[#154C7E] dark:text-sky-300 bg-[#EBF3FA] dark:bg-sky-500/15 px-2 py-0.5 rounded">
                           Ref. {selectedSo.quotationNumber}
                         </span>
                       )}
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11.5px]">
                       <div>
-                        <span className="text-slate-500">Payment Term: </span>
-                        <strong className="text-[#0B1B3A]">
+                        <span className="text-slate-500 dark:text-slate-400">Payment Term: </span>
+                        <strong className="text-[#0B1B3A] dark:text-slate-100">
                           {resolvePaymentTermDisplay(
                             selectedSo.paymentTerm,
                             selectedSo.paymentTermCustom,
@@ -315,14 +315,14 @@ export function SalesOrderDetailDrawer({
                         </strong>
                       </div>
                       <div>
-                        <span className="text-slate-500">Incoterms: </span>
-                        <strong className="text-[#0B1B3A]">
+                        <span className="text-slate-500 dark:text-slate-400">Incoterms: </span>
+                        <strong className="text-[#0B1B3A] dark:text-slate-100">
                           {selectedSo.incoterm || getDefaultSalesIncoterm()}
                         </strong>
                       </div>
                       <div className="sm:col-span-2">
-                        <span className="text-slate-500">Lokasi Pengiriman: </span>
-                        <strong className="text-[#0B1B3A]">
+                        <span className="text-slate-500 dark:text-slate-400">Lokasi Pengiriman: </span>
+                        <strong className="text-[#0B1B3A] dark:text-slate-100">
                           {selectedSo.deliveryLocation ||
                             selectedSoCustomer?.shippingAddress ||
                             selectedSoCustomer?.address ||
@@ -330,31 +330,31 @@ export function SalesOrderDetailDrawer({
                         </strong>
                       </div>
                     </div>
-                    <div className="whitespace-pre-wrap text-[11.5px] text-slate-700 leading-relaxed">
+                    <div className="whitespace-pre-wrap text-[11.5px] text-slate-700 dark:text-slate-300 leading-relaxed">
                       {selectedSo.termsAndConditions || getDefaultSalesOrderTerms()}
                     </div>
                   </div>
 
-                  <div className="rounded-xl border border-[#D8E2EF] bg-[#F4F7FB] p-3.5 space-y-1.5 text-xs">
-                    <div className="font-bold uppercase tracking-wider text-[11px] text-[#0B1B3A]">
+                  <div className="rounded-xl border border-[#D8E2EF] dark:border-white/[0.08] bg-[#F4F7FB] dark:bg-white/[0.04] p-3.5 space-y-1.5 text-xs">
+                    <div className="font-bold uppercase tracking-wider text-[11px] text-[#0B1B3A] dark:text-slate-100">
                       Ringkasan Total
                     </div>
-                    <div className="flex justify-between text-slate-600">
+                    <div className="flex justify-between text-slate-600 dark:text-slate-400">
                       <span>Subtotal</span>
-                      <span className="font-mono font-semibold text-[#0B1B3A]">
+                      <span className="font-mono font-semibold text-[#0B1B3A] dark:text-slate-100">
                         {formatCurrency(
                           selectedSo.subtotal ?? selectedSo.totalAmount,
                           selectedSo.currency
                         )}
                       </span>
                     </div>
-                    <div className="flex justify-between text-slate-600">
+                    <div className="flex justify-between text-slate-600 dark:text-slate-400">
                       <span>PPN</span>
-                      <span className="font-mono font-semibold text-[#0B1B3A]">
+                      <span className="font-mono font-semibold text-[#0B1B3A] dark:text-slate-100">
                         {formatCurrency(selectedSo.taxAmount ?? 0, selectedSo.currency)}
                       </span>
                     </div>
-                    <div className="border-t border-slate-300 pt-1.5 flex justify-between font-bold text-sm text-[#0B1B3A]">
+                    <div className="border-t border-slate-300 dark:border-white/[0.14] pt-1.5 flex justify-between font-bold text-sm text-[#0B1B3A] dark:text-slate-100">
                       <span>Grand Total</span>
                       <span className="font-mono">
                         {formatCurrency(selectedSo.totalAmount, selectedSo.currency)}
@@ -365,12 +365,12 @@ export function SalesOrderDetailDrawer({
               )}
 
               {selectedSo.podReceiverName && (
-                <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2.5 text-xs text-emerald-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="rounded-lg border border-emerald-200 dark:border-emerald-500/25 bg-emerald-50/70 dark:bg-emerald-500/10 px-3 py-2.5 text-xs text-emerald-900 dark:text-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div>
                     <div className="font-semibold">
                       e-POD Terverifikasi — Diterima oleh: {selectedSo.podReceiverName}
                     </div>
-                    <div className="text-[11px] text-emerald-700 font-mono">
+                    <div className="text-[11px] text-emerald-700 dark:text-emerald-400 font-mono">
                       {(selectedSo.podTimestamp || '').slice(0, 16).replace('T', ' ')}
                       {selectedSo.podFileName ? ` · Bukti: ${selectedSo.podFileName}` : ''}
                     </div>
@@ -380,7 +380,7 @@ export function SalesOrderDetailDrawer({
                       href={selectedSo.podImageUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-xs font-semibold text-[#1B5E99] hover:underline shrink-0"
+                      className="text-xs font-semibold text-[#1B5E99] dark:text-sky-400 hover:underline shrink-0"
                     >
                       Lihat Foto / Bukti e-POD
                     </a>
@@ -389,8 +389,8 @@ export function SalesOrderDetailDrawer({
               )}
 
               {deliverMode && (
-                <div className="space-y-3 bg-[#EBF3FA]/60 border border-[#BFD9EF] rounded-lg p-3.5 sm:p-4">
-                  <div className="text-xs font-semibold text-[#0B1B3A]">
+                <div className="space-y-3 bg-[#EBF3FA]/60 dark:bg-sky-500/12 border border-[#BFD9EF] dark:border-sky-400/25 rounded-lg p-3.5 sm:p-4">
+                  <div className="text-xs font-semibold text-[#0B1B3A] dark:text-slate-100">
                     Konversi ke Delivery / Goods Issue &amp; e-POD Lapangan
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -403,16 +403,16 @@ export function SalesOrderDetailDrawer({
                         placeholder="Nama penerima & jabatan di lokasi..."
                         value={podReceiverName}
                         onChange={(e) => setPodReceiverName(e.target.value)}
-                        className="bg-white"
+                        className="bg-white dark:bg-[#111827]"
                       />
                     </div>
                     <div className="space-y-1">
                       <Label htmlFor="so-pod-file" className="text-[11px]">
                         Upload Foto / Bukti Serah Terima (JPG/PNG/PDF)
                       </Label>
-                      <label className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 min-h-[40px] text-xs cursor-pointer hover:bg-slate-50">
-                        <Upload className="h-3.5 w-3.5 text-[#1B5E99] shrink-0" />
-                        <span className="truncate text-slate-600">
+                      <label className="flex items-center gap-2 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#111827] px-3 min-h-[40px] text-xs cursor-pointer hover:bg-slate-50 dark:hover:bg-white/[0.05]">
+                        <Upload className="h-3.5 w-3.5 text-[#1B5E99] dark:text-sky-400 shrink-0" />
+                        <span className="truncate text-slate-600 dark:text-slate-400">
                           {podFile ? podFile.name : 'Pilih foto e-POD / tanda terima...'}
                         </span>
                         <input
@@ -429,7 +429,7 @@ export function SalesOrderDetailDrawer({
                     placeholder="Nomor resi ekspedisi / catatan surat jalan..."
                     value={deliverNotes}
                     onChange={(e) => setDeliverNotes(e.target.value)}
-                    className="bg-white"
+                    className="bg-white dark:bg-[#111827]"
                   />
                   <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
                     <Button
@@ -483,7 +483,7 @@ export function SalesOrderDetailDrawer({
                       );
                     }}
                   >
-                    <Printer className="h-3.5 w-3.5 text-[#0B1B3A]" />
+                    <Printer className="h-3.5 w-3.5 text-[#0B1B3A] dark:text-slate-100" />
                     Preview SO
                   </Button>
                   <Button
@@ -492,7 +492,7 @@ export function SalesOrderDetailDrawer({
                     size="sm"
                     onClick={() => exportSalesOrderCsv(selectedSo)}
                   >
-                    <Download className="h-3.5 w-3.5 text-slate-700" />
+                    <Download className="h-3.5 w-3.5 text-slate-700 dark:text-slate-300" />
                     CSV SO
                   </Button>
                   <Button
@@ -517,7 +517,7 @@ export function SalesOrderDetailDrawer({
                     size="sm"
                     onClick={() => exportSuratJalanCsv(selectedSo)}
                   >
-                    <Download className="h-3.5 w-3.5 text-slate-700" />
+                    <Download className="h-3.5 w-3.5 text-slate-700 dark:text-slate-300" />
                     CSV SJ
                   </Button>
                   {selectedSoInvoice && (
@@ -543,7 +543,7 @@ export function SalesOrderDetailDrawer({
                         )
                       }
                     >
-                      <Receipt className="h-3.5 w-3.5 text-emerald-700" />
+                      <Receipt className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
                       Preview Invoice
                     </Button>
                   )}
@@ -596,7 +596,7 @@ export function SalesOrderDetailDrawer({
                       variant="outline"
                       size="sm"
                       onClick={() => onRequestDeleteSo(selectedSo)}
-                      className="border-red-200 text-red-700 hover:bg-red-50 hover:text-red-800"
+                      className="border-red-200 dark:border-rose-500/25 text-red-700 dark:text-rose-400 hover:bg-red-50 dark:hover:bg-rose-500/15 hover:text-red-800 dark:hover:text-rose-200"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                       Hapus SO

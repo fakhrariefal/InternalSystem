@@ -62,7 +62,7 @@ function StepperTrack({
   cancelled?: boolean;
 }) {
   return (
-    <div className="rounded-xl border border-slate-200 bg-[#F4F7FB] p-3">
+    <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-[#F4F7FB] dark:bg-white/[0.04] p-3">
       <div className="flex items-center justify-between gap-1 overflow-x-auto no-scrollbar">
         {steps.map((label, idx) => {
           const isCompleted = !cancelled && idx < activeStepIndex;
@@ -74,12 +74,12 @@ function StepperTrack({
                   className={cn(
                     'h-6 w-6 rounded-full flex items-center justify-center text-[11px] font-bold border transition-colors',
                     cancelled
-                      ? 'bg-red-50 border-red-300 text-red-700'
+                      ? 'bg-red-50 dark:bg-rose-500/12 border-red-300 dark:border-rose-500/35 text-red-700 dark:text-rose-400'
                       : isCompleted
                         ? 'bg-[#1B5E99] border-[#1B5E99] text-white'
                         : isCurrent
                           ? 'bg-[#0B1B3A] border-[#D9AA32] text-[#D9AA32]'
-                          : 'bg-white border-slate-300 text-slate-400'
+                          : 'bg-white dark:bg-[#111827] border-slate-300 dark:border-white/[0.14] text-slate-400 dark:text-slate-500'
                   )}
                 >
                   {isCompleted ? <CheckCircle2 className="h-3.5 w-3.5" /> : idx + 1}
@@ -87,7 +87,7 @@ function StepperTrack({
                 <span
                   className={cn(
                     'text-[10px] font-semibold leading-tight',
-                    isCurrent || isCompleted ? 'text-[#0B1B3A]' : 'text-slate-400'
+                    isCurrent || isCompleted ? 'text-[#0B1B3A] dark:text-slate-100' : 'text-slate-400 dark:text-slate-500'
                   )}
                 >
                   {label}
@@ -97,7 +97,7 @@ function StepperTrack({
                 <div
                   className={cn(
                     'h-0.5 flex-1 min-w-[14px] -mt-4',
-                    isCompleted ? 'bg-[#1B5E99]' : 'bg-slate-200'
+                    isCompleted ? 'bg-[#1B5E99]' : 'bg-slate-200 dark:bg-white/[0.1]'
                   )}
                 />
               )}
@@ -184,9 +184,9 @@ function ProductSuperDetailBody({
   return (
     <div className="space-y-4 text-xs">
       {/* Gallery Hero & Primary Identity */}
-      <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 rounded-xl border border-slate-200 bg-[#F8FAFC] p-3.5">
+      <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-white/[0.03] p-3.5">
         <div className="sm:col-span-5 space-y-2">
-          <div className="relative rounded-lg overflow-hidden border border-slate-200 bg-white">
+          <div className="relative rounded-lg overflow-hidden border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#111827]">
             <CatalogProductImage
               src={activePhotoSrc}
               alt={prod.name}
@@ -211,7 +211,7 @@ function ProductSuperDetailBody({
                     'h-11 w-14 rounded-md overflow-hidden border shrink-0 cursor-pointer transition-all',
                     idx === safePhotoIdx
                       ? 'border-[#1B5E99] ring-2 ring-[#1B5E99]/30'
-                      : 'border-slate-200 opacity-75 hover:opacity-100'
+                      : 'border-slate-200 dark:border-white/[0.08] opacity-75 hover:opacity-100'
                   )}
                 >
                   <img
@@ -228,23 +228,23 @@ function ProductSuperDetailBody({
 
         <div className="sm:col-span-7 flex flex-col justify-between gap-3">
           <div className="space-y-2">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#1B5E99]">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#1B5E99] dark:text-sky-400">
               {hierarchyPath.join(' › ') || prod.categoryName || 'Belum dikategorikan'}
             </div>
-            <h3 className="text-base font-bold text-[#0B1B3A] leading-snug">
+            <h3 className="text-base font-bold text-[#0B1B3A] dark:text-slate-100 leading-snug">
               {prod.name}
             </h3>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-600">
-              <span className="font-mono font-semibold text-[#0B1B3A]">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-600 dark:text-slate-400">
+              <span className="font-mono font-semibold text-[#0B1B3A] dark:text-slate-100">
                 SKU: {prod.sku}
               </span>
               <span aria-hidden="true" className="text-slate-300">·</span>
-              <span>Satuan: <strong className="text-[#0B1B3A]">{prod.uomCode}</strong></span>
+              <span>Satuan: <strong className="text-[#0B1B3A] dark:text-slate-100">{prod.uomCode}</strong></span>
               {prod.brand && (
                 <>
                   <span aria-hidden="true" className="text-slate-300">·</span>
-                  <span className="inline-flex items-center gap-1 font-semibold text-[#0B1B3A]">
-                    <Tag className="h-3 w-3 text-[#1B5E99]" />
+                  <span className="inline-flex items-center gap-1 font-semibold text-[#0B1B3A] dark:text-slate-100">
+                    <Tag className="h-3 w-3 text-[#1B5E99] dark:text-sky-400" />
                     {prod.brand}
                   </span>
                 </>
@@ -287,10 +287,10 @@ function ProductSuperDetailBody({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200/80 text-[11px]">
+          <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200/80 dark:border-white/[0.08] text-[11px]">
             <div>
-              <span className="text-slate-500 block">Kebijakan Stok</span>
-              <span className="font-semibold text-[#0B1B3A]">
+              <span className="text-slate-500 dark:text-slate-400 block">Kebijakan Stok</span>
+              <span className="font-semibold text-[#0B1B3A] dark:text-slate-100">
                 {prod.isService
                   ? 'Jasa / Service (Tanpa Gudang)'
                   : isIndent
@@ -299,8 +299,8 @@ function ProductSuperDetailBody({
               </span>
             </div>
             <div>
-              <span className="text-slate-500 block">Pelacakan Batch / Expired</span>
-              <span className="font-semibold text-[#0B1B3A]">
+              <span className="text-slate-500 dark:text-slate-400 block">Pelacakan Batch / Expired</span>
+              <span className="font-semibold text-[#0B1B3A] dark:text-slate-100">
                 {prod.isService ? 'Tidak Berlaku' : prod.trackSerialOrExpiry ? 'Aktif (Batch/Exp)' : 'Standar FIFO'}
               </span>
             </div>
@@ -309,25 +309,25 @@ function ProductSuperDetailBody({
       </div>
 
       {/* Pricing, Margin & Stock KPI Grid */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 bg-slate-50 rounded-xl p-3.5 border border-slate-200">
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 bg-slate-50 dark:bg-white/[0.03] rounded-xl p-3.5 border border-slate-200 dark:border-white/[0.08]">
         <div>
-          <div className="text-slate-500">Harga Beli (HPP)</div>
-          <div className="font-bold text-[#0B1B3A] tabular-nums mt-0.5">
+          <div className="text-slate-500 dark:text-slate-400">Harga Beli (HPP)</div>
+          <div className="font-bold text-[#0B1B3A] dark:text-slate-100 tabular-nums mt-0.5">
             {formatCurrency(prod.buyPrice, prod.currency)}
           </div>
         </div>
         <div>
-          <div className="text-slate-500">Harga Jual Standar</div>
-          <div className="font-bold text-[#1B5E99] tabular-nums mt-0.5">
+          <div className="text-slate-500 dark:text-slate-400">Harga Jual Standar</div>
+          <div className="font-bold text-[#1B5E99] dark:text-sky-400 tabular-nums mt-0.5">
             {formatCurrency(prod.sellPrice, prod.currency)}
           </div>
         </div>
         <div>
-          <div className="text-slate-500">Estimasi Margin</div>
+          <div className="text-slate-500 dark:text-slate-400">Estimasi Margin</div>
           <div
             className={cn(
               'font-bold tabular-nums mt-0.5',
-              marginNominal >= 0 ? 'text-emerald-700' : 'text-rose-600'
+              marginNominal >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
             )}
           >
             {formatCurrency(marginNominal, prod.currency)}{' '}
@@ -337,44 +337,44 @@ function ProductSuperDetailBody({
         {!prod.isService && (
           <>
             <div>
-              <div className="text-slate-500">Stok Fisik (On Hand)</div>
-              <div className="font-bold text-[#0B1B3A] tabular-nums mt-0.5">
+              <div className="text-slate-500 dark:text-slate-400">Stok Fisik (On Hand)</div>
+              <div className="font-bold text-[#0B1B3A] dark:text-slate-100 tabular-nums mt-0.5">
                 {stock.onHand} {prod.uomCode}
               </div>
             </div>
             <div>
-              <div className="text-slate-500">Direservasi (SO)</div>
-              <div className="font-bold text-[#8F670D] tabular-nums mt-0.5">
+              <div className="text-slate-500 dark:text-slate-400">Direservasi (SO)</div>
+              <div className="font-bold text-[#8F670D] dark:text-amber-300 tabular-nums mt-0.5">
                 {stock.reserved} {prod.uomCode}
               </div>
             </div>
             <div>
-              <div className="text-slate-500">Tersedia Jual (ATP)</div>
-              <div className="font-bold text-emerald-700 tabular-nums mt-0.5">
+              <div className="text-slate-500 dark:text-slate-400">Tersedia Jual (ATP)</div>
+              <div className="font-bold text-emerald-700 dark:text-emerald-400 tabular-nums mt-0.5">
                 {stock.available} {prod.uomCode}
               </div>
             </div>
-            <div className="col-span-2 sm:col-span-3 pt-2 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+            <div className="col-span-2 sm:col-span-3 pt-2 border-t border-slate-200 dark:border-white/[0.08] flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 dark:text-slate-400">
               {isIndent ? (
                 <>
                   <span>
-                    Kebijakan: <strong className="text-[#0B1B3A]">Tidak Wajib Stok (Indent)</strong>
+                    Kebijakan: <strong className="text-[#0B1B3A] dark:text-slate-100">Tidak Wajib Stok (Indent)</strong>
                   </span>
                   <span>
                     Lead Time Pengadaan:{' '}
-                    <strong className="text-[#0B1B3A] tabular-nums">{leadDays} Hari</strong>
+                    <strong className="text-[#0B1B3A] dark:text-slate-100 tabular-nums">{leadDays} Hari</strong>
                   </span>
                 </>
               ) : (
                 <>
                   <span>
-                    Batas Minimum Stok: <strong className="text-[#0B1B3A] tabular-nums">{prod.minStock} {prod.uomCode}</strong>
+                    Batas Minimum Stok: <strong className="text-[#0B1B3A] dark:text-slate-100 tabular-nums">{prod.minStock} {prod.uomCode}</strong>
                   </span>
                   <span>
-                    Batas Maksimum Stok: <strong className="text-[#0B1B3A] tabular-nums">{prod.maxStock} {prod.uomCode}</strong>
+                    Batas Maksimum Stok: <strong className="text-[#0B1B3A] dark:text-slate-100 tabular-nums">{prod.maxStock} {prod.uomCode}</strong>
                   </span>
                   <span>
-                    Lead Time: <strong className="text-[#0B1B3A] tabular-nums">{leadDays} Hari</strong>
+                    Lead Time: <strong className="text-[#0B1B3A] dark:text-slate-100 tabular-nums">{leadDays} Hari</strong>
                   </span>
                 </>
               )}
@@ -385,27 +385,27 @@ function ProductSuperDetailBody({
 
       {/* Highlights */}
       {prod.highlights && (
-        <div className="rounded-xl border border-slate-200 bg-[#F4F7FB] px-3.5 py-2.5">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-[#1B5E99] mb-0.5">
+        <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-[#F4F7FB] dark:bg-white/[0.04] px-3.5 py-2.5">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-[#1B5E99] dark:text-sky-400 mb-0.5">
             Highlight / Keunggulan Utama
           </div>
-          <div className="text-xs font-medium text-[#0B1B3A]">{prod.highlights}</div>
+          <div className="text-xs font-medium text-[#0B1B3A] dark:text-slate-100">{prod.highlights}</div>
         </div>
       )}
 
       {/* Rich HTML or Plain Description */}
       {(sanitizedHtml || prod.description) && (
-        <div className="rounded-xl border border-slate-200 p-3.5 space-y-1.5">
-          <div className="text-xs font-bold text-[#0B1B3A]">
+        <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] p-3.5 space-y-1.5">
+          <div className="text-xs font-bold text-[#0B1B3A] dark:text-slate-100">
             Deskripsi &amp; Spesifikasi Produk
           </div>
           {sanitizedHtml ? (
             <div
-              className="text-xs text-slate-700 leading-relaxed space-y-1.5 [&_h3]:text-sm [&_h3]:font-bold [&_h3]:text-[#0B1B3A] [&_h4]:text-xs [&_h4]:font-bold [&_h4]:text-[#1B5E99] [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:my-0.5"
+              className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed space-y-1.5 [&_h3]:text-sm [&_h3]:font-bold [&_h3]:text-[#0B1B3A] [&_h4]:text-xs [&_h4]:font-bold [&_h4]:text-[#1B5E99] [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:my-0.5"
               dangerouslySetInnerHTML={{ __html: sanitizedHtml }}
             />
           ) : (
-            <p className="text-xs text-slate-600 leading-relaxed whitespace-pre-line">
+            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed whitespace-pre-line">
               {prod.description}
             </p>
           )}
@@ -414,25 +414,25 @@ function ProductSuperDetailBody({
 
       {/* Product Variants */}
       {prod.variants && prod.variants.length > 0 && (
-        <div className="rounded-xl border border-slate-200 overflow-hidden">
-          <div className="bg-slate-50 px-3.5 py-2 border-b border-slate-200 text-xs font-bold text-[#0B1B3A] flex items-center gap-1.5">
-            <Layers className="h-3.5 w-3.5 text-[#1B5E99]" />
+        <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] overflow-hidden">
+          <div className="bg-slate-50 dark:bg-white/[0.03] px-3.5 py-2 border-b border-slate-200 dark:border-white/[0.08] text-xs font-bold text-[#0B1B3A] dark:text-slate-100 flex items-center gap-1.5">
+            <Layers className="h-3.5 w-3.5 text-[#1B5E99] dark:text-sky-400" />
             <span>Daftar Variasi / Tipe ({prod.variants.length})</span>
           </div>
           <table className="w-full text-xs">
-            <thead className="bg-slate-50/70 text-slate-600 border-b border-slate-200">
+            <thead className="bg-slate-50/70 dark:bg-white/[0.03] text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-white/[0.08]">
               <tr>
                 <th className="px-3 py-1.5 text-left font-semibold">Atribut</th>
                 <th className="px-3 py-1.5 text-left font-semibold">Nama Variasi</th>
                 <th className="px-3 py-1.5 text-left font-semibold">SKU Varian</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
               {prod.variants.map((v) => (
                 <tr key={v.id}>
-                  <td className="px-3 py-1.5 font-medium text-[#1B5E99]">{v.attributeType || 'Tipe'}</td>
-                  <td className="px-3 py-1.5 font-semibold text-[#0B1B3A]">{v.name}</td>
-                  <td className="px-3 py-1.5 font-mono text-slate-600">{v.sku || '-'}</td>
+                  <td className="px-3 py-1.5 font-medium text-[#1B5E99] dark:text-sky-400">{v.attributeType || 'Tipe'}</td>
+                  <td className="px-3 py-1.5 font-semibold text-[#0B1B3A] dark:text-slate-100">{v.name}</td>
+                  <td className="px-3 py-1.5 font-mono text-slate-600 dark:text-slate-400">{v.sku || '-'}</td>
                 </tr>
               ))}
             </tbody>
@@ -442,12 +442,12 @@ function ProductSuperDetailBody({
 
       {/* Per-Warehouse Breakdown */}
       {!prod.isService && activeWarehouses.length > 0 && (
-        <div className="rounded-xl border border-slate-200 overflow-hidden">
-          <div className="bg-slate-50 px-3.5 py-2 border-b border-slate-200 text-xs font-bold text-[#0B1B3A]">
+        <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] overflow-hidden">
+          <div className="bg-slate-50 dark:bg-white/[0.03] px-3.5 py-2 border-b border-slate-200 dark:border-white/[0.08] text-xs font-bold text-[#0B1B3A] dark:text-slate-100">
             Rincian Stok per Gudang
           </div>
           <table className="w-full text-xs">
-            <thead className="bg-slate-50/70 text-slate-600 border-b border-slate-200">
+            <thead className="bg-slate-50/70 dark:bg-white/[0.03] text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-white/[0.08]">
               <tr>
                 <th className="px-3 py-1.5 text-left font-semibold">Gudang</th>
                 <th className="px-3 py-1.5 text-right font-semibold">On Hand</th>
@@ -455,22 +455,22 @@ function ProductSuperDetailBody({
                 <th className="px-3 py-1.5 text-right font-semibold">Tersedia (ATP)</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
               {activeWarehouses.map((wh) => {
                 const whStock = getProductStockBreakdown(prod.id, state, wh.id);
                 return (
                   <tr key={wh.id}>
                     <td className="px-3 py-1.5">
-                      <span className="font-semibold text-[#0B1B3A]">{wh.name}</span>{' '}
-                      <span className="font-mono text-[10px] text-slate-500">({wh.code})</span>
+                      <span className="font-semibold text-[#0B1B3A] dark:text-slate-100">{wh.name}</span>{' '}
+                      <span className="font-mono text-[10px] text-slate-500 dark:text-slate-400">({wh.code})</span>
                     </td>
                     <td className="px-3 py-1.5 text-right font-mono tabular-nums">
                       {whStock.onHand} {prod.uomCode}
                     </td>
-                    <td className="px-3 py-1.5 text-right font-mono tabular-nums text-[#8F670D]">
+                    <td className="px-3 py-1.5 text-right font-mono tabular-nums text-[#8F670D] dark:text-amber-300">
                       {whStock.reserved} {prod.uomCode}
                     </td>
-                    <td className="px-3 py-1.5 text-right font-mono font-bold tabular-nums text-emerald-700">
+                    <td className="px-3 py-1.5 text-right font-mono font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
                       {whStock.available} {prod.uomCode}
                     </td>
                   </tr>
@@ -482,28 +482,28 @@ function ProductSuperDetailBody({
       )}
 
       {/* Recent Related PO & SO Activity */}
-      <div className="rounded-xl border border-slate-200 overflow-hidden">
-        <div className="bg-slate-50 px-3.5 py-2 border-b border-slate-200 text-xs font-bold text-[#0B1B3A]">
+      <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] overflow-hidden">
+        <div className="bg-slate-50 dark:bg-white/[0.03] px-3.5 py-2 border-b border-slate-200 dark:border-white/[0.08] text-xs font-bold text-[#0B1B3A] dark:text-slate-100">
           Aktivitas PO &amp; SO Terkait
         </div>
         {relatedActivity.length === 0 ? (
-          <div className="px-3.5 py-3 text-xs text-slate-500">
+          <div className="px-3.5 py-3 text-xs text-slate-500 dark:text-slate-400">
             Belum ada transaksi Purchase Order atau Sales Order untuk produk ini.
           </div>
         ) : (
-          <div className="divide-y divide-slate-100">
+          <div className="divide-y divide-slate-100 dark:divide-white/[0.06]">
             {relatedActivity.map((act) => (
               <div key={act.id} className="px-3.5 py-2 flex items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="font-semibold text-[#0B1B3A] truncate">
-                    <span className="font-mono text-[#1B5E99] mr-1.5">{act.docNumber}</span>
+                  <div className="font-semibold text-[#0B1B3A] dark:text-slate-100 truncate">
+                    <span className="font-mono text-[#1B5E99] dark:text-sky-400 mr-1.5">{act.docNumber}</span>
                     <span>{act.partner}</span>
                   </div>
-                  <div className="text-[11px] text-slate-500">
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
                     {act.type === 'PO' ? 'Pembelian' : 'Penjualan'} · {act.qtyLabel} · {act.status}
                   </div>
                 </div>
-                <span className="text-[11px] font-mono text-slate-400 tabular-nums shrink-0">
+                <span className="text-[11px] font-mono text-slate-400 dark:text-slate-500 tabular-nums shrink-0">
                   {act.date}
                 </span>
               </div>
@@ -702,13 +702,13 @@ export function DocumentDetailDrawer({
     }>,
     currency: 'IDR' | 'USD'
   ) => (
-    <div className="rounded-xl border border-slate-200 overflow-hidden">
-      <div className="bg-slate-50 px-3.5 py-2 border-b border-slate-200 text-xs font-bold text-[#0B1B3A]">
+    <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] overflow-hidden">
+      <div className="bg-slate-50 dark:bg-white/[0.03] px-3.5 py-2 border-b border-slate-200 dark:border-white/[0.08] text-xs font-bold text-[#0B1B3A] dark:text-slate-100">
         {tr('Rincian Item & Kuantitas', 'Line Items & Fulfillment')}
       </div>
       <div className="overflow-x-auto">
         <table className="w-full text-xs">
-          <thead className="bg-slate-50/70 text-slate-600 border-b border-slate-200">
+          <thead className="bg-slate-50/70 dark:bg-white/[0.03] text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-white/[0.08]">
             <tr>
               <th className="px-3 py-2 text-left font-semibold">SKU / Produk</th>
               <th className="px-3 py-2 text-right font-semibold">Qty</th>
@@ -717,17 +717,17 @@ export function DocumentDetailDrawer({
               <th className="px-3 py-2 text-right font-semibold">Subtotal</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
             {items.map((item, idx) => (
               <tr key={`${item.productId}-${idx}`}>
                 <td className="px-3 py-2">
-                  <div className="font-mono text-[11px] font-semibold text-[#1B5E99]">{item.sku}</div>
-                  <div className="text-[#0B1B3A] font-medium">{item.productName}</div>
+                  <div className="font-mono text-[11px] font-semibold text-[#1B5E99] dark:text-sky-400">{item.sku}</div>
+                  <div className="text-[#0B1B3A] dark:text-slate-100 font-medium">{item.productName}</div>
                 </td>
                 <td className="px-3 py-2 text-right tabular-nums">
                   {item.qty} {item.uomCode}
                 </td>
-                <td className="px-3 py-2 text-right tabular-nums text-slate-600">
+                <td className="px-3 py-2 text-right tabular-nums text-slate-600 dark:text-slate-400">
                   {item.fulfilledQty} {item.uomCode}
                 </td>
                 <td className="px-3 py-2 text-right tabular-nums">
@@ -775,11 +775,11 @@ export function DocumentDetailDrawer({
       onClick={closeDetailDrawer}
     >
       <div
-        className="w-full max-w-2xl bg-white h-full shadow-2xl border-l border-slate-200 flex flex-col overflow-hidden"
+        className="w-full max-w-2xl bg-white dark:bg-[#111827] h-full shadow-2xl border-l border-slate-200 dark:border-white/[0.08] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="px-5 py-4 bg-[#0B1B3A] text-white border-b-2 border-[#D9AA32] flex items-center justify-between gap-3 shrink-0">
+        <div className="px-5 py-4 bg-[#0B1B3A] dark:bg-[#0B0F17] text-white border-b border-[#D9AA32]/70 dark:border-white/[0.08] flex items-center justify-between gap-3 shrink-0">
           <div className="min-w-0">
             <div className="text-[11px] uppercase tracking-wider text-[#D9AA32] font-semibold">
               {tr('Detail Cepat Dokumen', 'Document Detail Drawer')}
@@ -797,7 +797,7 @@ export function DocumentDetailDrawer({
         </div>
 
         {/* Section Tabs: Ringkasan vs Change Log / Audit Trail */}
-        <div className="px-5 bg-white border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
+        <div className="px-5 bg-white dark:bg-[#111827] border-b border-slate-200 dark:border-white/[0.08] flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-1">
             <button
               type="button"
@@ -805,8 +805,8 @@ export function DocumentDetailDrawer({
               className={cn(
                 'px-3 py-2.5 text-xs font-semibold border-b-2 transition-colors cursor-pointer',
                 viewTab === 'summary'
-                  ? 'border-[#1B5E99] text-[#0B1B3A]'
-                  : 'border-transparent text-slate-500 hover:text-slate-800'
+                  ? 'border-[#1B5E99] text-[#0B1B3A] dark:text-slate-100'
+                  : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100'
               )}
             >
               {tr('Ringkasan Dokumen', 'Document Summary')}
@@ -817,20 +817,20 @@ export function DocumentDetailDrawer({
               className={cn(
                 'px-3 py-2.5 text-xs font-semibold border-b-2 transition-colors inline-flex items-center gap-1.5 cursor-pointer',
                 viewTab === 'changelog'
-                  ? 'border-[#1B5E99] text-[#0B1B3A]'
-                  : 'border-transparent text-slate-500 hover:text-slate-800'
+                  ? 'border-[#1B5E99] text-[#0B1B3A] dark:text-slate-100'
+                  : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100'
               )}
             >
-              <History className="h-3.5 w-3.5 text-[#1B5E99]" />
+              <History className="h-3.5 w-3.5 text-[#1B5E99] dark:text-sky-400" />
               <span>{tr('Change Log / Audit Trail', 'Change Log / Audit Trail')}</span>
-              <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-mono tabular-nums text-slate-700">
+              <span className="rounded bg-slate-100 dark:bg-white/[0.06] px-1.5 py-0.5 text-[10px] font-mono tabular-nums text-slate-700 dark:text-slate-300">
                 {changeLogEntries.length}
               </span>
             </button>
           </div>
           {!deleteSafety.allowed && (
-            <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-medium text-slate-500">
-              <Lock className="h-3 w-3 text-[#1B5E99]" />
+            <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              <Lock className="h-3 w-3 text-[#1B5E99] dark:text-sky-400" />
               Terposting (Reversal Only)
             </span>
           )}
@@ -838,7 +838,7 @@ export function DocumentDetailDrawer({
 
         {/* Action Toolbar */}
         {(canPrintCurrent || canCloneCurrent || prod) && (
-          <div className="px-5 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center gap-2 shrink-0">
+          <div className="px-5 py-2.5 bg-slate-50 dark:bg-white/[0.03] border-b border-slate-200 dark:border-white/[0.08] flex flex-wrap items-center gap-2 shrink-0">
             {canPrintCurrent && (
               <Button type="button" variant="outline" size="sm" onClick={handlePrint}>
                 <Printer className="h-3.5 w-3.5" />
@@ -847,7 +847,7 @@ export function DocumentDetailDrawer({
             )}
             {canCloneCurrent && (
               <Button type="button" variant="outline" size="sm" onClick={handleClone}>
-                <Copy className="h-3.5 w-3.5 text-[#1B5E99]" />
+                <Copy className="h-3.5 w-3.5 text-[#1B5E99] dark:text-sky-400" />
                 {tr('Duplikat ke Draft Baru', 'Clone to New Draft')}
               </Button>
             )}
@@ -861,7 +861,7 @@ export function DocumentDetailDrawer({
                   onNavigateModule('catalog');
                 }}
               >
-                <BookOpen className="h-3.5 w-3.5 text-[#1B5E99]" />
+                <BookOpen className="h-3.5 w-3.5 text-[#1B5E99] dark:text-sky-400" />
                 {tr('Lihat di E-Katalog', 'View in E-Catalog')}
               </Button>
             )}
@@ -872,23 +872,23 @@ export function DocumentDetailDrawer({
         <div className="flex-1 overflow-y-auto p-5 space-y-4 text-sm">
           {viewTab === 'changelog' ? (
             <div className="space-y-3">
-              <div className="rounded-xl border border-slate-200 bg-[#F4F7FB] p-3.5 flex items-start justify-between gap-3 text-xs">
+              <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-[#F4F7FB] dark:bg-white/[0.04] p-3.5 flex items-start justify-between gap-3 text-xs">
                 <div>
-                  <div className="font-bold text-[#0B1B3A] flex items-center gap-1.5">
-                    <History className="h-3.5 w-3.5 text-[#1B5E99]" />
+                  <div className="font-bold text-[#0B1B3A] dark:text-slate-100 flex items-center gap-1.5">
+                    <History className="h-3.5 w-3.5 text-[#1B5E99] dark:text-sky-400" />
                     <span>Jejak Perubahan Tingkat Field (Audit Trail)</span>
                   </div>
-                  <p className="text-slate-600 mt-0.5">
+                  <p className="text-slate-600 dark:text-slate-400 mt-0.5">
                     Menampilkan riwayat perubahan field (nilai lama → nilai baru), aktor, dan timestamp yang bersifat immutable.
                   </p>
                 </div>
-                <span className="font-mono text-[11px] font-semibold text-[#1B5E99] tabular-nums shrink-0">
+                <span className="font-mono text-[11px] font-semibold text-[#1B5E99] dark:text-sky-400 tabular-nums shrink-0">
                   {changeLogEntries.length} Entri
                 </span>
               </div>
 
               {changeLogEntries.length === 0 ? (
-                <div className="rounded-xl border border-slate-200 p-8 text-center text-xs text-slate-500">
+                <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] p-8 text-center text-xs text-slate-500 dark:text-slate-400">
                   Belum ada rekaman perubahan field untuk dokumen/data ini. Setiap pembaruan nilai akan tercatat otomatis di sini.
                 </div>
               ) : (
@@ -896,53 +896,53 @@ export function DocumentDetailDrawer({
                   {changeLogEntries.map((entry) => (
                     <div
                       key={entry.id}
-                      className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2.5 text-xs"
+                      className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#111827] p-3.5 space-y-2.5 text-xs"
                     >
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <div className="space-y-0.5">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-bold text-[#0B1B3A]">{entry.action}</span>
+                            <span className="font-bold text-[#0B1B3A] dark:text-slate-100">{entry.action}</span>
                             {entry.tableName && (
-                              <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-600">
+                              <span className="rounded bg-slate-100 dark:bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] text-slate-600 dark:text-slate-400">
                                 {entry.tableName}
                               </span>
                             )}
                           </div>
-                          <div className="text-[11px] text-slate-500">
-                            Oleh <strong className="text-slate-700">{entry.actorEmail}</strong> ({entry.actorRole})
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                            Oleh <strong className="text-slate-700 dark:text-slate-300">{entry.actorEmail}</strong> ({entry.actorRole})
                           </div>
                         </div>
-                        <span className="font-mono text-[11px] text-slate-500 tabular-nums shrink-0">
+                        <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
                           {(entry.createdAt || '').slice(0, 19).replace('T', ' ')}
                         </span>
                       </div>
 
                       {entry.summary && (
-                        <div className="text-xs text-slate-700 bg-slate-50 rounded-lg px-2.5 py-1.5 border border-slate-100">
+                        <div className="text-xs text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-white/[0.03] rounded-lg px-2.5 py-1.5 border border-slate-100 dark:border-white/[0.06]">
                           {entry.summary}
                         </div>
                       )}
 
                       {entry.diffs.length > 0 && (
-                        <div className="rounded-lg border border-slate-200 overflow-hidden">
+                        <div className="rounded-lg border border-slate-200 dark:border-white/[0.08] overflow-hidden">
                           <table className="w-full text-[11px]">
-                            <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                            <thead className="bg-slate-50 dark:bg-white/[0.03] text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-white/[0.08]">
                               <tr>
                                 <th className="px-2.5 py-1.5 text-left font-semibold">Field</th>
                                 <th className="px-2.5 py-1.5 text-left font-semibold">Nilai Lama (Old)</th>
                                 <th className="px-2.5 py-1.5 text-left font-semibold">Nilai Baru (New)</th>
                               </tr>
                             </thead>
-                            <tbody className="divide-y divide-slate-100 font-mono">
+                            <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06] font-mono">
                               {entry.diffs.map((f, fIdx) => (
                                 <tr key={`${entry.id}_${f.field}_${fIdx}`}>
-                                  <td className="px-2.5 py-1.5 font-semibold text-[#0B1B3A] font-sans">
+                                  <td className="px-2.5 py-1.5 font-semibold text-[#0B1B3A] dark:text-slate-100 font-sans">
                                     {f.field}
                                   </td>
-                                  <td className="px-2.5 py-1.5 text-red-700 line-through tabular-nums">
+                                  <td className="px-2.5 py-1.5 text-red-700 dark:text-rose-400 line-through tabular-nums">
                                     {f.oldValue}
                                   </td>
-                                  <td className="px-2.5 py-1.5 font-semibold text-emerald-700 tabular-nums">
+                                  <td className="px-2.5 py-1.5 font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
                                     {f.newValue}
                                   </td>
                                 </tr>
@@ -963,15 +963,15 @@ export function DocumentDetailDrawer({
                   className={cn(
                     'rounded-xl border p-3 text-xs flex items-start justify-between gap-3',
                     linkedApprovalReq.status === 'Pending'
-                      ? 'border-amber-200 bg-amber-50 text-amber-900'
+                      ? 'border-amber-200 dark:border-amber-500/25 bg-amber-50 dark:bg-amber-500/12 text-amber-900 dark:text-amber-200'
                       : linkedApprovalReq.status === 'Approved'
-                        ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-                        : 'border-rose-200 bg-rose-50 text-rose-900'
+                        ? 'border-emerald-200 dark:border-emerald-500/25 bg-emerald-50 dark:bg-emerald-500/12 text-emerald-900 dark:text-emerald-200'
+                        : 'border-rose-200 dark:border-rose-500/25 bg-rose-50 dark:bg-rose-500/12 text-rose-900'
                   )}
                 >
                   <div className="flex items-start gap-2">
                     {linkedApprovalReq.status === 'Approved' ? (
-                      <ShieldCheck className="h-4 w-4 text-emerald-700 shrink-0 mt-0.5" />
+                      <ShieldCheck className="h-4 w-4 text-emerald-700 dark:text-emerald-400 shrink-0 mt-0.5" />
                     ) : (
                       <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" />
                     )}
@@ -1001,49 +1001,49 @@ export function DocumentDetailDrawer({
                 </div>
               )}
               {!deleteSafety.allowed && (
-                <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-600 flex items-center gap-2">
-                  <Lock className="h-3.5 w-3.5 text-[#1B5E99] shrink-0" />
+                <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-white/[0.03] px-3 py-2 text-[11px] text-slate-600 dark:text-slate-400 flex items-center gap-2">
+                  <Lock className="h-3.5 w-3.5 text-[#1B5E99] dark:text-sky-400 shrink-0" />
                   <span>{deleteSafety.reason}</span>
                 </div>
               )}
           {po && (
             <>
               {renderPoStepper()}
-              <div className="grid grid-cols-2 gap-3 text-xs bg-slate-50 rounded-xl p-3.5 border border-slate-200">
+              <div className="grid grid-cols-2 gap-3 text-xs bg-slate-50 dark:bg-white/[0.03] rounded-xl p-3.5 border border-slate-200 dark:border-white/[0.08]">
                 <div>
-                  <div className="text-slate-500">Supplier</div>
-                  <div className="font-semibold text-[#0B1B3A]">{po.supplierName || '-'}</div>
+                  <div className="text-slate-500 dark:text-slate-400">Supplier</div>
+                  <div className="font-semibold text-[#0B1B3A] dark:text-slate-100">{po.supplierName || '-'}</div>
                 </div>
                 <div>
-                  <div className="text-slate-500">Gudang Tujuan</div>
-                  <div className="font-semibold text-[#0B1B3A]">{po.warehouseName || '-'}</div>
+                  <div className="text-slate-500 dark:text-slate-400">Gudang Tujuan</div>
+                  <div className="font-semibold text-[#0B1B3A] dark:text-slate-100">{po.warehouseName || '-'}</div>
                 </div>
                 <div>
-                  <div className="text-slate-500">Syarat Pembayaran</div>
-                  <div className="font-semibold text-[#0B1B3A]">{po.paymentTerm || '-'}</div>
+                  <div className="text-slate-500 dark:text-slate-400">Syarat Pembayaran</div>
+                  <div className="font-semibold text-[#0B1B3A] dark:text-slate-100">{po.paymentTerm || '-'}</div>
                 </div>
                 <div>
-                  <div className="text-slate-500">Total PO</div>
-                  <div className="font-bold text-[#1B5E99] tabular-nums">
+                  <div className="text-slate-500 dark:text-slate-400">Total PO</div>
+                  <div className="font-bold text-[#1B5E99] dark:text-sky-400 tabular-nums">
                     {formatCurrency(po.totalAmount, po.currency)}
                   </div>
                 </div>
               </div>
               {renderItemsTable(po.items, po.currency)}
               {po.logs && po.logs.length > 0 && (
-                <div className="rounded-xl border border-slate-200 p-3.5 space-y-2">
-                  <div className="text-xs font-bold text-[#0B1B3A]">
+                <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] p-3.5 space-y-2">
+                  <div className="text-xs font-bold text-[#0B1B3A] dark:text-slate-100">
                     {tr('Riwayat Persetujuan & Aktivitas', 'Approval & Activity Timeline')}
                   </div>
                   <div className="space-y-1.5">
                     {po.logs.map((log) => (
-                      <div key={log.id} className="text-xs flex items-start justify-between gap-2 border-b border-slate-100 pb-1.5 last:border-b-0">
+                      <div key={log.id} className="text-xs flex items-start justify-between gap-2 border-b border-slate-100 dark:border-white/[0.06] pb-1.5 last:border-b-0">
                         <div>
-                          <span className="font-semibold text-[#0B1B3A]">{log.action}</span>{' '}
-                          <span className="text-slate-500">oleh {log.actorName}</span>
-                          {log.note && <div className="text-slate-600">{log.note}</div>}
+                          <span className="font-semibold text-[#0B1B3A] dark:text-slate-100">{log.action}</span>{' '}
+                          <span className="text-slate-500 dark:text-slate-400">oleh {log.actorName}</span>
+                          {log.note && <div className="text-slate-600 dark:text-slate-400">{log.note}</div>}
                         </div>
-                        <span className="text-[11px] text-slate-400 tabular-nums shrink-0">
+                        <span className="text-[11px] text-slate-400 dark:text-slate-500 tabular-nums shrink-0">
                           {log.timestamp.slice(0, 16).replace('T', ' ')}
                         </span>
                       </div>
@@ -1057,24 +1057,24 @@ export function DocumentDetailDrawer({
           {so && (
             <>
               {renderSoStepper()}
-              <div className="grid grid-cols-2 gap-3 text-xs bg-slate-50 rounded-xl p-3.5 border border-slate-200">
+              <div className="grid grid-cols-2 gap-3 text-xs bg-slate-50 dark:bg-white/[0.03] rounded-xl p-3.5 border border-slate-200 dark:border-white/[0.08]">
                 <div>
-                  <div className="text-slate-500">Customer / Buyer</div>
-                  <div className="font-semibold text-[#0B1B3A]">{so.customerName || '-'}</div>
+                  <div className="text-slate-500 dark:text-slate-400">Customer / Buyer</div>
+                  <div className="font-semibold text-[#0B1B3A] dark:text-slate-100">{so.customerName || '-'}</div>
                 </div>
                 <div>
-                  <div className="text-slate-500">Gudang Asal</div>
-                  <div className="font-semibold text-[#0B1B3A]">{so.warehouseName || '-'}</div>
+                  <div className="text-slate-500 dark:text-slate-400">Gudang Asal</div>
+                  <div className="font-semibold text-[#0B1B3A] dark:text-slate-100">{so.warehouseName || '-'}</div>
                 </div>
                 <div>
-                  <div className="text-slate-500">Invoice / Faktur Pajak</div>
-                  <div className="font-semibold text-[#0B1B3A]">
+                  <div className="text-slate-500 dark:text-slate-400">Invoice / Faktur Pajak</div>
+                  <div className="font-semibold text-[#0B1B3A] dark:text-slate-100">
                     {so.invoiceNumber || '-'} {so.taxInvoiceNumber ? `(${so.taxInvoiceNumber})` : ''}
                   </div>
                 </div>
                 <div>
-                  <div className="text-slate-500">Total SO</div>
-                  <div className="font-bold text-[#1B5E99] tabular-nums">
+                  <div className="text-slate-500 dark:text-slate-400">Total SO</div>
+                  <div className="font-bold text-[#1B5E99] dark:text-sky-400 tabular-nums">
                     {formatCurrency(so.totalAmount, so.currency)}
                   </div>
                 </div>
@@ -1085,24 +1085,24 @@ export function DocumentDetailDrawer({
 
           {qt && (
             <>
-              <div className="grid grid-cols-2 gap-3 text-xs bg-slate-50 rounded-xl p-3.5 border border-slate-200">
+              <div className="grid grid-cols-2 gap-3 text-xs bg-slate-50 dark:bg-white/[0.03] rounded-xl p-3.5 border border-slate-200 dark:border-white/[0.08]">
                 <div>
-                  <div className="text-slate-500">Customer</div>
-                  <div className="font-semibold text-[#0B1B3A]">{qt.customerName || '-'}</div>
+                  <div className="text-slate-500 dark:text-slate-400">Customer</div>
+                  <div className="font-semibold text-[#0B1B3A] dark:text-slate-100">{qt.customerName || '-'}</div>
                 </div>
                 <div>
-                  <div className="text-slate-500">Status / Berlaku s/d</div>
-                  <div className="font-semibold text-[#0B1B3A]">
+                  <div className="text-slate-500 dark:text-slate-400">Status / Berlaku s/d</div>
+                  <div className="font-semibold text-[#0B1B3A] dark:text-slate-100">
                     {qt.status} · {qt.validUntil}
                   </div>
                 </div>
                 <div>
-                  <div className="text-slate-500">Lead Time</div>
-                  <div className="font-semibold text-[#0B1B3A]">{qt.leadTime || '-'}</div>
+                  <div className="text-slate-500 dark:text-slate-400">Lead Time</div>
+                  <div className="font-semibold text-[#0B1B3A] dark:text-slate-100">{qt.leadTime || '-'}</div>
                 </div>
                 <div>
-                  <div className="text-slate-500">Total Penawaran</div>
-                  <div className="font-bold text-[#1B5E99] tabular-nums">
+                  <div className="text-slate-500 dark:text-slate-400">Total Penawaran</div>
+                  <div className="font-bold text-[#1B5E99] dark:text-sky-400 tabular-nums">
                     {formatCurrency(qt.totalAmount, qt.currency)}
                   </div>
                 </div>
@@ -1113,14 +1113,14 @@ export function DocumentDetailDrawer({
 
           {rfq && (
             <>
-              <div className="grid grid-cols-2 gap-3 text-xs bg-slate-50 rounded-xl p-3.5 border border-slate-200">
+              <div className="grid grid-cols-2 gap-3 text-xs bg-slate-50 dark:bg-white/[0.03] rounded-xl p-3.5 border border-slate-200 dark:border-white/[0.08]">
                 <div>
-                  <div className="text-slate-500">Judul RFQ</div>
-                  <div className="font-semibold text-[#0B1B3A]">{rfq.title}</div>
+                  <div className="text-slate-500 dark:text-slate-400">Judul RFQ</div>
+                  <div className="font-semibold text-[#0B1B3A] dark:text-slate-100">{rfq.title}</div>
                 </div>
                 <div>
-                  <div className="text-slate-500">Deadline / Status</div>
-                  <div className="font-semibold text-[#0B1B3A]">
+                  <div className="text-slate-500 dark:text-slate-400">Deadline / Status</div>
+                  <div className="font-semibold text-[#0B1B3A] dark:text-slate-100">
                     {rfq.deadlineDate} · {rfq.status}
                   </div>
                 </div>
@@ -1132,49 +1132,49 @@ export function DocumentDetailDrawer({
           {inv && (
             <>
               {renderInvoiceStepper()}
-              <div className="grid grid-cols-2 gap-3 text-xs bg-slate-50 rounded-xl p-3.5 border border-slate-200">
+              <div className="grid grid-cols-2 gap-3 text-xs bg-slate-50 dark:bg-white/[0.03] rounded-xl p-3.5 border border-slate-200 dark:border-white/[0.08]">
                 <div>
-                  <div className="text-slate-500">Jenis / Partner</div>
-                  <div className="font-semibold text-[#0B1B3A]">
+                  <div className="text-slate-500 dark:text-slate-400">Jenis / Partner</div>
+                  <div className="font-semibold text-[#0B1B3A] dark:text-slate-100">
                     {inv.ledgerType === 'AR' ? 'Piutang (AR)' : 'Hutang (AP)'} — {inv.counterpartyName || '-'}
                   </div>
                 </div>
                 <div>
-                  <div className="text-slate-500">Referensi / Faktur Pajak</div>
-                  <div className="font-semibold text-[#0B1B3A]">
+                  <div className="text-slate-500 dark:text-slate-400">Referensi / Faktur Pajak</div>
+                  <div className="font-semibold text-[#0B1B3A] dark:text-slate-100">
                     {inv.referenceOrderNumber || '-'} {inv.taxInvoiceNumber ? `· ${inv.taxInvoiceNumber}` : ''}
                   </div>
                 </div>
                 <div>
-                  <div className="text-slate-500">Total Tagihan</div>
-                  <div className="font-bold text-[#0B1B3A] tabular-nums">
+                  <div className="text-slate-500 dark:text-slate-400">Total Tagihan</div>
+                  <div className="font-bold text-[#0B1B3A] dark:text-slate-100 tabular-nums">
                     {formatCurrency(inv.totalAmount, inv.currency)}
                   </div>
                 </div>
                 <div>
-                  <div className="text-slate-500">Sisa Tagihan (Balance Due)</div>
-                  <div className="font-bold text-[#1B5E99] tabular-nums">
+                  <div className="text-slate-500 dark:text-slate-400">Sisa Tagihan (Balance Due)</div>
+                  <div className="font-bold text-[#1B5E99] dark:text-sky-400 tabular-nums">
                     {formatCurrency(inv.balanceDue, inv.currency)}
                   </div>
                 </div>
               </div>
-              <div className="rounded-xl border border-slate-200 p-3.5 space-y-2">
-                <div className="text-xs font-bold text-[#0B1B3A]">
+              <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] p-3.5 space-y-2">
+                <div className="text-xs font-bold text-[#0B1B3A] dark:text-slate-100">
                   {tr('Riwayat Pembayaran', 'Payment History')}
                 </div>
                 {!inv.payments || inv.payments.length === 0 ? (
-                  <p className="text-xs text-slate-500">{tr('Belum ada pembayaran tercatat.', 'No payments recorded yet.')}</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">{tr('Belum ada pembayaran tercatat.', 'No payments recorded yet.')}</p>
                 ) : (
-                  <div className="divide-y divide-slate-100">
+                  <div className="divide-y divide-slate-100 dark:divide-white/[0.06]">
                     {inv.payments.map((p) => (
                       <div key={p.id} className="py-2 flex items-center justify-between text-xs">
                         <div>
-                          <div className="font-semibold text-[#0B1B3A]">{p.paymentMethod}</div>
-                          <div className="text-slate-500">
+                          <div className="font-semibold text-[#0B1B3A] dark:text-slate-100">{p.paymentMethod}</div>
+                          <div className="text-slate-500 dark:text-slate-400">
                             {p.referenceNo || '-'} · {p.paidAt.slice(0, 10)}
                           </div>
                         </div>
-                        <div className="font-bold text-emerald-700 tabular-nums">
+                        <div className="font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
                           {formatCurrency(p.amount, p.currency)}
                         </div>
                       </div>
@@ -1187,15 +1187,15 @@ export function DocumentDetailDrawer({
 
           {je && (
             <>
-              <div className="grid grid-cols-2 gap-3 text-xs bg-slate-50 rounded-xl p-3.5 border border-slate-200">
+              <div className="grid grid-cols-2 gap-3 text-xs bg-slate-50 dark:bg-white/[0.03] rounded-xl p-3.5 border border-slate-200 dark:border-white/[0.08]">
                 <div>
-                  <div className="text-slate-500">Tanggal / Jenis</div>
-                  <div className="font-semibold text-[#0B1B3A]">
+                  <div className="text-slate-500 dark:text-slate-400">Tanggal / Jenis</div>
+                  <div className="font-semibold text-[#0B1B3A] dark:text-slate-100">
                     {je.entryDate} · {je.journalType}
                   </div>
                 </div>
                 <div>
-                  <div className="text-slate-500">Status</div>
+                  <div className="text-slate-500 dark:text-slate-400">Status</div>
                   <div>
                     <StatusLabel
                       status={je.status}
@@ -1204,26 +1204,26 @@ export function DocumentDetailDrawer({
                   </div>
                 </div>
                 <div className="col-span-2">
-                  <div className="text-slate-500">Deskripsi</div>
-                  <div className="font-medium text-[#0B1B3A]">{je.description}</div>
+                  <div className="text-slate-500 dark:text-slate-400">Deskripsi</div>
+                  <div className="font-medium text-[#0B1B3A] dark:text-slate-100">{je.description}</div>
                 </div>
               </div>
-              <div className="rounded-xl border border-slate-200 overflow-hidden">
+              <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] overflow-hidden">
                 <table className="w-full text-xs">
-                  <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                  <thead className="bg-slate-50 dark:bg-white/[0.03] border-b border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-slate-400">
                     <tr>
                       <th className="px-3 py-2 text-left">Akun CoA</th>
                       <th className="px-3 py-2 text-right">Debit (IDR)</th>
                       <th className="px-3 py-2 text-right">Kredit (IDR)</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
                     {je.lines.map((line, i) => (
                       <tr key={`${line.accountId}-${i}`}>
                         <td className="px-3 py-2">
-                          <span className="font-mono font-semibold text-[#1B5E99]">{line.accountCode}</span>{' '}
-                          <span className="text-[#0B1B3A]">{line.accountName}</span>
-                          {line.memo && <div className="text-[11px] text-slate-500">{line.memo}</div>}
+                          <span className="font-mono font-semibold text-[#1B5E99] dark:text-sky-400">{line.accountCode}</span>{' '}
+                          <span className="text-[#0B1B3A] dark:text-slate-100">{line.accountName}</span>
+                          {line.memo && <div className="text-[11px] text-slate-500 dark:text-slate-400">{line.memo}</div>}
                         </td>
                         <td className="px-3 py-2 text-right tabular-nums">
                           {line.debitIdr > 0 ? formatCurrency(line.debitIdr, 'IDR') : '-'}
@@ -1242,63 +1242,63 @@ export function DocumentDetailDrawer({
           {prod && <ProductSuperDetailBody key={prod.id} prod={prod} state={state} />}
 
           {sup && (
-            <div className="grid grid-cols-2 gap-3 text-xs bg-slate-50 rounded-xl p-3.5 border border-slate-200">
+            <div className="grid grid-cols-2 gap-3 text-xs bg-slate-50 dark:bg-white/[0.03] rounded-xl p-3.5 border border-slate-200 dark:border-white/[0.08]">
               <div>
-                <div className="text-slate-500">Kategori / Verifikasi</div>
-                <div className="font-semibold text-[#0B1B3A]">
+                <div className="text-slate-500 dark:text-slate-400">Kategori / Verifikasi</div>
+                <div className="font-semibold text-[#0B1B3A] dark:text-slate-100">
                   {sup.vendorCategory || '-'} · {sup.verificationStatus || 'Pending'}
                 </div>
               </div>
               <div>
-                <div className="text-slate-500">NPWP / Pajak</div>
-                <div className="font-semibold text-[#0B1B3A]">
+                <div className="text-slate-500 dark:text-slate-400">NPWP / Pajak</div>
+                <div className="font-semibold text-[#0B1B3A] dark:text-slate-100">
                   {sup.npwp || '-'} ({sup.taxStatus || 'PKP'})
                 </div>
               </div>
               <div>
-                <div className="text-slate-500">Skema Bayar</div>
-                <div className="font-semibold text-[#0B1B3A]">
+                <div className="text-slate-500 dark:text-slate-400">Skema Bayar</div>
+                <div className="font-semibold text-[#0B1B3A] dark:text-slate-100">
                   {sup.paymentScheme || 'TOP'} ({sup.paymentTermDays} hari)
                 </div>
               </div>
               <div>
-                <div className="text-slate-500">Kontak PIC</div>
-                <div className="font-semibold text-[#0B1B3A]">
+                <div className="text-slate-500 dark:text-slate-400">Kontak PIC</div>
+                <div className="font-semibold text-[#0B1B3A] dark:text-slate-100">
                   {sup.contactPerson || '-'} · {sup.phone || '-'}
                 </div>
               </div>
               <div className="col-span-2">
-                <div className="text-slate-500">Alamat</div>
-                <div className="font-medium text-[#0B1B3A]">{sup.address || '-'}</div>
+                <div className="text-slate-500 dark:text-slate-400">Alamat</div>
+                <div className="font-medium text-[#0B1B3A] dark:text-slate-100">{sup.address || '-'}</div>
               </div>
             </div>
           )}
 
           {cust && (
-            <div className="grid grid-cols-2 gap-3 text-xs bg-slate-50 rounded-xl p-3.5 border border-slate-200">
+            <div className="grid grid-cols-2 gap-3 text-xs bg-slate-50 dark:bg-white/[0.03] rounded-xl p-3.5 border border-slate-200 dark:border-white/[0.08]">
               <div>
-                <div className="text-slate-500">Status Verifikasi</div>
-                <div className="font-semibold text-[#0B1B3A]">{cust.verificationStatus || 'Pending'}</div>
+                <div className="text-slate-500 dark:text-slate-400">Status Verifikasi</div>
+                <div className="font-semibold text-[#0B1B3A] dark:text-slate-100">{cust.verificationStatus || 'Pending'}</div>
               </div>
               <div>
-                <div className="text-slate-500">Credit Limit</div>
-                <div className="font-bold text-[#1B5E99] tabular-nums">
+                <div className="text-slate-500 dark:text-slate-400">Credit Limit</div>
+                <div className="font-bold text-[#1B5E99] dark:text-sky-400 tabular-nums">
                   {formatCurrency(cust.creditLimit, 'IDR')}
                 </div>
               </div>
               <div>
-                <div className="text-slate-500">Skema Bayar</div>
-                <div className="font-semibold text-[#0B1B3A]">
+                <div className="text-slate-500 dark:text-slate-400">Skema Bayar</div>
+                <div className="font-semibold text-[#0B1B3A] dark:text-slate-100">
                   {cust.paymentScheme || 'CBD'} ({cust.paymentTermDays} hari)
                 </div>
               </div>
               <div>
-                <div className="text-slate-500">NPWP</div>
-                <div className="font-semibold text-[#0B1B3A]">{cust.npwp || '-'}</div>
+                <div className="text-slate-500 dark:text-slate-400">NPWP</div>
+                <div className="font-semibold text-[#0B1B3A] dark:text-slate-100">{cust.npwp || '-'}</div>
               </div>
               <div className="col-span-2">
-                <div className="text-slate-500">Alamat Pengiriman</div>
-                <div className="font-medium text-[#0B1B3A]">
+                <div className="text-slate-500 dark:text-slate-400">Alamat Pengiriman</div>
+                <div className="font-medium text-[#0B1B3A] dark:text-slate-100">
                   {cust.shippingAddress || cust.address || '-'}
                 </div>
               </div>

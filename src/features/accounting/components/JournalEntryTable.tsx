@@ -110,7 +110,7 @@ export function JournalEntryTable({
       <div className="flex flex-col gap-2.5">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
           <div className="relative">
-            <Search className="h-4 w-4 text-slate-400 absolute left-3 top-3" />
+            <Search className="h-4 w-4 text-slate-400 dark:text-slate-500 absolute left-3 top-3" />
             <Input
               aria-label="Cari jurnal umum"
               className="pl-9"
@@ -169,7 +169,7 @@ export function JournalEntryTable({
               type="button"
               variant="outline"
               size="sm"
-              className="text-red-700 border-red-200 hover:bg-red-50 flex-1 sm:flex-none"
+              className="text-red-700 dark:text-rose-400 border-red-200 dark:border-rose-500/25 hover:bg-red-50 dark:hover:bg-rose-500/15 flex-1 sm:flex-none"
               onClick={() =>
                 onRequestConfirm({
                   title: 'Hapus Semua Jurnal Dummy Bawaan?',
@@ -201,19 +201,19 @@ export function JournalEntryTable({
         </div>
       </div>
 
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-lg border border-slate-200 bg-[#F8FAFC] px-3.5 py-2.5 text-xs">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-white/[0.03] px-3.5 py-2.5 text-xs">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <span className="inline-flex items-center gap-1.5 font-medium text-[#0B1B3A]">
-            <Layers className="h-3.5 w-3.5 text-[#1B5E99]" />
+          <span className="inline-flex items-center gap-1.5 font-medium text-[#0B1B3A] dark:text-slate-100">
+            <Layers className="h-3.5 w-3.5 text-[#1B5E99] dark:text-sky-400" />
             Otomatis Event-Driven DB: <strong>{autoJournalCount}</strong>
           </span>
-          <span className="text-slate-500">
-            Jurnal Manual: <strong className="text-slate-700">{manualJournalCount}</strong>
+          <span className="text-slate-500 dark:text-slate-400">
+            Jurnal Manual: <strong className="text-slate-700 dark:text-slate-300">{manualJournalCount}</strong>
           </span>
         </div>
         <div className="flex items-center gap-2 font-mono text-[11px]">
-          <span className="text-slate-500">Saldo Akrual GRNI ({grniAccountCode}):</span>
-          <strong className={grniBalanceIdr > 0 ? 'text-amber-700' : 'text-emerald-700'}>
+          <span className="text-slate-500 dark:text-slate-400">Saldo Akrual GRNI ({grniAccountCode}):</span>
+          <strong className={grniBalanceIdr > 0 ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400'}>
             {formatCurrency(grniBalanceIdr)}
           </strong>
         </div>
@@ -301,8 +301,8 @@ export function JournalEntryTable({
 
       {/* Mobile Journal Select All + Cards */}
       {items.length > 0 && (
-        <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs md:hidden">
-          <label className="inline-flex items-center gap-2 font-medium text-slate-700 cursor-pointer">
+        <div className="flex items-center justify-between rounded-lg border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-white/[0.03] px-3 py-2 text-xs md:hidden">
+          <label className="inline-flex items-center gap-2 font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
             <SelectCheckbox
               checked={selection.allVisibleSelected}
               indeterminate={selection.someVisibleSelected}
@@ -312,7 +312,7 @@ export function JournalEntryTable({
             <span>Pilih Semua ({items.length})</span>
           </label>
           {selection.selectedCount > 0 && (
-            <span className="font-semibold text-[#1B5E99]">
+            <span className="font-semibold text-[#1B5E99] dark:text-sky-400">
               {selection.selectedCount} dipilih
             </span>
           )}
@@ -322,7 +322,7 @@ export function JournalEntryTable({
       <div className="space-y-3 md:hidden">
         {items.length === 0 ? (
           <Card>
-            <CardContent className="py-8 text-center text-xs text-slate-500">
+            <CardContent className="py-8 text-center text-xs text-slate-500 dark:text-slate-400">
               Belum ada dokumen jurnal pada filter saat ini.
             </CardContent>
           </Card>
@@ -330,7 +330,7 @@ export function JournalEntryTable({
           items.map((jrn) => (
             <Card
               key={`m_jrn_${jrn.id}`}
-              className={`${jrn.status === 'Void' ? 'opacity-65' : ''} ${selection.isSelected(jrn.id) ? 'ring-2 ring-[#1B5E99]/40 bg-[#F4F8FD]' : ''}`}
+              className={`${jrn.status === 'Void' ? 'opacity-65' : ''} ${selection.isSelected(jrn.id) ? 'ring-2 ring-[#1B5E99]/40 bg-[#F4F8FD] dark:bg-white/[0.04]' : ''}`}
             >
               <CardContent className="p-4 space-y-3 text-xs">
                 <div className="flex items-start justify-between gap-2">
@@ -343,20 +343,20 @@ export function JournalEntryTable({
                     />
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="font-mono font-bold text-[#0B1B3A] text-sm">
+                        <span className="font-mono font-bold text-[#0B1B3A] dark:text-slate-100 text-sm">
                           {jrn.entryNumber}
                         </span>
                         {isAutoJournalEntry(jrn) ? (
-                          <span className="inline-flex items-center rounded border border-[#BFD9EF] bg-[#EBF3FA] px-1.5 py-0.5 text-[10px] font-semibold text-[#154C7E]">
+                          <span className="inline-flex items-center rounded border border-[#BFD9EF] dark:border-sky-400/25 bg-[#EBF3FA] dark:bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-[#154C7E] dark:text-sky-300">
                             Auto DB{jrn.sourceModule ? ` · ${jrn.sourceModule}` : ''}
                           </span>
                         ) : (
-                          <span className="inline-flex items-center rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
+                          <span className="inline-flex items-center rounded border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-white/[0.03] px-1.5 py-0.5 text-[10px] font-medium text-slate-600 dark:text-slate-400">
                             Manual
                           </span>
                         )}
                       </div>
-                      <div className="text-[11px] text-slate-500 font-mono tabular-nums">
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
                         {jrn.postingDate || jrn.entryDate}
                         {jrn.referenceNumber ? ` · ${jrn.referenceNumber}` : ''}
                       </div>
@@ -372,22 +372,22 @@ export function JournalEntryTable({
                 </div>
 
                 <div>
-                  <div className="font-semibold text-[#0B1B3A]">{jrn.description}</div>
-                  <div className="mt-1 text-[11px] text-slate-500 line-clamp-2">
+                  <div className="font-semibold text-[#0B1B3A] dark:text-slate-100">{jrn.description}</div>
+                  <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2">
                     {jrn.lines.map((l) => `${l.accountCode} ${l.accountName}`).join(' · ')}
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 rounded-lg bg-[#F4F7FB] p-2.5">
+                <div className="grid grid-cols-2 gap-2 rounded-lg bg-[#F4F7FB] dark:bg-white/[0.04] p-2.5">
                   <div>
-                    <span className="text-[10px] text-slate-500 block">Total Debit</span>
-                    <span className="font-mono tabular-nums font-bold text-[#154C7E]">
+                    <span className="text-[10px] text-slate-500 dark:text-slate-400 block">Total Debit</span>
+                    <span className="font-mono tabular-nums font-bold text-[#154C7E] dark:text-sky-300">
                       {formatCurrency(jrn.totalDebitIdr)}
                     </span>
                   </div>
                   <div className="text-right">
-                    <span className="text-[10px] text-slate-500 block">Total Kredit</span>
-                    <span className="font-mono tabular-nums font-bold text-[#8F670D]">
+                    <span className="text-[10px] text-slate-500 dark:text-slate-400 block">Total Kredit</span>
+                    <span className="font-mono tabular-nums font-bold text-[#8F670D] dark:text-amber-300">
                       {formatCurrency(jrn.totalCreditIdr)}
                     </span>
                   </div>
@@ -418,7 +418,7 @@ export function JournalEntryTable({
                       type="button"
                       variant="outline"
                       size="sm"
-                      className="text-amber-700 border-amber-200 hover:bg-amber-50"
+                      className="text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-500/25 hover:bg-amber-50 dark:hover:bg-amber-500/15"
                       onClick={() =>
                         onRequestConfirm({
                           title: `Void Jurnal ${jrn.entryNumber}?`,
@@ -441,7 +441,7 @@ export function JournalEntryTable({
                       variant="ghost"
                       size="icon"
                       aria-label={`Hapus permanen ${jrn.entryNumber}`}
-                      className="text-red-600 hover:bg-red-50"
+                      className="text-red-600 dark:text-rose-400 hover:bg-red-50 dark:hover:bg-rose-500/15"
                       onClick={() =>
                         onRequestConfirm({
                           title: `Hapus Permanen ${jrn.entryNumber}?`,
@@ -482,7 +482,7 @@ export function JournalEntryTable({
       <Card className="hidden md:block">
         <div className="erp-table-scroll max-h-[540px] overflow-auto">
           <table className="w-full text-left text-xs">
-            <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 border-b border-slate-200 shadow-[0_1px_0_0_rgba(226,232,240,1)]">
+            <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-white/[0.03] text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-white/[0.08] shadow-[0_1px_0_0_rgba(226,232,240,1)]">
               <tr>
                 <th className="py-3 pl-3 pr-1.5 w-9">
                   <SelectCheckbox
@@ -502,10 +502,10 @@ export function JournalEntryTable({
                 <th className="sticky-action-col py-3 px-2 font-semibold text-right">Aksi</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
               {items.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="py-10 text-center text-slate-500">
+                  <td colSpan={9} className="py-10 text-center text-slate-500 dark:text-slate-400">
                     Belum ada dokumen jurnal pada filter saat ini.
                   </td>
                 </tr>
@@ -513,7 +513,7 @@ export function JournalEntryTable({
                 items.map((jrn) => (
                   <tr
                     key={jrn.id}
-                    className={`${jrn.status === 'Void' ? 'opacity-60' : ''} ${selection.isSelected(jrn.id) ? 'bg-[#EFF5FB]/70' : 'hover:bg-[#F4F7FB]'}`}
+                    className={`${jrn.status === 'Void' ? 'opacity-60' : ''} ${selection.isSelected(jrn.id) ? 'bg-[#EFF5FB]/70 dark:bg-sky-500/10' : 'hover:bg-[#F4F7FB] dark:hover:bg-white/[0.06]'}`}
                   >
                     <td className="py-2.5 pl-3 pr-1.5">
                       <SelectCheckbox
@@ -522,14 +522,14 @@ export function JournalEntryTable({
                         ariaLabel={`Pilih jurnal ${jrn.entryNumber}`}
                       />
                     </td>
-                    <td className="py-2.5 px-2 font-mono tabular-nums text-slate-600 whitespace-nowrap">
+                    <td className="py-2.5 px-2 font-mono tabular-nums text-slate-600 dark:text-slate-400 whitespace-nowrap">
                       {jrn.postingDate || jrn.entryDate}
                     </td>
                     <td className="py-2.5 px-2 whitespace-nowrap">
-                      <div className="font-mono font-semibold text-[#0B1B3A]">
+                      <div className="font-mono font-semibold text-[#0B1B3A] dark:text-slate-100">
                         {jrn.entryNumber}
                       </div>
-                      <div className="font-mono text-[11px] text-slate-500">
+                      <div className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
                         {jrn.referenceNumber || '-'}
                       </div>
                     </td>
@@ -537,28 +537,28 @@ export function JournalEntryTable({
                       <div className="flex flex-col items-start gap-1">
                         <StatusLabel status={jrn.journalType} tone="info" />
                         {isAutoJournalEntry(jrn) ? (
-                          <span className="inline-flex items-center rounded border border-[#BFD9EF] bg-[#EBF3FA] px-1.5 py-0.5 text-[10px] font-semibold text-[#154C7E]">
+                          <span className="inline-flex items-center rounded border border-[#BFD9EF] dark:border-sky-400/25 bg-[#EBF3FA] dark:bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-[#154C7E] dark:text-sky-300">
                             Auto DB{jrn.sourceModule ? ` · ${jrn.sourceModule}` : ''}
                           </span>
                         ) : (
-                          <span className="inline-flex items-center rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
+                          <span className="inline-flex items-center rounded border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-white/[0.03] px-1.5 py-0.5 text-[10px] font-medium text-slate-600 dark:text-slate-400">
                             Manual
                           </span>
                         )}
                       </div>
                     </td>
                     <td className="py-2.5 px-2 max-w-[175px]">
-                      <div className="font-medium text-[#0B1B3A] line-clamp-2">
+                      <div className="font-medium text-[#0B1B3A] dark:text-slate-100 line-clamp-2">
                         {jrn.description}
                       </div>
-                      <div className="text-[11px] text-slate-500 truncate">
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
                         {jrn.lines.map((l) => `${l.accountCode} ${l.accountName}`).join(' · ')}
                       </div>
                     </td>
-                    <td className="py-2.5 px-2 text-right font-mono tabular-nums font-medium text-[#154C7E] whitespace-nowrap">
+                    <td className="py-2.5 px-2 text-right font-mono tabular-nums font-medium text-[#154C7E] dark:text-sky-300 whitespace-nowrap">
                       {formatCurrency(jrn.totalDebitIdr)}
                     </td>
-                    <td className="py-2.5 px-2 text-right font-mono tabular-nums font-medium text-[#8F670D] whitespace-nowrap">
+                    <td className="py-2.5 px-2 text-right font-mono tabular-nums font-medium text-[#8F670D] dark:text-amber-300 whitespace-nowrap">
                       {formatCurrency(jrn.totalCreditIdr)}
                     </td>
                     <td className="py-2.5 px-2 whitespace-nowrap">
@@ -594,7 +594,7 @@ export function JournalEntryTable({
                             type="button"
                             variant="outline"
                             size="sm"
-                            className="px-2 text-amber-700 border-amber-200 hover:bg-amber-50"
+                            className="px-2 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-500/25 hover:bg-amber-50 dark:hover:bg-amber-500/15"
                             onClick={() =>
                               onRequestConfirm({
                                 title: `Void Jurnal ${jrn.entryNumber}?`,
@@ -618,7 +618,7 @@ export function JournalEntryTable({
                             size="icon"
                             aria-label={`Hapus permanen jurnal ${jrn.entryNumber}`}
                             title="Hapus permanen jurnal"
-                            className="text-red-600 hover:bg-red-50"
+                            className="text-red-600 dark:text-rose-400 hover:bg-red-50 dark:hover:bg-rose-500/15"
                             onClick={() =>
                               onRequestConfirm({
                                 title: `Hapus Permanen ${jrn.entryNumber}?`,
@@ -693,11 +693,11 @@ export function JournalVoucherDetailDialog({
                   tone={journal.status === 'Posted' ? 'success' : 'danger'}
                 />
                 {isAutoJournalEntry(journal) ? (
-                  <span className="inline-flex items-center rounded border border-[#BFD9EF] bg-[#EBF3FA] px-2 py-0.5 text-[11px] font-semibold text-[#154C7E]">
+                  <span className="inline-flex items-center rounded border border-[#BFD9EF] dark:border-sky-400/25 bg-[#EBF3FA] dark:bg-sky-500/15 px-2 py-0.5 text-[11px] font-semibold text-[#154C7E] dark:text-sky-300">
                     Otomatis DB{journal.sourceModule ? ` · ${journal.sourceModule}` : ''}
                   </span>
                 ) : (
-                  <span className="inline-flex items-center rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                  <span className="inline-flex items-center rounded border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-white/[0.03] px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:text-slate-400">
                     Manual
                   </span>
                 )}
@@ -709,19 +709,19 @@ export function JournalVoucherDetailDialog({
             </DialogHeader>
 
             <DialogBody>
-              <div className="rounded-xl bg-slate-50/80 border border-slate-200 p-3.5 text-xs space-y-1">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              <div className="rounded-xl bg-slate-50/80 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] p-3.5 text-xs space-y-1">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                   Keterangan Transaksi
                 </div>
-                <div className="font-semibold text-[#0B1B3A]">{journal.description}</div>
-                <div className="text-[11px] text-slate-500">
+                <div className="font-semibold text-[#0B1B3A] dark:text-slate-100">{journal.description}</div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400">
                   Dicatat oleh: {journal.createdByName || journal.createdBy}
                 </div>
               </div>
 
-              <div className="border border-slate-200 rounded-xl overflow-x-auto bg-white">
+              <div className="border border-slate-200 dark:border-white/[0.08] rounded-xl overflow-x-auto bg-white dark:bg-[#111827]">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                  <thead className="bg-slate-50 dark:bg-white/[0.03] border-b border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-slate-400">
                     <tr>
                       <th className="py-2.5 px-3.5">Kode</th>
                       <th className="py-2.5 px-3">Nama Akun</th>
@@ -730,22 +730,22 @@ export function JournalVoucherDetailDialog({
                       <th className="py-2.5 px-3.5 text-right">Kredit (IDR)</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
                     {journal.lines.map((line, i) => (
                       <tr key={`${line.accountId}_${i}`}>
                         <td className="py-2.5 px-3.5 font-mono font-semibold">{line.accountCode}</td>
-                        <td className="py-2.5 px-3 font-medium text-[#0B1B3A]">{line.accountName}</td>
-                        <td className="py-2.5 px-3 text-slate-500">{line.memo || '-'}</td>
-                        <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#154C7E]">
+                        <td className="py-2.5 px-3 font-medium text-[#0B1B3A] dark:text-slate-100">{line.accountName}</td>
+                        <td className="py-2.5 px-3 text-slate-500 dark:text-slate-400">{line.memo || '-'}</td>
+                        <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#154C7E] dark:text-sky-300">
                           {line.debitIdr > 0 ? formatCurrency(line.debitIdr) : '-'}
                         </td>
-                        <td className="py-2.5 px-3.5 text-right font-mono tabular-nums text-[#8F670D]">
+                        <td className="py-2.5 px-3.5 text-right font-mono tabular-nums text-[#8F670D] dark:text-amber-300">
                           {line.creditIdr > 0 ? formatCurrency(line.creditIdr) : '-'}
                         </td>
                       </tr>
                     ))}
                   </tbody>
-                  <tfoot className="bg-slate-50 border-t border-slate-200 font-bold text-[#0B1B3A]">
+                  <tfoot className="bg-slate-50 dark:bg-white/[0.03] border-t border-slate-200 dark:border-white/[0.08] font-bold text-[#0B1B3A] dark:text-slate-100">
                     <tr>
                       <td colSpan={3} className="py-2.5 px-3.5 text-right">
                         Total Seimbang
@@ -791,7 +791,7 @@ export function JournalVoucherDetailDialog({
                   <Button
                     type="button"
                     variant="outline"
-                    className="text-amber-700 border-amber-200 hover:bg-amber-50"
+                    className="text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-500/25 hover:bg-amber-50 dark:hover:bg-amber-500/15"
                     onClick={() => {
                       const target = journal;
                       onClose();

@@ -41,7 +41,7 @@ export function SalesContractTab({
     <Card>
       <CardHeader>
         <CardTitle>Daftar Harga Kontrak Khusus Buyer (Contract Pricing)</CardTitle>
-        <p className="text-xs text-slate-500">
+        <p className="text-xs text-slate-500 dark:text-slate-400">
           Harga kontrak otomatis diterapkan saat Sales membuat Quotation atau Sales Order sesuai
           minimal kuantitas dan masa berlaku.
         </p>
@@ -89,7 +89,7 @@ export function SalesContractTab({
         </div>
 
         {contractDraftTiers.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-slate-200 p-6 text-center text-xs text-slate-500">
+          <div className="rounded-lg border border-dashed border-slate-200 dark:border-white/[0.08] p-6 text-center text-xs text-slate-500 dark:text-slate-400">
             Belum ada harga kontrak khusus untuk buyer ini. Klik &ldquo;Tambah Item
             Kontrak&rdquo; untuk menambahkan.
           </div>
@@ -98,7 +98,7 @@ export function SalesContractTab({
             {contractDraftTiers.map((tier, idx) => (
               <div
                 key={`tier_${idx}`}
-                className="grid grid-cols-12 gap-2.5 items-end rounded-lg border border-slate-200 bg-[#F4F7FB] p-3 text-xs"
+                className="grid grid-cols-12 gap-2.5 items-end rounded-lg border border-slate-200 dark:border-white/[0.08] bg-[#F4F7FB] dark:bg-white/[0.04] p-3 text-xs"
               >
                 <div className="col-span-12 sm:col-span-4 space-y-1">
                   <Label className="text-[11px]">Produk</Label>
@@ -155,7 +155,7 @@ export function SalesContractTab({
                         )
                       );
                     }}
-                    className="font-mono text-right bg-white"
+                    className="font-mono text-right bg-white dark:bg-[#111827]"
                   />
                 </div>
                 <div className="col-span-8 sm:col-span-2 space-y-1">
@@ -174,7 +174,7 @@ export function SalesContractTab({
                         )
                       );
                     }}
-                    className="font-mono text-right bg-white"
+                    className="font-mono text-right bg-white dark:bg-[#111827]"
                   />
                 </div>
                 <div className="col-span-9 sm:col-span-2 space-y-1">
@@ -190,7 +190,7 @@ export function SalesContractTab({
                         )
                       )
                     }
-                    className="bg-white"
+                    className="bg-white dark:bg-[#111827]"
                   />
                 </div>
                 <div className="col-span-3 sm:col-span-1 flex justify-end">
@@ -202,7 +202,7 @@ export function SalesContractTab({
                       onClick={() =>
                         setContractDraftTiers((prev) => prev.filter((_, i) => i !== idx))
                       }
-                      className="text-red-600 hover:bg-red-50"
+                      className="text-red-600 dark:text-rose-400 hover:bg-red-50 dark:hover:bg-rose-500/15"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </Button>

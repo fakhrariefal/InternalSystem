@@ -4,6 +4,7 @@ import type { QuickCreateKind } from '../models/navigationModel';
 import type { AppModule } from '../models/types';
 
 export type TableDensity = 'comfortable' | 'compact';
+export type ThemeMode = 'light' | 'dark';
 
 export interface DrawerTarget {
   entityType: GlobalSearchEntityType;
@@ -22,6 +23,9 @@ export interface QuickCreateIntent {
 }
 
 interface UiPreferencesContextValue {
+  theme: ThemeMode;
+  setTheme: (theme: ThemeMode) => void;
+  toggleTheme: () => void;
   density: TableDensity;
   setDensity: (d: TableDensity) => void;
   toggleDensity: () => void;
@@ -48,12 +52,35 @@ interface UiPreferencesContextValue {
 
 const UiPreferencesContext = createContext<UiPreferencesContextValue | null>(null);
 
+const THEME_STORAGE_KEY = 'dqh_theme_v1';
 const DENSITY_STORAGE_KEY = 'dqh_table_density_v1';
 const SIDEBAR_STORAGE_KEY = 'dqh_sidebar_collapsed_v1';
 const MODULE_TABS_STORAGE_KEY = 'dqh_module_tabs_v1';
 const RECENT_MODULES_STORAGE_KEY = 'dqh_recent_modules_v1';
 
+function applyThemeToDocument(theme: ThemeMode) {
+  if (typeof document === 'undefined') return;
+  document.documentElement.classList.toggle('dark', theme === 'dark');
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) {
+    metaTheme.setAttribute('content', theme === 'dark' ? '#080C14' : '#0B1B3A');
+  }
+}
+
 export function UiPreferencesProvider({ children }: { children: React.ReactNode }) {
+  const [theme, setThemeState] = useState<ThemeMode>(() => {
+    try {
+      const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
+      return saved === 'dark' ? 'dark' : 'light';
+    } catch {
+      return 'light';
+    }
+  });
+
+  useEffect(() => {
+    applyThemeToDocument(theme);
+  }, [theme]);
+
   const [density, setDensityState] = useState<TableDensity>(() => {
     try {
       const saved = window.localStorage.getItem(DENSITY_STORAGE_KEY);
@@ -97,6 +124,20 @@ export function UiPreferencesProvider({ children }: { children: React.ReactNode 
   const [drawerTarget, setDrawerTarget] = useState<DrawerTarget | null>(null);
   const [cloneTarget, setCloneTarget] = useState<CloneDraftTarget | null>(null);
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
+
+  const setTheme = useCallback((next: ThemeMode) => {
+    setThemeState(next);
+    applyThemeToDocument(next);
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, next);
+    } catch {
+      // ignore storage quota errors
+    }
+  }, []);
+
+  const toggleTheme = useCallback(() => {
+    setTheme(theme === 'dark' ? 'light' : 'dark');
+  }, [theme, setTheme]);
 
   const setDensity = useCallback((d: TableDensity) => {
     setDensityState(d);
@@ -192,6 +233,9 @@ export function UiPreferencesProvider({ children }: { children: React.ReactNode 
   return (
     <UiPreferencesContext.Provider
       value={{
+        theme,
+        setTheme,
+        toggleTheme,
         density,
         setDensity,
         toggleDensity,

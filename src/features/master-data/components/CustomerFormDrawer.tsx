@@ -155,7 +155,7 @@ export function CustomerFormDrawer({
           <DialogBody>
             {/* Section 1: Identitas & Skema Bayar */}
             <div className="space-y-3">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                 Identitas Perusahaan &amp; Skema Pembayaran
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
@@ -207,7 +207,7 @@ export function CustomerFormDrawer({
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="cus-nib">
-                    Nomor NIB {cPaymentScheme !== 'CBD' && <span className="text-red-600">* (Wajib TOP)</span>}
+                    Nomor NIB {cPaymentScheme !== 'CBD' && <span className="text-red-600 dark:text-rose-400">* (Wajib TOP)</span>}
                   </Label>
                   <Input
                     id="cus-nib"
@@ -219,7 +219,7 @@ export function CustomerFormDrawer({
                 </div>
                 <div className="space-y-1.5 sm:col-span-2">
                   <Label htmlFor="cus-npwp">
-                    Nomor NPWP {cPaymentScheme !== 'CBD' && <span className="text-red-600">* (Wajib TOP)</span>}
+                    Nomor NPWP {cPaymentScheme !== 'CBD' && <span className="text-red-600 dark:text-rose-400">* (Wajib TOP)</span>}
                   </Label>
                   <Input
                     id="cus-npwp"
@@ -232,12 +232,12 @@ export function CustomerFormDrawer({
               </div>
 
               {cPaymentScheme !== 'CBD' && (
-                <div className="rounded-lg border border-[#BFD9EF] bg-[#EBF3FA]/60 px-3.5 py-2.5 text-xs text-[#0B1B3A] space-y-1">
+                <div className="rounded-lg border border-[#BFD9EF] dark:border-sky-400/25 bg-[#EBF3FA]/60 dark:bg-sky-500/12 px-3.5 py-2.5 text-xs text-[#0B1B3A] dark:text-slate-100 space-y-1">
                   <div className="font-semibold flex items-center gap-1.5">
-                    <CheckCircle2 className="h-4 w-4 text-[#1B5E99]" />
+                    <CheckCircle2 className="h-4 w-4 text-[#1B5E99] dark:text-sky-400" />
                     Ketentuan Pengajuan Skema Tempo ({cPaymentScheme})
                   </div>
-                  <p className="text-[11px] text-slate-700">
+                  <p className="text-[11px] text-slate-700 dark:text-slate-300">
                     Buyer skema tempo (TOP) wajib mengisi NIB &amp; NPWP. Persetujuan <strong>Credit Limit</strong> dilakukan oleh role <strong>Admin (Direktur)</strong> sebelum transaksi diproses.
                   </p>
                 </div>
@@ -245,8 +245,8 @@ export function CustomerFormDrawer({
             </div>
 
             {/* Section 2: Alamat */}
-            <div className="border-t border-slate-100 pt-5 space-y-3">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            <div className="border-t border-slate-100 dark:border-white/[0.06] pt-5 space-y-3">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                 Alamat Tagihan &amp; Pengiriman
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -266,7 +266,7 @@ export function CustomerFormDrawer({
                     <button
                       type="button"
                       onClick={() => setCShippingAddress(cBillingAddress)}
-                      className="text-[11px] font-semibold text-[#1B5E99] hover:underline cursor-pointer"
+                      className="text-[11px] font-semibold text-[#1B5E99] dark:text-sky-400 hover:underline cursor-pointer"
                     >
                       Samakan alamat tagihan
                     </button>
@@ -283,13 +283,13 @@ export function CustomerFormDrawer({
             </div>
 
             {/* Section 3: Kontak PIC */}
-            <div className="border-t border-slate-100 pt-5 space-y-3">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            <div className="border-t border-slate-100 dark:border-white/[0.06] pt-5 space-y-3">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                 Kontak PIC Buyer (Purchasing, Gudang &amp; Finance)
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                 <div className="space-y-1.5">
-                  <div className="text-[11px] font-semibold text-[#1B5E99]">PIC Purchasing</div>
+                  <div className="text-[11px] font-semibold text-[#1B5E99] dark:text-sky-400">PIC Purchasing</div>
                   <Input
                     aria-label="Nama PIC Purchasing"
                     placeholder="Nama PIC Purchasing"
@@ -305,7 +305,7 @@ export function CustomerFormDrawer({
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <div className="text-[11px] font-semibold text-[#1B5E99]">PIC Gudang (Surat Jalan)</div>
+                  <div className="text-[11px] font-semibold text-[#1B5E99] dark:text-sky-400">PIC Gudang (Surat Jalan)</div>
                   <Input
                     aria-label="Nama PIC Gudang"
                     placeholder="Nama PIC Gudang / Penerima"
@@ -321,7 +321,7 @@ export function CustomerFormDrawer({
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <div className="text-[11px] font-semibold text-[#1B5E99]">PIC Finance (Penagihan)</div>
+                  <div className="text-[11px] font-semibold text-[#1B5E99] dark:text-sky-400">PIC Finance (Penagihan)</div>
                   <Input
                     aria-label="Nama PIC Finance"
                     placeholder="Nama PIC Finance / AP"
@@ -340,15 +340,15 @@ export function CustomerFormDrawer({
             </div>
 
             {/* Section 4: Credit Limit & Verifikasi */}
-            <div className="border-t border-slate-100 pt-5 space-y-3">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            <div className="border-t border-slate-100 dark:border-white/[0.06] pt-5 space-y-3">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                 Limit Kredit &amp; Verifikasi Admin
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div className="space-y-1.5">
                   <Label htmlFor="cus-limit" className="flex items-center gap-1.5">
                     Credit Limit (IDR)
-                    {!canApprovePartner && <Lock className="h-3.5 w-3.5 text-amber-700" />}
+                    {!canApprovePartner && <Lock className="h-3.5 w-3.5 text-amber-700 dark:text-amber-400" />}
                   </Label>
                   {canApprovePartner ? (
                     <Input
@@ -363,7 +363,7 @@ export function CustomerFormDrawer({
                   ) : (
                     <div
                       id="cus-limit-locked"
-                      className="h-10 rounded-lg border border-amber-200 bg-amber-50 px-3 flex items-center justify-between text-xs text-amber-900"
+                      className="h-10 rounded-lg border border-amber-200 dark:border-amber-500/25 bg-amber-50 dark:bg-amber-500/12 px-3 flex items-center justify-between text-xs text-amber-900 dark:text-amber-200"
                     >
                       <span className="font-mono font-semibold">
                         {formatCurrency(editingCustomer?.creditLimit ?? 0, 'IDR')}
@@ -386,7 +386,7 @@ export function CustomerFormDrawer({
                       <option value="Blacklisted">Blacklisted</option>
                     </NativeSelect>
                   ) : (
-                    <div className="h-10 rounded-lg border border-amber-200 bg-amber-50 px-3 flex items-center text-xs font-semibold text-amber-800">
+                    <div className="h-10 rounded-lg border border-amber-200 dark:border-amber-500/25 bg-amber-50 dark:bg-amber-500/12 px-3 flex items-center text-xs font-semibold text-amber-800 dark:text-amber-300">
                       {cVerificationStatus} (Menunggu Approve Admin)
                     </div>
                   )}
@@ -469,17 +469,17 @@ export function BuyerApproveLimitDialog({
             }}
           >
             <DialogBody>
-              <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 text-xs space-y-1">
-                <div className="font-semibold text-[#0B1B3A] text-sm">
+              <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-slate-50/80 dark:bg-white/[0.04] p-3.5 text-xs space-y-1">
+                <div className="font-semibold text-[#0B1B3A] dark:text-slate-100 text-sm">
                   {customer.name}
                 </div>
-                <div className="font-mono text-slate-500">
+                <div className="font-mono text-slate-500 dark:text-slate-400">
                   {customer.code} · Skema:{' '}
-                  <strong className="text-[#0B1B3A]">
+                  <strong className="text-[#0B1B3A] dark:text-slate-100">
                     {customer.paymentScheme || `NET ${customer.paymentTermDays} Hari`}
                   </strong>
                 </div>
-                <div className="font-mono text-slate-600">
+                <div className="font-mono text-slate-600 dark:text-slate-400">
                   NIB: {customer.nib || '-'} · NPWP: {customer.npwp || '-'}
                 </div>
               </div>
@@ -508,9 +508,9 @@ export function BuyerApproveLimitDialog({
                   onChange={(e) => setApproveBuyerCreditLimit(sanitizeDigits(e.target.value))}
                   className="font-mono tabular-nums"
                 />
-                <p className="text-[11px] text-slate-500">
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
                   Preview:{' '}
-                  <strong className="text-[#0B1B3A] font-mono">
+                  <strong className="text-[#0B1B3A] dark:text-slate-100 font-mono">
                     {formatCurrency(Number(approveBuyerCreditLimit) || 0, 'IDR')}
                   </strong>
                 </p>

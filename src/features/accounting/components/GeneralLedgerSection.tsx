@@ -117,7 +117,7 @@ export function GeneralLedgerSection({
             </div>
             <div className="sm:col-span-2 lg:col-span-3 flex items-center gap-2">
               <div className="relative flex-1">
-                <Search className="h-4 w-4 text-slate-400 absolute left-3 top-3" />
+                <Search className="h-4 w-4 text-slate-400 dark:text-slate-500 absolute left-3 top-3" />
                 <Input
                   aria-label="Cari transaksi buku besar"
                   className="pl-9"
@@ -227,16 +227,16 @@ export function GeneralLedgerSection({
           {/* Account Header & 4 Balance Boxes */}
           <Card>
             <CardContent className="p-3.5 sm:p-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-white/[0.06]">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <span className="rounded-md bg-[#0B1B3A] px-2.5 py-1 text-xs font-mono font-bold text-[#D9AA32] shrink-0">
                     {activeLedgerStatement.account.code}
                   </span>
                   <div className="min-w-0">
-                    <div className="text-sm font-bold text-[#0B1B3A] truncate">
+                    <div className="text-sm font-bold text-[#0B1B3A] dark:text-slate-100 truncate">
                       {activeLedgerStatement.account.name}
                     </div>
-                    <div className="text-xs text-slate-500">
+                    <div className="text-xs text-slate-500 dark:text-slate-400">
                       {activeLedgerStatement.account.category} · Saldo Normal:{' '}
                       {activeLedgerStatement.account.normalBalance}
                     </div>
@@ -249,25 +249,25 @@ export function GeneralLedgerSection({
               </div>
 
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3 text-xs">
-                <div className="rounded-lg bg-[#F4F7FB] border border-slate-200/80 p-3">
-                  <div className="text-slate-500 text-[11px]">Saldo Awal</div>
-                  <div className="mt-1 text-xs sm:text-sm font-bold font-mono tabular-nums text-[#0B1B3A]">
+                <div className="rounded-lg bg-[#F4F7FB] dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/[0.08] p-3">
+                  <div className="text-slate-500 dark:text-slate-400 text-[11px]">Saldo Awal</div>
+                  <div className="mt-1 text-xs sm:text-sm font-bold font-mono tabular-nums text-[#0B1B3A] dark:text-slate-100">
                     {formatCurrency(activeLedgerStatement.openingBalanceIdr)}
                   </div>
                 </div>
-                <div className="rounded-lg bg-[#EBF3FA]/60 border border-[#BFD9EF] p-3">
-                  <div className="text-[#154C7E] text-[11px]">Total Debit</div>
-                  <div className="mt-1 text-xs sm:text-sm font-bold font-mono tabular-nums text-[#154C7E]">
+                <div className="rounded-lg bg-[#EBF3FA]/60 dark:bg-sky-500/12 border border-[#BFD9EF] dark:border-sky-400/25 p-3">
+                  <div className="text-[#154C7E] dark:text-sky-300 text-[11px]">Total Debit</div>
+                  <div className="mt-1 text-xs sm:text-sm font-bold font-mono tabular-nums text-[#154C7E] dark:text-sky-300">
                     {formatCurrency(activeLedgerStatement.totalDebitIdr)}
                   </div>
                 </div>
-                <div className="rounded-lg bg-[#FDF7E3]/70 border border-[#EED58B] p-3">
-                  <div className="text-[#8F670D] text-[11px]">Total Kredit</div>
-                  <div className="mt-1 text-xs sm:text-sm font-bold font-mono tabular-nums text-[#8F670D]">
+                <div className="rounded-lg bg-[#FDF7E3]/70 dark:bg-amber-500/10 border border-[#EED58B] dark:border-amber-500/25 p-3">
+                  <div className="text-[#8F670D] dark:text-amber-300 text-[11px]">Total Kredit</div>
+                  <div className="mt-1 text-xs sm:text-sm font-bold font-mono tabular-nums text-[#8F670D] dark:text-amber-300">
                     {formatCurrency(activeLedgerStatement.totalCreditIdr)}
                   </div>
                 </div>
-                <div className="rounded-lg bg-[#0B1B3A] p-3 text-white">
+                <div className="rounded-lg bg-[#0B1B3A] dark:bg-[#1E293B] dark:border dark:border-white/[0.12] p-3 text-white">
                   <div className="text-slate-300 text-[11px]">Saldo Akhir</div>
                   <div className="mt-1 text-xs sm:text-sm font-bold font-mono tabular-nums text-[#D9AA32]">
                     {formatCurrency(activeLedgerStatement.closingBalanceIdr)}
@@ -279,8 +279,8 @@ export function GeneralLedgerSection({
 
           {/* Mobile Ledger Card List */}
           {filteredLedgerRows.length > 0 && (
-            <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs md:hidden">
-              <label className="inline-flex items-center gap-2 font-medium text-slate-700 cursor-pointer">
+            <div className="flex items-center justify-between rounded-lg border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-white/[0.03] px-3 py-2 text-xs md:hidden">
+              <label className="inline-flex items-center gap-2 font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
                 <SelectCheckbox
                   checked={selection.allVisibleSelected}
                   indeterminate={selection.someVisibleSelected}
@@ -290,7 +290,7 @@ export function GeneralLedgerSection({
                 <span>Pilih Semua ({filteredLedgerRows.length})</span>
               </label>
               {selection.selectedCount > 0 && (
-                <span className="font-semibold text-[#1B5E99]">
+                <span className="font-semibold text-[#1B5E99] dark:text-sky-400">
                   {selection.selectedCount} dipilih
                 </span>
               )}
@@ -299,12 +299,12 @@ export function GeneralLedgerSection({
 
           <div className="space-y-2.5 md:hidden max-h-[540px] overflow-y-auto pr-1">
             <Card>
-              <CardContent className="p-3.5 flex items-center justify-between text-xs bg-slate-50/70">
+              <CardContent className="p-3.5 flex items-center justify-between text-xs bg-slate-50/70 dark:bg-white/[0.03]">
                 <div>
-                  <div className="font-mono font-semibold text-[#0B1B3A]">SALDO AWAL</div>
-                  <div className="text-slate-500">{ledgerStartDate || 'Awal periode'}</div>
+                  <div className="font-mono font-semibold text-[#0B1B3A] dark:text-slate-100">SALDO AWAL</div>
+                  <div className="text-slate-500 dark:text-slate-400">{ledgerStartDate || 'Awal periode'}</div>
                 </div>
-                <div className="text-right font-mono tabular-nums font-bold text-[#0B1B3A]">
+                <div className="text-right font-mono tabular-nums font-bold text-[#0B1B3A] dark:text-slate-100">
                   {formatCurrency(activeLedgerStatement.openingBalanceIdr)}
                 </div>
               </CardContent>
@@ -312,7 +312,7 @@ export function GeneralLedgerSection({
 
             {filteredLedgerRows.length === 0 ? (
               <Card>
-                <CardContent className="py-8 text-center text-xs text-slate-500">
+                <CardContent className="py-8 text-center text-xs text-slate-500 dark:text-slate-400">
                   Belum ada mutasi transaksi untuk akun ini pada periode yang dipilih.
                 </CardContent>
               </Card>
@@ -323,7 +323,7 @@ export function GeneralLedgerSection({
                 return (
                   <Card
                     key={`m_${row.entryId}_${idx}`}
-                    className={selection.isSelected(selKey) ? 'ring-2 ring-[#1B5E99]/40 bg-[#F4F8FD]' : ''}
+                    className={selection.isSelected(selKey) ? 'ring-2 ring-[#1B5E99]/40 bg-[#F4F8FD] dark:bg-white/[0.04]' : ''}
                   >
                     <CardContent className="p-3.5 space-y-2 text-xs">
                       <div className="flex items-start justify-between gap-2">
@@ -338,35 +338,35 @@ export function GeneralLedgerSection({
                             <button
                               type="button"
                               onClick={() => parentJournal && onViewJournal(parentJournal)}
-                              className="font-mono font-bold text-[#1B5E99] hover:underline cursor-pointer"
+                              className="font-mono font-bold text-[#1B5E99] dark:text-sky-400 hover:underline cursor-pointer"
                             >
                               {row.entryNumber}
                             </button>
-                            <div className="text-[11px] text-slate-500 font-mono tabular-nums">
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
                               {row.entryDate} · {row.journalType}
                               {row.referenceNumber ? ` · ${row.referenceNumber}` : ''}
                             </div>
                           </div>
                         </div>
                         <div className="text-right shrink-0">
-                          <div className="text-[10px] text-slate-400">Saldo</div>
-                          <div className="font-mono tabular-nums font-bold text-[#0B1B3A]">
+                          <div className="text-[10px] text-slate-400 dark:text-slate-500">Saldo</div>
+                          <div className="font-mono tabular-nums font-bold text-[#0B1B3A] dark:text-slate-100">
                             {formatCurrency(row.runningBalanceIdr)}
                           </div>
                         </div>
                       </div>
-                      <div className="font-medium text-[#0B1B3A]">{row.description}</div>
-                      {row.memo && <div className="text-[11px] text-slate-500">{row.memo}</div>}
-                      <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100">
+                      <div className="font-medium text-[#0B1B3A] dark:text-slate-100">{row.description}</div>
+                      {row.memo && <div className="text-[11px] text-slate-500 dark:text-slate-400">{row.memo}</div>}
+                      <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100 dark:border-white/[0.06]">
                         <div>
-                          <span className="text-[10px] text-slate-500 block">Debit</span>
-                          <span className="font-mono tabular-nums font-semibold text-[#154C7E]">
+                          <span className="text-[10px] text-slate-500 dark:text-slate-400 block">Debit</span>
+                          <span className="font-mono tabular-nums font-semibold text-[#154C7E] dark:text-sky-300">
                             {row.debitIdr > 0 ? formatCurrency(row.debitIdr) : '-'}
                           </span>
                         </div>
                         <div className="text-right">
-                          <span className="text-[10px] text-slate-500 block">Kredit</span>
-                          <span className="font-mono tabular-nums font-semibold text-[#8F670D]">
+                          <span className="text-[10px] text-slate-500 dark:text-slate-400 block">Kredit</span>
+                          <span className="font-mono tabular-nums font-semibold text-[#8F670D] dark:text-amber-300">
                             {row.creditIdr > 0 ? formatCurrency(row.creditIdr) : '-'}
                           </span>
                         </div>
@@ -377,7 +377,7 @@ export function GeneralLedgerSection({
                             type="button"
                             variant="ghost"
                             size="sm"
-                            className="text-red-600 hover:bg-red-50 px-2"
+                            className="text-red-600 dark:text-rose-400 hover:bg-red-50 dark:hover:bg-rose-500/15 px-2"
                             aria-label={`Hapus jurnal ${row.entryNumber}`}
                             onClick={() =>
                               onRequestConfirm({
@@ -408,7 +408,7 @@ export function GeneralLedgerSection({
           <Card className="hidden md:block">
             <div className="max-h-[500px] overflow-auto">
               <table className="w-full text-left text-xs">
-                <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 border-b border-slate-200 shadow-[0_1px_0_0_rgba(226,232,240,1)]">
+                <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-white/[0.03] text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-white/[0.08] shadow-[0_1px_0_0_rgba(226,232,240,1)]">
                   <tr>
                     <th className="py-3 pl-4 pr-2 w-10">
                       <SelectCheckbox
@@ -429,8 +429,8 @@ export function GeneralLedgerSection({
                     {isDirektur && <th className="py-3 px-3 font-semibold text-right">Aksi</th>}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
-                  <tr className="bg-slate-50/70 font-medium text-slate-600">
+                <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
+                  <tr className="bg-slate-50/70 dark:bg-white/[0.03] font-medium text-slate-600 dark:text-slate-400">
                     <td className="py-2.5 pl-4 pr-2" />
                     <td className="py-2.5 px-3 font-mono tabular-nums">
                       {ledgerStartDate || '-'}
@@ -441,7 +441,7 @@ export function GeneralLedgerSection({
                     <td className="py-2.5 px-3">Saldo Awal Periode Akun {activeLedgerStatement.account.code}</td>
                     <td className="py-2.5 px-3 text-right font-mono tabular-nums">-</td>
                     <td className="py-2.5 px-3 text-right font-mono tabular-nums">-</td>
-                    <td className="py-2.5 px-4 text-right font-mono tabular-nums font-semibold text-[#0B1B3A]">
+                    <td className="py-2.5 px-4 text-right font-mono tabular-nums font-semibold text-[#0B1B3A] dark:text-slate-100">
                       {formatCurrency(activeLedgerStatement.openingBalanceIdr)}
                     </td>
                     {isDirektur && <td className="py-2.5 px-3" />}
@@ -449,7 +449,7 @@ export function GeneralLedgerSection({
 
                   {filteredLedgerRows.length === 0 ? (
                     <tr>
-                      <td colSpan={isDirektur ? 10 : 9} className="py-10 text-center text-slate-500">
+                      <td colSpan={isDirektur ? 10 : 9} className="py-10 text-center text-slate-500 dark:text-slate-400">
                         Belum ada mutasi transaksi untuk akun ini pada periode yang dipilih.
                       </td>
                     </tr>
@@ -460,7 +460,7 @@ export function GeneralLedgerSection({
                       return (
                         <tr
                           key={`${row.entryId}_${idx}`}
-                          className={selection.isSelected(selKey) ? 'bg-[#EFF5FB]/70' : 'hover:bg-[#F4F7FB]'}
+                          className={selection.isSelected(selKey) ? 'bg-[#EFF5FB]/70 dark:bg-sky-500/10' : 'hover:bg-[#F4F7FB] dark:hover:bg-white/[0.06]'}
                         >
                           <td className="py-3 pl-4 pr-2">
                             <SelectCheckbox
@@ -469,14 +469,14 @@ export function GeneralLedgerSection({
                               ariaLabel={`Pilih mutasi ${row.entryNumber}`}
                             />
                           </td>
-                          <td className="py-3 px-3 font-mono tabular-nums text-slate-600 whitespace-nowrap">
+                          <td className="py-3 px-3 font-mono tabular-nums text-slate-600 dark:text-slate-400 whitespace-nowrap">
                             {row.entryDate}
                           </td>
                           <td className="py-3 px-3 font-mono whitespace-nowrap">
                             <button
                               type="button"
                               onClick={() => parentJournal && onViewJournal(parentJournal)}
-                              className="font-semibold text-[#1B5E99] hover:underline cursor-pointer"
+                              className="font-semibold text-[#1B5E99] dark:text-sky-400 hover:underline cursor-pointer"
                             >
                               {row.entryNumber}
                             </button>
@@ -484,20 +484,20 @@ export function GeneralLedgerSection({
                           <td className="py-3 px-3 whitespace-nowrap">
                             <StatusLabel status={row.journalType} tone="info" />
                           </td>
-                          <td className="py-3 px-3 font-mono text-slate-500 whitespace-nowrap">
+                          <td className="py-3 px-3 font-mono text-slate-500 dark:text-slate-400 whitespace-nowrap">
                             {row.referenceNumber || '-'}
                           </td>
                           <td className="py-3 px-3 max-w-sm">
-                            <div className="font-medium text-[#0B1B3A]">{row.description}</div>
-                            {row.memo && <div className="text-[11px] text-slate-500">{row.memo}</div>}
+                            <div className="font-medium text-[#0B1B3A] dark:text-slate-100">{row.description}</div>
+                            {row.memo && <div className="text-[11px] text-slate-500 dark:text-slate-400">{row.memo}</div>}
                           </td>
-                          <td className="py-3 px-3 text-right font-mono tabular-nums font-medium text-[#154C7E]">
+                          <td className="py-3 px-3 text-right font-mono tabular-nums font-medium text-[#154C7E] dark:text-sky-300">
                             {row.debitIdr > 0 ? formatCurrency(row.debitIdr) : '-'}
                           </td>
-                          <td className="py-3 px-3 text-right font-mono tabular-nums font-medium text-[#8F670D]">
+                          <td className="py-3 px-3 text-right font-mono tabular-nums font-medium text-[#8F670D] dark:text-amber-300">
                             {row.creditIdr > 0 ? formatCurrency(row.creditIdr) : '-'}
                           </td>
-                          <td className="py-3 px-4 text-right font-mono tabular-nums font-bold text-[#0B1B3A]">
+                          <td className="py-3 px-4 text-right font-mono tabular-nums font-bold text-[#0B1B3A] dark:text-slate-100">
                             {formatCurrency(row.runningBalanceIdr)}
                           </td>
                           {isDirektur && (
@@ -508,7 +508,7 @@ export function GeneralLedgerSection({
                                 size="icon"
                                 aria-label={`Hapus jurnal ${row.entryNumber}`}
                                 title="Hapus permanen jurnal"
-                                className="text-red-600 hover:bg-red-50"
+                                className="text-red-600 dark:text-rose-400 hover:bg-red-50 dark:hover:bg-rose-500/15"
                                 onClick={() =>
                                   onRequestConfirm({
                                     title: `Hapus Permanen ${row.entryNumber}?`,
@@ -531,15 +531,15 @@ export function GeneralLedgerSection({
                     })
                   )}
                 </tbody>
-                <tfoot className="sticky bottom-0 z-10 bg-slate-100 border-t-2 border-slate-200 font-semibold text-[#0B1B3A]">
+                <tfoot className="sticky bottom-0 z-10 bg-slate-100 dark:bg-white/[0.06] border-t-2 border-slate-200 dark:border-white/[0.08] font-semibold text-[#0B1B3A] dark:text-slate-100">
                   <tr>
                     <td colSpan={6} className="py-3 px-4 text-right">
                       Total Mutasi &amp; Saldo Akhir ({activeLedgerStatement.account.code})
                     </td>
-                    <td className="py-3 px-3 text-right font-mono tabular-nums text-[#154C7E]">
+                    <td className="py-3 px-3 text-right font-mono tabular-nums text-[#154C7E] dark:text-sky-300">
                       {formatCurrency(activeLedgerStatement.totalDebitIdr)}
                     </td>
-                    <td className="py-3 px-3 text-right font-mono tabular-nums text-[#8F670D]">
+                    <td className="py-3 px-3 text-right font-mono tabular-nums text-[#8F670D] dark:text-amber-300">
                       {formatCurrency(activeLedgerStatement.totalCreditIdr)}
                     </td>
                     <td className="py-3 px-4 text-right font-mono tabular-nums font-bold">
@@ -556,8 +556,8 @@ export function GeneralLedgerSection({
         /* ALL ACCOUNTS CHRONOLOGICAL GENERAL LEDGER VIEW */
         <>
           {allAccountFlatLines.length > 0 && (
-            <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs md:hidden">
-              <label className="inline-flex items-center gap-2 font-medium text-slate-700 cursor-pointer">
+            <div className="flex items-center justify-between rounded-lg border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-white/[0.03] px-3 py-2 text-xs md:hidden">
+              <label className="inline-flex items-center gap-2 font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
                 <SelectCheckbox
                   checked={selection.allVisibleSelected}
                   indeterminate={selection.someVisibleSelected}
@@ -567,7 +567,7 @@ export function GeneralLedgerSection({
                 <span>Pilih Semua ({allAccountFlatLines.length})</span>
               </label>
               {selection.selectedCount > 0 && (
-                <span className="font-semibold text-[#1B5E99]">
+                <span className="font-semibold text-[#1B5E99] dark:text-sky-400">
                   {selection.selectedCount} dipilih
                 </span>
               )}
@@ -577,7 +577,7 @@ export function GeneralLedgerSection({
           <div className="space-y-2.5 md:hidden max-h-[540px] overflow-y-auto pr-1">
             {allAccountFlatLines.length === 0 ? (
               <Card>
-                <CardContent className="py-8 text-center text-xs text-slate-500">
+                <CardContent className="py-8 text-center text-xs text-slate-500 dark:text-slate-400">
                   Tidak ada baris mutasi jurnal yang cocok.
                 </CardContent>
               </Card>
@@ -587,7 +587,7 @@ export function GeneralLedgerSection({
                 return (
                   <Card
                     key={`m_all_${item.entry.id}_${idx}`}
-                    className={selection.isSelected(selKey) ? 'ring-2 ring-[#1B5E99]/40 bg-[#F4F8FD]' : ''}
+                    className={selection.isSelected(selKey) ? 'ring-2 ring-[#1B5E99]/40 bg-[#F4F8FD] dark:bg-white/[0.04]' : ''}
                   >
                     <CardContent className="p-3.5 space-y-2 text-xs">
                       <div className="flex items-center justify-between gap-2">
@@ -600,30 +600,30 @@ export function GeneralLedgerSection({
                           <button
                             type="button"
                             onClick={() => onViewJournal(item.entry)}
-                            className="font-mono font-bold text-[#1B5E99] hover:underline cursor-pointer"
+                            className="font-mono font-bold text-[#1B5E99] dark:text-sky-400 hover:underline cursor-pointer"
                           >
                             {item.entry.entryNumber}
                           </button>
                         </div>
-                        <span className="font-mono tabular-nums text-slate-500">
+                        <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
                           {item.entry.entryDate}
                         </span>
                       </div>
-                      <div className="font-semibold text-[#0B1B3A]">
-                        <span className="font-mono text-[#1B5E99] mr-1.5">{item.accountCode}</span>
+                      <div className="font-semibold text-[#0B1B3A] dark:text-slate-100">
+                        <span className="font-mono text-[#1B5E99] dark:text-sky-400 mr-1.5">{item.accountCode}</span>
                         {item.accountName}
                       </div>
-                      <div className="text-slate-600">{item.entry.description}</div>
-                      <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100">
+                      <div className="text-slate-600 dark:text-slate-400">{item.entry.description}</div>
+                      <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100 dark:border-white/[0.06]">
                         <div>
-                          <span className="text-[10px] text-slate-500 block">Debit</span>
-                          <span className="font-mono tabular-nums font-semibold text-[#154C7E]">
+                          <span className="text-[10px] text-slate-500 dark:text-slate-400 block">Debit</span>
+                          <span className="font-mono tabular-nums font-semibold text-[#154C7E] dark:text-sky-300">
                             {item.debitIdr > 0 ? formatCurrency(item.debitIdr) : '-'}
                           </span>
                         </div>
                         <div className="text-right">
-                          <span className="text-[10px] text-slate-500 block">Kredit</span>
-                          <span className="font-mono tabular-nums font-semibold text-[#8F670D]">
+                          <span className="text-[10px] text-slate-500 dark:text-slate-400 block">Kredit</span>
+                          <span className="font-mono tabular-nums font-semibold text-[#8F670D] dark:text-amber-300">
                             {item.creditIdr > 0 ? formatCurrency(item.creditIdr) : '-'}
                           </span>
                         </div>
@@ -634,7 +634,7 @@ export function GeneralLedgerSection({
                             type="button"
                             variant="ghost"
                             size="sm"
-                            className="text-red-600 hover:bg-red-50 px-2"
+                            className="text-red-600 dark:text-rose-400 hover:bg-red-50 dark:hover:bg-rose-500/15 px-2"
                             aria-label={`Hapus jurnal ${item.entry.entryNumber}`}
                             onClick={() =>
                               onRequestConfirm({
@@ -667,7 +667,7 @@ export function GeneralLedgerSection({
             </CardHeader>
             <div className="max-h-[500px] overflow-auto">
               <table className="w-full text-left text-xs">
-                <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 border-b border-slate-200 shadow-[0_1px_0_0_rgba(226,232,240,1)]">
+                <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-white/[0.03] text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-white/[0.08] shadow-[0_1px_0_0_rgba(226,232,240,1)]">
                   <tr>
                     <th className="py-3 pl-4 pr-2 w-10">
                       <SelectCheckbox
@@ -686,10 +686,10 @@ export function GeneralLedgerSection({
                     {isDirektur && <th className="py-3 px-3 font-semibold text-right">Aksi</th>}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
                   {allAccountFlatLines.length === 0 ? (
                     <tr>
-                      <td colSpan={isDirektur ? 8 : 7} className="py-10 text-center text-slate-500">
+                      <td colSpan={isDirektur ? 8 : 7} className="py-10 text-center text-slate-500 dark:text-slate-400">
                         Tidak ada baris mutasi jurnal yang cocok.
                       </td>
                     </tr>
@@ -699,7 +699,7 @@ export function GeneralLedgerSection({
                       return (
                         <tr
                           key={`${item.entry.id}_${idx}`}
-                          className={selection.isSelected(selKey) ? 'bg-[#EFF5FB]/70' : 'hover:bg-[#F4F7FB]'}
+                          className={selection.isSelected(selKey) ? 'bg-[#EFF5FB]/70 dark:bg-sky-500/10' : 'hover:bg-[#F4F7FB] dark:hover:bg-white/[0.06]'}
                         >
                           <td className="py-2.5 pl-4 pr-2">
                             <SelectCheckbox
@@ -708,32 +708,32 @@ export function GeneralLedgerSection({
                               ariaLabel={`Pilih mutasi ${item.entry.entryNumber}`}
                             />
                           </td>
-                          <td className="py-2.5 px-3 font-mono tabular-nums text-slate-600">
+                          <td className="py-2.5 px-3 font-mono tabular-nums text-slate-600 dark:text-slate-400">
                             {item.entry.entryDate}
                           </td>
                           <td className="py-2.5 px-3 font-mono">
                             <button
                               type="button"
                               onClick={() => onViewJournal(item.entry)}
-                              className="font-semibold text-[#1B5E99] hover:underline cursor-pointer"
+                              className="font-semibold text-[#1B5E99] dark:text-sky-400 hover:underline cursor-pointer"
                             >
                               {item.entry.entryNumber}
                             </button>
                           </td>
                           <td className="py-2.5 px-3">
-                            <span className="font-mono font-semibold text-[#0B1B3A] mr-1.5">
+                            <span className="font-mono font-semibold text-[#0B1B3A] dark:text-slate-100 mr-1.5">
                               {item.accountCode}
                             </span>
-                            <span className="text-slate-700">{item.accountName}</span>
+                            <span className="text-slate-700 dark:text-slate-300">{item.accountName}</span>
                           </td>
                           <td className="py-2.5 px-3">
-                            <div className="text-[#0B1B3A]">{item.entry.description}</div>
-                            {item.memo && <div className="text-[11px] text-slate-500">{item.memo}</div>}
+                            <div className="text-[#0B1B3A] dark:text-slate-100">{item.entry.description}</div>
+                            {item.memo && <div className="text-[11px] text-slate-500 dark:text-slate-400">{item.memo}</div>}
                           </td>
-                          <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#154C7E]">
+                          <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#154C7E] dark:text-sky-300">
                             {item.debitIdr > 0 ? formatCurrency(item.debitIdr) : '-'}
                           </td>
-                          <td className="py-2.5 px-4 text-right font-mono tabular-nums text-[#8F670D]">
+                          <td className="py-2.5 px-4 text-right font-mono tabular-nums text-[#8F670D] dark:text-amber-300">
                             {item.creditIdr > 0 ? formatCurrency(item.creditIdr) : '-'}
                           </td>
                           {isDirektur && (
@@ -744,7 +744,7 @@ export function GeneralLedgerSection({
                                 size="icon"
                                 aria-label={`Hapus jurnal ${item.entry.entryNumber}`}
                                 title="Hapus permanen jurnal"
-                                className="text-red-600 hover:bg-red-50"
+                                className="text-red-600 dark:text-rose-400 hover:bg-red-50 dark:hover:bg-rose-500/15"
                                 onClick={() =>
                                   onRequestConfirm({
                                     title: `Hapus Permanen ${item.entry.entryNumber}?`,
@@ -767,15 +767,15 @@ export function GeneralLedgerSection({
                     })
                   )}
                 </tbody>
-                <tfoot className="sticky bottom-0 z-10 bg-slate-100 border-t-2 border-slate-200 font-semibold text-[#0B1B3A]">
+                <tfoot className="sticky bottom-0 z-10 bg-slate-100 dark:bg-white/[0.06] border-t-2 border-slate-200 dark:border-white/[0.08] font-semibold text-[#0B1B3A] dark:text-slate-100">
                   <tr>
                     <td colSpan={5} className="py-3 px-4 text-right">
                       Total Mutasi Periode
                     </td>
-                    <td className="py-3 px-3 text-right font-mono tabular-nums text-[#154C7E]">
+                    <td className="py-3 px-3 text-right font-mono tabular-nums text-[#154C7E] dark:text-sky-300">
                       {formatCurrency(allAccountFlatLines.reduce((s, r) => s + r.debitIdr, 0))}
                     </td>
-                    <td className="py-3 px-4 text-right font-mono tabular-nums text-[#8F670D]">
+                    <td className="py-3 px-4 text-right font-mono tabular-nums text-[#8F670D] dark:text-amber-300">
                       {formatCurrency(allAccountFlatLines.reduce((s, r) => s + r.creditIdr, 0))}
                     </td>
                     {isDirektur && <td className="py-3 px-3" />}

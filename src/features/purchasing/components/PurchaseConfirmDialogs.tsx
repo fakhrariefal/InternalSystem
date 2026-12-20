@@ -54,8 +54,8 @@ export function PurchaseConfirmDialogs({
             </DialogDescription>
           </DialogHeader>
           {confirmDeletePo && (
-            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700 space-y-1">
-              <div className="font-mono font-semibold text-slate-900">
+            <div className="rounded-lg border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-white/[0.03] p-3 text-xs text-slate-700 dark:text-slate-300 space-y-1">
+              <div className="font-mono font-semibold text-slate-900 dark:text-slate-100">
                 {confirmDeletePo.poNumber}
               </div>
               <div>Supplier: {confirmDeletePo.supplierName}</div>
@@ -150,7 +150,7 @@ export function PurchaseConfirmDialogs({
             <DialogDescription>{confirmItemDelete?.description}</DialogDescription>
           </DialogHeader>
           {confirmItemDelete && (
-            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs font-medium text-slate-800">
+            <div className="rounded-lg border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-white/[0.03] p-3 text-xs font-medium text-slate-800 dark:text-slate-200">
               {confirmItemDelete.detail}
             </div>
           )}

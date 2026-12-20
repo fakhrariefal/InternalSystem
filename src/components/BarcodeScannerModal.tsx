@@ -149,10 +149,10 @@ export function BarcodeScannerModal({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden"
+        className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-white/[0.1] bg-white dark:bg-[#111827] shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-4 py-3 bg-[#0B1B3A] text-white border-b-2 border-[#D9AA32] flex items-center justify-between">
+        <div className="px-4 py-3 bg-[#0B1B3A] dark:bg-[#0B0F17] text-white border-b border-[#D9AA32]/60 dark:border-white/[0.08] flex items-center justify-between">
           <div className="flex items-center gap-2">
             <QrCode className="h-4 w-4 text-[#D9AA32]" />
             <h2 className="text-sm font-bold">
@@ -170,7 +170,7 @@ export function BarcodeScannerModal({
         </div>
 
         <div className="p-4 space-y-4">
-          <div className="relative rounded-xl overflow-hidden bg-slate-900 aspect-video flex items-center justify-center border border-slate-200">
+          <div className="relative rounded-xl overflow-hidden bg-slate-900 aspect-video flex items-center justify-center border border-slate-200 dark:border-white/[0.08]">
             <video
               ref={videoRef}
               playsInline
@@ -187,13 +187,13 @@ export function BarcodeScannerModal({
           </div>
 
           {cameraError && (
-            <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            <div className="rounded-lg border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 px-3 py-2 text-xs text-amber-900 dark:text-amber-200">
               {cameraError}
             </div>
           )}
 
           <form onSubmit={submitManual} className="space-y-2">
-            <label htmlFor="manual-barcode-input" className="block text-xs font-semibold text-[#0B1B3A]">
+            <label htmlFor="manual-barcode-input" className="block text-xs font-semibold text-[#0B1B3A] dark:text-slate-100">
               {tr('Input Scanner USB / Kode SKU Manual', 'USB Scanner Input / Manual SKU')}
             </label>
             <div className="flex items-center gap-2">

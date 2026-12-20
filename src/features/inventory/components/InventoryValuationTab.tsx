@@ -81,52 +81,52 @@ export function InventoryValuationTab({
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        <Card className="border-slate-200 bg-white">
+        <Card className="border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#111827]">
           <CardContent className="p-4 flex items-center justify-between gap-2">
             <div>
-              <div className="text-[11px] font-semibold text-slate-500">
+              <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                 Total Nilai Persediaan ({valuationWhId === 'ALL' ? 'Semua Gudang' : 'Gudang Terpilih'})
               </div>
-              <div className="text-lg font-bold font-mono tabular-nums text-[#0B1B3A]">
+              <div className="text-lg font-bold font-mono tabular-nums text-[#0B1B3A] dark:text-slate-100">
                 {formatCurrency(totalWarehouseValuationIdr, 'IDR')}
               </div>
             </div>
-            <Calculator className="h-5 w-5 text-[#1B5E99] shrink-0" />
+            <Calculator className="h-5 w-5 text-[#1B5E99] dark:text-sky-400 shrink-0" />
           </CardContent>
         </Card>
-        <Card className="border-[#BFD9EF] bg-[#EBF3FA]/50">
+        <Card className="border-[#BFD9EF] dark:border-sky-400/25 bg-[#EBF3FA]/50 dark:bg-sky-500/10">
           <CardContent className="p-4 flex items-center justify-between gap-2">
             <div>
-              <div className="text-[11px] font-semibold text-[#154C7E]">
+              <div className="text-[11px] font-semibold text-[#154C7E] dark:text-sky-300">
                 Kapitalisasi Landed Cost Aktif
               </div>
-              <div className="text-lg font-bold font-mono tabular-nums text-[#0B1B3A]">
+              <div className="text-lg font-bold font-mono tabular-nums text-[#0B1B3A] dark:text-slate-100">
                 {formatCurrency(totalCapitalizedLandedCostIdr, 'IDR')}
               </div>
             </div>
-            <Ship className="h-5 w-5 text-[#1B5E99] shrink-0" />
+            <Ship className="h-5 w-5 text-[#1B5E99] dark:text-sky-400 shrink-0" />
           </CardContent>
         </Card>
-        <Card className="border-slate-200 bg-white">
+        <Card className="border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#111827]">
           <CardContent className="p-4 flex items-center justify-between gap-2">
             <div>
-              <div className="text-[11px] font-semibold text-slate-500">
+              <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                 Cost Layer Aktif (Sisa Qty &gt; 0)
               </div>
-              <div className="text-lg font-bold font-mono tabular-nums text-[#0B1B3A]">
+              <div className="text-lg font-bold font-mono tabular-nums text-[#0B1B3A] dark:text-slate-100">
                 {totalActiveCostLayers} Layer
               </div>
             </div>
-            <Layers className="h-5 w-5 text-emerald-700 shrink-0" />
+            <Layers className="h-5 w-5 text-emerald-700 dark:text-emerald-400 shrink-0" />
           </CardContent>
         </Card>
-        <Card className="border-amber-200 bg-[#FDF7E3]/60">
+        <Card className="border-amber-200 dark:border-amber-500/25 bg-[#FDF7E3]/60 dark:bg-amber-500/10">
           <CardContent className="p-4 flex items-center justify-between gap-2">
             <div>
-              <div className="text-[11px] font-semibold text-[#8F670D]">
+              <div className="text-[11px] font-semibold text-[#8F670D] dark:text-amber-300">
                 HPP Efektif ({selectedValProduct?.sku || '-'})
               </div>
-              <div className="text-lg font-bold font-mono tabular-nums text-[#0B1B3A]">
+              <div className="text-lg font-bold font-mono tabular-nums text-[#0B1B3A] dark:text-slate-100">
                 {formatCurrency(
                   selectedValSummary
                     ? selectedValSummary.valuationMethod === 'FIFO'
@@ -137,7 +137,7 @@ export function InventoryValuationTab({
                 )}
               </div>
             </div>
-            <Anchor className="h-5 w-5 text-[#8F670D] shrink-0" />
+            <Anchor className="h-5 w-5 text-[#8F670D] dark:text-amber-300 shrink-0" />
           </CardContent>
         </Card>
       </div>
@@ -230,36 +230,36 @@ export function InventoryValuationTab({
           </div>
 
           {selectedValProduct && selectedStockCard && (
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 rounded-xl border border-slate-200 bg-[#F4F7FB] p-3 text-xs">
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-[#F4F7FB] dark:bg-white/[0.04] p-3 text-xs">
               <div>
-                <span className="text-[11px] text-slate-500 block">Metode Aktif</span>
-                <span className="font-semibold text-[#0B1B3A]">
+                <span className="text-[11px] text-slate-500 dark:text-slate-400 block">Metode Aktif</span>
+                <span className="font-semibold text-[#0B1B3A] dark:text-slate-100">
                   {(selectedValProduct.valuationMethod || 'MOVING_AVERAGE') === 'FIFO'
                     ? 'FIFO (Layer Tertua)'
                     : 'Moving Average'}
                 </span>
               </div>
               <div>
-                <span className="text-[11px] text-slate-500 block">Qty Tersedia</span>
-                <span className="font-mono font-bold text-[#0B1B3A] tabular-nums">
+                <span className="text-[11px] text-slate-500 dark:text-slate-400 block">Qty Tersedia</span>
+                <span className="font-mono font-bold text-[#0B1B3A] dark:text-slate-100 tabular-nums">
                   {selectedValSummary?.onHandQty ?? 0} {selectedValProduct.uomCode}
                 </span>
               </div>
               <div>
-                <span className="text-[11px] text-slate-500 block">HPP Moving Avg</span>
-                <span className="font-mono font-semibold text-[#154C7E] tabular-nums">
+                <span className="text-[11px] text-slate-500 dark:text-slate-400 block">HPP Moving Avg</span>
+                <span className="font-mono font-semibold text-[#154C7E] dark:text-sky-300 tabular-nums">
                   {formatCurrency(selectedValSummary?.movingAvgUnitCostIdr ?? 0, 'IDR')}
                 </span>
               </div>
               <div>
-                <span className="text-[11px] text-slate-500 block">HPP FIFO Layer Berikutnya</span>
-                <span className="font-mono font-semibold text-emerald-700 tabular-nums">
+                <span className="text-[11px] text-slate-500 dark:text-slate-400 block">HPP FIFO Layer Berikutnya</span>
+                <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
                   {formatCurrency(selectedValSummary?.fifoNextUnitCostIdr ?? 0, 'IDR')}
                 </span>
               </div>
               <div className="col-span-2 sm:col-span-1 sm:text-right">
-                <span className="text-[11px] text-slate-500 block">Nilai Persediaan SKU</span>
-                <span className="font-mono font-bold text-[#0B1B3A] tabular-nums">
+                <span className="text-[11px] text-slate-500 dark:text-slate-400 block">Nilai Persediaan SKU</span>
+                <span className="font-mono font-bold text-[#0B1B3A] dark:text-slate-100 tabular-nums">
                   {formatCurrency(selectedValSummary?.totalInventoryValueIdr ?? 0, 'IDR')}
                 </span>
               </div>
@@ -269,10 +269,10 @@ export function InventoryValuationTab({
           {/* Active & Historical Cost Layers */}
           <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
                 Lapisan Persediaan (Inventory Cost Layers &amp; Batch/Serial)
               </h4>
-              <span className="text-[11px] text-slate-500">
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">
                 {selectedProductLayers.length} layer tercatat untuk {selectedValProduct?.sku}
               </span>
             </div>
@@ -280,7 +280,7 @@ export function InventoryValuationTab({
             {/* Mobile Cost Layer Cards */}
             <div className="space-y-2.5 md:hidden">
               {selectedProductLayers.length === 0 ? (
-                <div className="rounded-lg border border-dashed border-slate-200 p-4 text-center text-xs text-slate-500">
+                <div className="rounded-lg border border-dashed border-slate-200 dark:border-white/[0.08] p-4 text-center text-xs text-slate-500 dark:text-slate-400">
                   Belum ada cost layer masuk untuk produk/gudang ini. Posting GRPO untuk membentuk
                   layer biaya.
                 </div>
@@ -288,14 +288,14 @@ export function InventoryValuationTab({
                 selectedProductLayers.map((layer) => (
                   <div
                     key={`m_lay_${layer.id}`}
-                    className="rounded-lg border border-slate-200 bg-white p-3 space-y-2 text-xs"
+                    className="rounded-lg border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#111827] p-3 space-y-2 text-xs"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <div className="font-mono font-bold text-[#0B1B3A]">
+                        <div className="font-mono font-bold text-[#0B1B3A] dark:text-slate-100">
                           {layer.sourceDocumentNumber}
                         </div>
-                        <div className="text-[11px] text-slate-500">
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
                           {layer.layerDate} · {layer.warehouseName || layer.warehouseId}
                         </div>
                       </div>
@@ -305,28 +305,28 @@ export function InventoryValuationTab({
                       />
                     </div>
                     {(layer.batchNumber || layer.serialNumber || layer.expiryDate) && (
-                      <div className="text-[11px] font-mono text-[#154C7E] bg-[#EBF3FA] rounded px-2 py-1">
+                      <div className="text-[11px] font-mono text-[#154C7E] dark:text-sky-300 bg-[#EBF3FA] dark:bg-sky-500/15 rounded px-2 py-1">
                         {layer.batchNumber ? `Batch: ${layer.batchNumber}` : ''}
                         {layer.serialNumber ? ` · SN: ${layer.serialNumber}` : ''}
                         {layer.expiryDate ? ` · Exp: ${layer.expiryDate}` : ''}
                       </div>
                     )}
-                    <div className="grid grid-cols-3 gap-2 rounded bg-[#F4F7FB] p-2 text-[11px]">
+                    <div className="grid grid-cols-3 gap-2 rounded bg-[#F4F7FB] dark:bg-white/[0.04] p-2 text-[11px]">
                       <div>
-                        <span className="text-slate-500 block">Qty Sisa / Awal</span>
+                        <span className="text-slate-500 dark:text-slate-400 block">Qty Sisa / Awal</span>
                         <span className="font-mono font-semibold">
                           {layer.remainingQty} / {layer.initialQty}
                         </span>
                       </div>
                       <div>
-                        <span className="text-slate-500 block">HPP / Unit</span>
-                        <span className="font-mono font-semibold text-[#0B1B3A]">
+                        <span className="text-slate-500 dark:text-slate-400 block">HPP / Unit</span>
+                        <span className="font-mono font-semibold text-[#0B1B3A] dark:text-slate-100">
                           {formatCurrency(layer.unitCostIdr, 'IDR')}
                         </span>
                       </div>
                       <div className="text-right">
-                        <span className="text-slate-500 block">Landed / Unit</span>
-                        <span className="font-mono text-emerald-700">
+                        <span className="text-slate-500 dark:text-slate-400 block">Landed / Unit</span>
+                        <span className="font-mono text-emerald-700 dark:text-emerald-400">
                           +{formatCurrency(layer.landedUnitCostIdr, 'IDR')}
                         </span>
                       </div>
@@ -337,9 +337,9 @@ export function InventoryValuationTab({
             </div>
 
             {/* Desktop Cost Layer Table */}
-            <div className="hidden md:block border border-slate-200 rounded-lg overflow-x-auto">
+            <div className="hidden md:block border border-slate-200 dark:border-white/[0.08] rounded-lg overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                <thead className="bg-slate-50 dark:bg-white/[0.03] text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-white/[0.08]">
                   <tr>
                     <th className="py-2.5 px-3 font-semibold">Tanggal</th>
                     <th className="py-2.5 px-3 font-semibold">Sumber / GRPO</th>
@@ -353,35 +353,35 @@ export function InventoryValuationTab({
                     <th className="py-2.5 px-3 font-semibold text-right">Nilai Sisa (IDR)</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
                   {selectedProductLayers.length === 0 ? (
                     <tr>
-                      <td colSpan={10} className="py-6 text-center text-slate-500">
+                      <td colSpan={10} className="py-6 text-center text-slate-500 dark:text-slate-400">
                         Belum ada inventory cost layer untuk produk/gudang yang dipilih.
                       </td>
                     </tr>
                   ) : (
                     selectedProductLayers.map((layer) => (
-                      <tr key={layer.id} className="hover:bg-slate-50/70">
-                        <td className="py-2 px-3 font-mono text-slate-600">{layer.layerDate}</td>
+                      <tr key={layer.id} className="hover:bg-slate-50/70 dark:hover:bg-white/[0.04]">
+                        <td className="py-2 px-3 font-mono text-slate-600 dark:text-slate-400">{layer.layerDate}</td>
                         <td className="py-2 px-3">
-                          <div className="font-mono font-semibold text-[#0B1B3A]">
+                          <div className="font-mono font-semibold text-[#0B1B3A] dark:text-slate-100">
                             {layer.sourceDocumentNumber}
                           </div>
-                          <div className="text-[10px] text-slate-500">{layer.sourceType}</div>
+                          <div className="text-[10px] text-slate-500 dark:text-slate-400">{layer.sourceType}</div>
                         </td>
-                        <td className="py-2 px-3 text-slate-600">
+                        <td className="py-2 px-3 text-slate-600 dark:text-slate-400">
                           {layer.warehouseName || layer.warehouseId}
                         </td>
-                        <td className="py-2 px-3 font-mono text-[11px] text-slate-600">
+                        <td className="py-2 px-3 font-mono text-[11px] text-slate-600 dark:text-slate-400">
                           {layer.batchNumber || layer.serialNumber || layer.expiryDate ? (
                             <div className="space-y-0.5">
                               {layer.batchNumber && <div>Batch: {layer.batchNumber}</div>}
                               {layer.serialNumber && (
-                                <div className="text-[#1B5E99]">SN: {layer.serialNumber}</div>
+                                <div className="text-[#1B5E99] dark:text-sky-400">SN: {layer.serialNumber}</div>
                               )}
                               {layer.expiryDate && (
-                                <div className="text-amber-700">Exp: {layer.expiryDate}</div>
+                                <div className="text-amber-700 dark:text-amber-400">Exp: {layer.expiryDate}</div>
                               )}
                             </div>
                           ) : (
@@ -397,13 +397,13 @@ export function InventoryValuationTab({
                         <td className="py-2 px-3 text-right font-mono tabular-nums">
                           {formatCurrency(layer.baseUnitCostIdr, 'IDR')}
                         </td>
-                        <td className="py-2 px-3 text-right font-mono tabular-nums text-emerald-700">
+                        <td className="py-2 px-3 text-right font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
                           +{formatCurrency(layer.landedUnitCostIdr, 'IDR')}
                         </td>
-                        <td className="py-2 px-3 text-right font-mono tabular-nums font-semibold text-[#0B1B3A]">
+                        <td className="py-2 px-3 text-right font-mono tabular-nums font-semibold text-[#0B1B3A] dark:text-slate-100">
                           {formatCurrency(layer.unitCostIdr, 'IDR')}
                         </td>
-                        <td className="py-2 px-3 text-right font-mono tabular-nums font-bold text-[#154C7E]">
+                        <td className="py-2 px-3 text-right font-mono tabular-nums font-bold text-[#154C7E] dark:text-sky-300">
                           {formatCurrency(layer.totalCostIdr, 'IDR')}
                         </td>
                       </tr>
@@ -416,13 +416,13 @@ export function InventoryValuationTab({
 
           {/* Chronological Stock Card (Kartu Stok + Nilai HPP) */}
           {selectedValProduct && selectedStockCard && (
-            <div className="space-y-2.5 pt-2 border-t border-slate-100">
+            <div className="space-y-2.5 pt-2 border-t border-slate-100 dark:border-white/[0.06]">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
                     Kartu Stok Kronologis &amp; Riwayat Valuasi HPP ({selectedValProduct.sku})
                   </h4>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
                     Saldo Awal:{' '}
                     <span className="font-mono font-semibold">{selectedStockCard.openingQty}</span>{' '}
                     unit ({formatCurrency(selectedStockCard.openingValueIdr, 'IDR')}) → Saldo Akhir:{' '}
@@ -506,7 +506,7 @@ export function InventoryValuationTab({
                       toast.success(`Kartu Stok ${selectedValProduct.sku} diekspor ke Excel.`);
                     }}
                   >
-                    <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-700" />
+                    <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
                     Export Excel
                   </Button>
                 </div>
@@ -515,21 +515,21 @@ export function InventoryValuationTab({
               {/* Mobile Stock Card Rows */}
               <div className="space-y-2 md:hidden">
                 {selectedStockCard.rows.length === 0 ? (
-                  <div className="rounded-lg border border-dashed border-slate-200 p-4 text-center text-xs text-slate-500">
+                  <div className="rounded-lg border border-dashed border-slate-200 dark:border-white/[0.08] p-4 text-center text-xs text-slate-500 dark:text-slate-400">
                     Belum ada mutasi stok atau landed cost tercatat untuk SKU ini.
                   </div>
                 ) : (
                   selectedStockCard.rows.map((row) => (
                     <div
                       key={`m_sc_${row.id}`}
-                      className="rounded-lg border border-slate-200 bg-white p-3 space-y-2 text-xs"
+                      className="rounded-lg border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#111827] p-3 space-y-2 text-xs"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div>
-                          <div className="font-mono font-bold text-[#0B1B3A]">
+                          <div className="font-mono font-bold text-[#0B1B3A] dark:text-slate-100">
                             {row.documentNumber}
                           </div>
-                          <div className="text-[11px] text-slate-500">
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400">
                             {row.date} · {row.warehouseName}
                           </div>
                         </div>
@@ -546,39 +546,39 @@ export function InventoryValuationTab({
                           }
                         />
                       </div>
-                      <div className="grid grid-cols-3 gap-2 rounded bg-[#F4F7FB] p-2 text-[11px]">
+                      <div className="grid grid-cols-3 gap-2 rounded bg-[#F4F7FB] dark:bg-white/[0.04] p-2 text-[11px]">
                         <div>
-                          <span className="text-slate-500 block">In / Out</span>
+                          <span className="text-slate-500 dark:text-slate-400 block">In / Out</span>
                           <span className="font-mono font-semibold">
                             +{row.qtyIn} / -{row.qtyOut}
                           </span>
                         </div>
                         <div>
-                          <span className="text-slate-500 block">Saldo Qty</span>
-                          <span className="font-mono font-bold text-[#0B1B3A]">
+                          <span className="text-slate-500 dark:text-slate-400 block">Saldo Qty</span>
+                          <span className="font-mono font-bold text-[#0B1B3A] dark:text-slate-100">
                             {row.runningQty}
                           </span>
                         </div>
                         <div className="text-right">
-                          <span className="text-slate-500 block">HPP/Unit</span>
+                          <span className="text-slate-500 dark:text-slate-400 block">HPP/Unit</span>
                           <span className="font-mono font-semibold">
                             {formatCurrency(row.unitCostIdr, 'IDR')}
                           </span>
                         </div>
                       </div>
                       <div className="flex items-center justify-between text-[11px]">
-                        <span className="text-slate-500">
+                        <span className="text-slate-500 dark:text-slate-400">
                           Delta Nilai:{' '}
                           <span
                             className={`font-mono font-semibold ${
-                              row.valueDeltaIdr >= 0 ? 'text-emerald-700' : 'text-red-700'
+                              row.valueDeltaIdr >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-700 dark:text-rose-400'
                             }`}
                           >
                             {row.valueDeltaIdr >= 0 ? '+' : ''}
                             {formatCurrency(row.valueDeltaIdr, 'IDR')}
                           </span>
                         </span>
-                        <span className="font-mono font-bold text-[#154C7E]">
+                        <span className="font-mono font-bold text-[#154C7E] dark:text-sky-300">
                           Saldo: {formatCurrency(row.runningValueIdr, 'IDR')}
                         </span>
                       </div>
@@ -588,9 +588,9 @@ export function InventoryValuationTab({
               </div>
 
               {/* Desktop Stock Card Table */}
-              <div className="hidden md:block border border-slate-200 rounded-lg overflow-x-auto max-h-[420px]">
+              <div className="hidden md:block border border-slate-200 dark:border-white/[0.08] rounded-lg overflow-x-auto max-h-[420px]">
                 <table className="w-full text-left text-xs">
-                  <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 border-b border-slate-200">
+                  <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-white/[0.03] text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-white/[0.08]">
                     <tr>
                       <th className="py-2.5 px-3 font-semibold">Tanggal</th>
                       <th className="py-2.5 px-3 font-semibold">Dokumen</th>
@@ -604,8 +604,8 @@ export function InventoryValuationTab({
                       <th className="py-2.5 px-3 font-semibold text-right">Saldo Nilai (IDR)</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    <tr className="bg-slate-50/70 font-medium text-slate-600">
+                  <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
+                    <tr className="bg-slate-50/70 dark:bg-white/[0.03] font-medium text-slate-600 dark:text-slate-400">
                       <td colSpan={6} className="py-2 px-3">
                         Saldo Awal Sebelum Pergerakan Tercatat
                       </td>
@@ -620,15 +620,15 @@ export function InventoryValuationTab({
                     </tr>
                     {selectedStockCard.rows.length === 0 ? (
                       <tr>
-                        <td colSpan={10} className="py-6 text-center text-slate-500">
+                        <td colSpan={10} className="py-6 text-center text-slate-500 dark:text-slate-400">
                           Belum ada transaksi mutasi atau alokasi Landed Cost untuk produk ini.
                         </td>
                       </tr>
                     ) : (
                       selectedStockCard.rows.map((row) => (
-                        <tr key={row.id} className="hover:bg-slate-50/70">
-                          <td className="py-2 px-3 font-mono text-slate-600">{row.date}</td>
-                          <td className="py-2 px-3 font-mono font-semibold text-[#0B1B3A]">
+                        <tr key={row.id} className="hover:bg-slate-50/70 dark:hover:bg-white/[0.04]">
+                          <td className="py-2 px-3 font-mono text-slate-600 dark:text-slate-400">{row.date}</td>
+                          <td className="py-2 px-3 font-mono font-semibold text-[#0B1B3A] dark:text-slate-100">
                             {row.documentNumber}
                           </td>
                           <td className="py-2 px-3">
@@ -645,23 +645,23 @@ export function InventoryValuationTab({
                               }
                             />
                           </td>
-                          <td className="py-2 px-3 text-slate-600">
+                          <td className="py-2 px-3 text-slate-600 dark:text-slate-400">
                             <div>{row.warehouseName}</div>
                             {(row.batchNumber || row.serialNumber || row.expiryDate) && (
-                              <div className="font-mono text-[10px] text-[#154C7E]">
+                              <div className="font-mono text-[10px] text-[#154C7E] dark:text-sky-300">
                                 {row.batchNumber ? `Batch: ${row.batchNumber}` : ''}
                                 {row.serialNumber ? ` · SN: ${row.serialNumber}` : ''}
                                 {row.expiryDate ? ` · Exp: ${row.expiryDate}` : ''}
                               </div>
                             )}
                           </td>
-                          <td className="py-2 px-3 text-right font-mono tabular-nums text-emerald-700 font-semibold">
+                          <td className="py-2 px-3 text-right font-mono tabular-nums text-emerald-700 dark:text-emerald-400 font-semibold">
                             {row.qtyIn > 0 ? `+${row.qtyIn}` : '-'}
                           </td>
-                          <td className="py-2 px-3 text-right font-mono tabular-nums text-red-700 font-semibold">
+                          <td className="py-2 px-3 text-right font-mono tabular-nums text-red-700 dark:text-rose-400 font-semibold">
                             {row.qtyOut > 0 ? `-${row.qtyOut}` : '-'}
                           </td>
-                          <td className="py-2 px-3 text-right font-mono tabular-nums font-bold text-[#0B1B3A]">
+                          <td className="py-2 px-3 text-right font-mono tabular-nums font-bold text-[#0B1B3A] dark:text-slate-100">
                             {row.runningQty}
                           </td>
                           <td className="py-2 px-3 text-right font-mono tabular-nums">
@@ -669,13 +669,13 @@ export function InventoryValuationTab({
                           </td>
                           <td
                             className={`py-2 px-3 text-right font-mono tabular-nums font-semibold ${
-                              row.valueDeltaIdr >= 0 ? 'text-emerald-700' : 'text-red-700'
+                              row.valueDeltaIdr >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-700 dark:text-rose-400'
                             }`}
                           >
                             {row.valueDeltaIdr >= 0 ? '+' : ''}
                             {formatCurrency(row.valueDeltaIdr, 'IDR')}
                           </td>
-                          <td className="py-2 px-3 text-right font-mono tabular-nums font-bold text-[#154C7E]">
+                          <td className="py-2 px-3 text-right font-mono tabular-nums font-bold text-[#154C7E] dark:text-sky-300">
                             {formatCurrency(row.runningValueIdr, 'IDR')}
                           </td>
                         </tr>

@@ -316,12 +316,12 @@ export function ProductFormDrawer({
                   }}
                   className={`text-left rounded-xl border px-3.5 py-2.5 transition cursor-pointer ${
                     !pIsService
-                      ? 'border-[#1B5E99] bg-[#EBF3FA]/70 ring-1 ring-[#1B5E99]/20'
-                      : 'border-slate-200 bg-white hover:bg-slate-50'
+                      ? 'border-[#1B5E99] bg-[#EBF3FA]/70 dark:bg-sky-500/12 ring-1 ring-[#1B5E99]/20'
+                      : 'border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#111827] hover:bg-slate-50 dark:hover:bg-white/[0.05]'
                   }`}
                 >
-                  <div className="text-xs font-semibold text-[#0B1B3A]">Barang Fisik (Produk)</div>
-                  <div className="text-[11px] text-slate-500 mt-0.5">
+                  <div className="text-xs font-semibold text-[#0B1B3A] dark:text-slate-100">Barang Fisik (Produk)</div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                     Bisa wajib stok gudang atau tidak wajib stok (indent) + tampil di E-Katalog
                   </div>
                 </button>
@@ -335,12 +335,12 @@ export function ProductFormDrawer({
                   }}
                   className={`text-left rounded-xl border px-3.5 py-2.5 transition cursor-pointer ${
                     pIsService
-                      ? 'border-[#1B5E99] bg-[#EBF3FA]/70 ring-1 ring-[#1B5E99]/20'
-                      : 'border-slate-200 bg-white hover:bg-slate-50'
+                      ? 'border-[#1B5E99] bg-[#EBF3FA]/70 dark:bg-sky-500/12 ring-1 ring-[#1B5E99]/20'
+                      : 'border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#111827] hover:bg-slate-50 dark:hover:bg-white/[0.05]'
                   }`}
                 >
-                  <div className="text-xs font-semibold text-[#0B1B3A]">Service / Jasa</div>
-                  <div className="text-[11px] text-slate-500 mt-0.5">
+                  <div className="text-xs font-semibold text-[#0B1B3A] dark:text-slate-100">Service / Jasa</div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                     Ongkir, jasa packing, instalasi — masuk Beban Operasional
                   </div>
                 </button>
@@ -366,20 +366,20 @@ export function ProductFormDrawer({
             </div>
 
             {/* Section 1: Hierarki Pengkategorian & Brand */}
-            <div className="border-t border-slate-100 pt-4 space-y-3">
+            <div className="border-t border-slate-100 dark:border-white/[0.06] pt-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-[#1B5E99] flex items-center gap-1.5">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#1B5E99] dark:text-sky-400 flex items-center gap-1.5">
                   <Layers className="h-3.5 w-3.5" />
                   Hierarki Kategori &amp; Brand Produk
                 </span>
-                <span className="text-[11px] text-slate-500">
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">
                   Klik + Buat Baru bila kategori/brand belum tersedia
                 </span>
               </div>
 
               {quickCreateTarget && (
-                <div className="rounded-xl border border-[#1B5E99]/30 bg-[#EBF3FA]/60 p-3 flex flex-col sm:flex-row sm:items-center gap-2">
-                  <span className="text-xs font-semibold text-[#0B1B3A] shrink-0">
+                <div className="rounded-xl border border-[#1B5E99]/30 dark:border-sky-400/35 bg-[#EBF3FA]/60 dark:bg-sky-500/12 p-3 flex flex-col sm:flex-row sm:items-center gap-2">
+                  <span className="text-xs font-semibold text-[#0B1B3A] dark:text-slate-100 shrink-0">
                     {quickCreateTarget === 'L1'
                       ? 'Tambah Kategori Utama (L1):'
                       : quickCreateTarget === 'L2'
@@ -397,7 +397,7 @@ export function ProductFormDrawer({
                         ? 'Contoh: Schneider Electric'
                         : 'Ketik nama kategori baru...'
                     }
-                    className="bg-white flex-1"
+                    className="bg-white dark:bg-[#111827] flex-1"
                   />
                   <div className="flex items-center gap-1.5 shrink-0">
                     <Button
@@ -434,7 +434,7 @@ export function ProductFormDrawer({
                         setQuickCreateTarget('L1');
                         setQuickCreateName('');
                       }}
-                      className="text-[11px] font-semibold text-[#1B5E99] hover:underline cursor-pointer"
+                      className="text-[11px] font-semibold text-[#1B5E99] dark:text-sky-400 hover:underline cursor-pointer"
                     >
                       + Buat Baru
                     </button>
@@ -468,7 +468,7 @@ export function ProductFormDrawer({
                         setQuickCreateTarget('L2');
                         setQuickCreateName('');
                       }}
-                      className="text-[11px] font-semibold text-[#1B5E99] hover:underline cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                      className="text-[11px] font-semibold text-[#1B5E99] dark:text-sky-400 hover:underline cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                       + Buat Baru
                     </button>
@@ -502,7 +502,7 @@ export function ProductFormDrawer({
                         setQuickCreateTarget('L3');
                         setQuickCreateName('');
                       }}
-                      className="text-[11px] font-semibold text-[#1B5E99] hover:underline cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                      className="text-[11px] font-semibold text-[#1B5E99] dark:text-sky-400 hover:underline cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                     >
                       + Buat Baru
                     </button>
@@ -532,7 +532,7 @@ export function ProductFormDrawer({
                         setQuickCreateTarget('BRAND');
                         setQuickCreateName('');
                       }}
-                      className="text-[11px] font-semibold text-[#1B5E99] hover:underline cursor-pointer"
+                      className="text-[11px] font-semibold text-[#1B5E99] dark:text-sky-400 hover:underline cursor-pointer"
                     >
                       + Buat Baru
                     </button>
@@ -554,7 +554,7 @@ export function ProductFormDrawer({
             </div>
 
             {/* Section 2: Identitas ERP, Harga & Stok */}
-            <div className="border-t border-slate-100 pt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+            <div className="border-t border-slate-100 dark:border-white/[0.06] pt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
               <div className="space-y-1.5">
                 <Label htmlFor="prd-sku">Kode SKU *</Label>
                 <Input id="prd-sku" required value={pSku} onChange={(e) => setPSku(e.target.value)} />
@@ -609,9 +609,9 @@ export function ProductFormDrawer({
                 />
               </div>
               {!pIsService && (
-                <div className="sm:col-span-2 lg:col-span-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-3">
+                <div className="sm:col-span-2 lg:col-span-3 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-slate-50/70 dark:bg-white/[0.03] p-3.5 space-y-3">
                   <div className="space-y-1.5">
-                    <Label htmlFor="prd-stock-policy" className="text-xs font-semibold text-[#0B1B3A]">
+                    <Label htmlFor="prd-stock-policy" className="text-xs font-semibold text-[#0B1B3A] dark:text-slate-100">
                       Kebijakan Stok &amp; Lead Time Pengadaan
                     </Label>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -625,12 +625,12 @@ export function ProductFormDrawer({
                         }}
                         className={`text-left rounded-lg border px-3 py-2.5 transition cursor-pointer ${
                           pStockPolicy === 'STOCKED'
-                            ? 'border-[#1B5E99] bg-white ring-1 ring-[#1B5E99]/25'
-                            : 'border-slate-200 bg-white/60 hover:bg-white'
+                            ? 'border-[#1B5E99] bg-white dark:bg-[#111827] ring-1 ring-[#1B5E99]/25'
+                            : 'border-slate-200 dark:border-white/[0.08] bg-white/60 dark:bg-white/[0.03] hover:bg-white dark:hover:bg-white/[0.08]'
                         }`}
                       >
-                        <div className="text-xs font-semibold text-[#0B1B3A]">Wajib Stok (Inventory Rutin)</div>
-                        <div className="text-[11px] text-slate-500 mt-0.5">
+                        <div className="text-xs font-semibold text-[#0B1B3A] dark:text-slate-100">Wajib Stok (Inventory Rutin)</div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                           Menjaga stok minimum gudang &amp; memicu notifikasi stok kritis jika kurang
                         </div>
                       </button>
@@ -645,12 +645,12 @@ export function ProductFormDrawer({
                         }}
                         className={`text-left rounded-lg border px-3 py-2.5 transition cursor-pointer ${
                           pStockPolicy === 'NON_STOCK'
-                            ? 'border-[#1B5E99] bg-white ring-1 ring-[#1B5E99]/25'
-                            : 'border-slate-200 bg-white/60 hover:bg-white'
+                            ? 'border-[#1B5E99] bg-white dark:bg-[#111827] ring-1 ring-[#1B5E99]/25'
+                            : 'border-slate-200 dark:border-white/[0.08] bg-white/60 dark:bg-white/[0.03] hover:bg-white dark:hover:bg-white/[0.08]'
                         }`}
                       >
-                        <div className="text-xs font-semibold text-[#0B1B3A]">Tidak Wajib Stok (Indent / By Order)</div>
-                        <div className="text-[11px] text-slate-500 mt-0.5">
+                        <div className="text-xs font-semibold text-[#0B1B3A] dark:text-slate-100">Tidak Wajib Stok (Indent / By Order)</div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                           Tanpa notif stok kritis; pengadaan mengikuti lead time saat ada order
                         </div>
                       </button>
@@ -668,7 +668,7 @@ export function ProductFormDrawer({
                           pattern="[0-9]*"
                           value={pMin}
                           onChange={(e) => setPMin(sanitizeDigits(e.target.value))}
-                          className="font-mono tabular-nums bg-white"
+                          className="font-mono tabular-nums bg-white dark:bg-[#111827]"
                         />
                       </div>
                       <div className="space-y-1.5">
@@ -680,7 +680,7 @@ export function ProductFormDrawer({
                           pattern="[0-9]*"
                           value={pMax}
                           onChange={(e) => setPMax(sanitizeDigits(e.target.value))}
-                          className="font-mono tabular-nums bg-white"
+                          className="font-mono tabular-nums bg-white dark:bg-[#111827]"
                         />
                       </div>
                       <div className="space-y-1.5">
@@ -692,7 +692,7 @@ export function ProductFormDrawer({
                           pattern="[0-9]*"
                           value={pLeadTimeDays}
                           onChange={(e) => setPLeadTimeDays(sanitizeDigits(e.target.value))}
-                          className="font-mono tabular-nums bg-white"
+                          className="font-mono tabular-nums bg-white dark:bg-[#111827]"
                         />
                       </div>
                     </div>
@@ -708,13 +708,13 @@ export function ProductFormDrawer({
                           required
                           value={pLeadTimeDays}
                           onChange={(e) => setPLeadTimeDays(sanitizeDigits(e.target.value))}
-                          className="font-mono tabular-nums bg-white"
+                          className="font-mono tabular-nums bg-white dark:bg-[#111827]"
                         />
                       </div>
-                      <div className="sm:col-span-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-[11px] text-slate-600 leading-relaxed">
+                      <div className="sm:col-span-2 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#111827] px-3 py-2 text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
                         Barang ini tidak wajib stok di gudang (stok boleh 0). Notifikasi{' '}
-                        <strong className="text-[#0B1B3A]">Stok Kritis / Menipis</strong> dinonaktifkan pada dashboard &amp; laporan, dan estimasi pengadaan tercatat{' '}
-                        <strong className="text-[#0B1B3A] tabular-nums">{pLeadTimeDays || '0'} hari</strong>.
+                        <strong className="text-[#0B1B3A] dark:text-slate-100">Stok Kritis / Menipis</strong> dinonaktifkan pada dashboard &amp; laporan, dan estimasi pengadaan tercatat{' '}
+                        <strong className="text-[#0B1B3A] dark:text-slate-100 tabular-nums">{pLeadTimeDays || '0'} hari</strong>.
                       </div>
                     </div>
                   )}
@@ -723,14 +723,14 @@ export function ProductFormDrawer({
             </div>
 
             {/* Section 3: Multi-Photo Gallery with Auto-Compression */}
-            <div className="border-t border-slate-100 pt-4 space-y-2.5">
+            <div className="border-t border-slate-100 dark:border-white/[0.06] pt-4 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <Label className="text-xs font-semibold text-[#0B1B3A] flex items-center gap-1.5">
-                    <ImagePlus className="h-3.5 w-3.5 text-[#1B5E99]" />
+                  <Label className="text-xs font-semibold text-[#0B1B3A] dark:text-slate-100 flex items-center gap-1.5">
+                    <ImagePlus className="h-3.5 w-3.5 text-[#1B5E99] dark:text-sky-400" />
                     Galeri Foto Produk (Auto-Compress ke ~95 KB WebP/JPEG)
                   </Label>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
                     Foto pertama otomatis menjadi foto sampul (#1 Cover). Mendukung upload banyak foto sekaligus.
                   </p>
                 </div>
@@ -766,9 +766,9 @@ export function ProductFormDrawer({
                   {pGalleryEntries.map((entry, idx) => (
                     <div
                       key={entry.id}
-                      className="rounded-xl border border-slate-200 bg-slate-50 overflow-hidden flex flex-col"
+                      className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-white/[0.03] overflow-hidden flex flex-col"
                     >
-                      <div className="relative aspect-[4/3] bg-white">
+                      <div className="relative aspect-[4/3] bg-white dark:bg-[#111827]">
                         <img
                           src={entry.url}
                           alt={`Foto produk ${idx + 1}`}
@@ -787,13 +787,13 @@ export function ProductFormDrawer({
                             )
                           }
                           aria-label={`Hapus foto ${idx + 1}`}
-                          className="absolute top-1.5 right-1.5 h-6 w-6 rounded-full bg-white/90 text-rose-600 flex items-center justify-center shadow hover:bg-rose-50 cursor-pointer"
+                          className="absolute top-1.5 right-1.5 h-6 w-6 rounded-full bg-white/90 dark:bg-[#111827]/90 text-rose-600 dark:text-rose-400 flex items-center justify-center shadow hover:bg-rose-50 dark:hover:bg-rose-500/15 cursor-pointer"
                         >
                           <Trash2 className="h-3 w-3" />
                         </button>
                       </div>
-                      <div className="px-2 py-1.5 bg-white border-t border-slate-100 flex items-center justify-between gap-1 text-[10px]">
-                        <span className="text-emerald-700 font-medium truncate">
+                      <div className="px-2 py-1.5 bg-white dark:bg-[#111827] border-t border-slate-100 dark:border-white/[0.06] flex items-center justify-between gap-1 text-[10px]">
+                        <span className="text-emerald-700 dark:text-emerald-400 font-medium truncate">
                           {entry.compressionBadge || `Foto #${idx + 1}`}
                         </span>
                         {idx > 0 && (
@@ -805,7 +805,7 @@ export function ProductFormDrawer({
                                 return [target, ...prev.filter((_, i) => i !== idx)];
                               })
                             }
-                            className="text-[#1B5E99] font-semibold hover:underline shrink-0 cursor-pointer"
+                            className="text-[#1B5E99] dark:text-sky-400 font-semibold hover:underline shrink-0 cursor-pointer"
                           >
                             Jadikan Cover
                           </button>
@@ -818,7 +818,7 @@ export function ProductFormDrawer({
             </div>
 
             {/* Section 4: Rich Text Description + Highlights */}
-            <div className="border-t border-slate-100 pt-4 space-y-3">
+            <div className="border-t border-slate-100 dark:border-white/[0.06] pt-4 space-y-3">
               <div className="space-y-1.5">
                 <Label>Highlight / Spesifikasi Singkat (Opsional)</Label>
                 <Input
@@ -838,13 +838,13 @@ export function ProductFormDrawer({
             </div>
 
             {/* Section 5: Variasi Produk (Warna, Ukuran, Tipe) */}
-            <div className="border-t border-slate-100 pt-4 space-y-2.5">
+            <div className="border-t border-slate-100 dark:border-white/[0.06] pt-4 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <Label className="text-xs font-semibold text-[#0B1B3A]">
+                  <Label className="text-xs font-semibold text-[#0B1B3A] dark:text-slate-100">
                     Variasi / Tipe Produk (Opsional)
                   </Label>
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
                     Tambahkan variasi warna, ukuran, voltase, atau SKU varian untuk ditampilkan di E-Katalog.
                   </p>
                 </div>
@@ -875,7 +875,7 @@ export function ProductFormDrawer({
                   {pVariants.map((variant, vIdx) => (
                     <div
                       key={variant.id}
-                      className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center rounded-lg border border-slate-200 bg-slate-50 p-2"
+                      className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center rounded-lg border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-white/[0.03] p-2"
                     >
                       <Input
                         placeholder="Atribut (Warna/Ukuran)"
@@ -887,7 +887,7 @@ export function ProductFormDrawer({
                             )
                           )
                         }
-                        className="sm:col-span-3 bg-white text-xs"
+                        className="sm:col-span-3 bg-white dark:bg-[#111827] text-xs"
                       />
                       <Input
                         placeholder="Nama Variasi (ex: Kuning, XL, 220V)"
@@ -899,7 +899,7 @@ export function ProductFormDrawer({
                             )
                           )
                         }
-                        className="sm:col-span-5 bg-white text-xs"
+                        className="sm:col-span-5 bg-white dark:bg-[#111827] text-xs"
                       />
                       <Input
                         placeholder="SKU Varian (opsional)"
@@ -911,7 +911,7 @@ export function ProductFormDrawer({
                             )
                           )
                         }
-                        className="sm:col-span-3 bg-white text-xs font-mono"
+                        className="sm:col-span-3 bg-white dark:bg-[#111827] text-xs font-mono"
                       />
                       <Button
                         type="button"
@@ -921,7 +921,7 @@ export function ProductFormDrawer({
                           setPVariants((prev) => prev.filter((_, idx) => idx !== vIdx))
                         }
                         aria-label={`Hapus variasi ${vIdx + 1}`}
-                        className="sm:col-span-1 text-rose-600 hover:bg-rose-50"
+                        className="sm:col-span-1 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </Button>

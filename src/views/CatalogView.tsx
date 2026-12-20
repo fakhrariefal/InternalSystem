@@ -362,14 +362,14 @@ export function CatalogView({
         <CardContent className="space-y-4">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div className="space-y-1">
-              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#1B5E99]">
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#1B5E99] dark:text-sky-400">
                 <BookOpen className="h-3.5 w-3.5" />
                 <span>E-Katalog Korporat · {companyProfile.companyName}</span>
               </div>
-              <h2 className="text-xl font-bold tracking-tight text-[#0B1B3A]">
+              <h2 className="text-xl font-bold tracking-tight text-[#0B1B3A] dark:text-slate-100">
                 Kurasi Produk E-Katalog &amp; Brosur PDF
               </h2>
-              <p className="text-xs text-slate-600 tabular-nums">
+              <p className="text-xs text-slate-600 dark:text-slate-400 tabular-nums">
                 Tersinkronisasi langsung dengan Master Data ({state.products.filter((p) => p.active).length} produk aktif) ·{' '}
                 {state.catalogItems.length} Produk di E-Katalog ({publishedCount} Tayang Publik &amp; PDF)
               </p>
@@ -380,7 +380,7 @@ export function CatalogView({
                 value={pdfLayoutMode}
                 onChange={(e) => setPdfLayoutMode(e.target.value as CatalogPdfLayoutMode)}
                 aria-label="Pilih mode tata letak PDF brosur"
-                className="w-auto min-w-[145px] h-9 min-h-[36px] md:min-h-[36px] text-xs font-semibold bg-white"
+                className="w-auto min-w-[145px] h-9 min-h-[36px] md:min-h-[36px] text-xs font-semibold bg-white dark:bg-[#111827]"
               >
                 <option value="grid">Mode: Brosur Grid</option>
                 <option value="spec_sheet">Mode: Spec Sheet Teknis</option>
@@ -392,7 +392,7 @@ export function CatalogView({
                 onClick={() => setBrochurePreviewOpen(true)}
                 className="gap-1.5"
               >
-                <FileText className="h-4 w-4 text-[#1B5E99]" />
+                <FileText className="h-4 w-4 text-[#1B5E99] dark:text-sky-400" />
                 Pratinjau Brosur
               </Button>
               <Button
@@ -414,7 +414,7 @@ export function CatalogView({
                   onClick={onOpenMasterData}
                   className="gap-1.5"
                 >
-                  <ArrowUpRight className="h-4 w-4 text-slate-500" />
+                  <ArrowUpRight className="h-4 w-4 text-slate-500 dark:text-slate-400" />
                   Kelola di Master Data
                 </Button>
               )}
@@ -433,16 +433,16 @@ export function CatalogView({
           </div>
 
           {/* Public Shareable Link Bar */}
-          <div className="rounded-lg border border-slate-200 bg-[#F4F7FB] px-3.5 py-2.5 flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="rounded-lg border border-slate-200 dark:border-white/[0.08] bg-[#F4F7FB] dark:bg-white/[0.04] px-3.5 py-2.5 flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="h-8 w-8 rounded-lg bg-[#0B1B3A] text-[#D9AA32] flex items-center justify-center shrink-0">
                 <Link2 className="h-4 w-4" />
               </div>
               <div className="min-w-0">
-                <div className="text-xs font-semibold text-[#0B1B3A]">
+                <div className="text-xs font-semibold text-[#0B1B3A] dark:text-slate-100">
                   Link Katalog Publik (Akses Klien Tanpa Login ERP &amp; Tanpa Harga)
                 </div>
-                <div className="text-[11px] font-mono text-slate-600 truncate">
+                <div className="text-[11px] font-mono text-slate-600 dark:text-slate-400 truncate">
                   {publicUrl}
                 </div>
               </div>
@@ -453,10 +453,10 @@ export function CatalogView({
                 variant="outline"
                 size="sm"
                 onClick={() => void handleCopyPublicLink()}
-                className="gap-1.5 bg-white"
+                className="gap-1.5 bg-white dark:bg-[#111827]"
               >
                 {copiedLink ? (
-                  <Check className="h-3.5 w-3.5 text-emerald-600" />
+                  <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
                 ) : (
                   <Copy className="h-3.5 w-3.5" />
                 )}
@@ -479,12 +479,12 @@ export function CatalogView({
 
       {/* Master Data Out-of-Sync Banner */}
       {canWrite && outOfSyncItemIds.length > 0 && (
-        <div className="rounded-xl border border-[#1B5E99]/30 bg-[#EFF5FB] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="rounded-xl border border-[#1B5E99]/30 dark:border-sky-400/35 bg-[#EFF5FB] dark:bg-sky-500/10 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-0.5">
-            <div className="text-xs font-bold text-[#0B1B3A]">
+            <div className="text-xs font-bold text-[#0B1B3A] dark:text-slate-100">
               {outOfSyncItemIds.length} produk E-Katalog memiliki pembaruan terbaru dari Master Data
             </div>
-            <p className="text-[11px] text-slate-600">
+            <p className="text-[11px] text-slate-600 dark:text-slate-400">
               Perubahan foto, kategori L1–L3, deskripsi, atau variasi di Master Data siap disinkronkan.
             </p>
           </div>
@@ -505,12 +505,12 @@ export function CatalogView({
       <div className="space-y-3">
         <div className="flex flex-col sm:flex-row gap-2.5">
           <div className="relative flex-1">
-            <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="h-4 w-4 text-slate-400 dark:text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <Input
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Cari nama barang, brand, kategori, SKU, variasi, atau deskripsi..."
-              className="pl-9 bg-white"
+              className="pl-9 bg-white dark:bg-[#111827]"
               aria-label="Cari produk E-Katalog"
             />
           </div>
@@ -520,7 +520,7 @@ export function CatalogView({
                 value={selectedBrandFilter}
                 onChange={(e) => setSelectedBrandFilter(e.target.value)}
                 aria-label="Filter Brand"
-                className="bg-white"
+                className="bg-white dark:bg-[#111827]"
               >
                 <option value="ALL">Semua Brand ({effectiveBrands.length})</option>
                 {effectiveBrands.map((b) => (
@@ -538,7 +538,7 @@ export function CatalogView({
                 setVisibilityFilter(e.target.value as 'ALL' | 'PUBLISHED' | 'DRAFT')
               }
               aria-label="Filter status tayang"
-              className="bg-white"
+              className="bg-white dark:bg-[#111827]"
             >
               <option value="ALL">Semua Status ({state.catalogItems.length})</option>
               <option value="PUBLISHED">Tayang Publik ({publishedCount})</option>
@@ -557,8 +557,8 @@ export function CatalogView({
             className={cn(
               'px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap border transition-colors cursor-pointer',
               selectedCategoryId === 'ALL'
-                ? 'bg-[#0B1B3A] text-white border-[#0B1B3A]'
-                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                ? 'bg-[#0B1B3A] dark:bg-sky-500 text-white border-[#0B1B3A] dark:border-sky-500'
+                : 'bg-white dark:bg-[#111827] text-slate-700 dark:text-slate-300 border-slate-200 dark:border-white/[0.08] hover:bg-slate-50 dark:hover:bg-white/[0.05]'
             )}
           >
             Semua Kategori ({state.catalogItems.length})
@@ -575,7 +575,7 @@ export function CatalogView({
                   'px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap border transition-colors cursor-pointer',
                   activeTab
                     ? 'bg-[#1B5E99] text-white border-[#1B5E99]'
-                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50',
+                    : 'bg-white dark:bg-[#111827] text-slate-700 dark:text-slate-300 border-slate-200 dark:border-white/[0.08] hover:bg-slate-50 dark:hover:bg-white/[0.05]',
                   !cat.active && 'opacity-65'
                 )}
               >
@@ -590,14 +590,14 @@ export function CatalogView({
       {filteredItems.length === 0 ? (
         <Card>
           <CardContent className="py-12 text-center space-y-3">
-            <div className="mx-auto h-12 w-12 rounded-xl bg-slate-100 text-slate-500 flex items-center justify-center">
+            <div className="mx-auto h-12 w-12 rounded-xl bg-slate-100 dark:bg-white/[0.06] text-slate-500 dark:text-slate-400 flex items-center justify-center">
               <BookOpen className="h-6 w-6" />
             </div>
             <div className="space-y-1">
-              <h3 className="text-sm font-bold text-[#0B1B3A]">
+              <h3 className="text-sm font-bold text-[#0B1B3A] dark:text-slate-100">
                 Belum Ada Produk pada E-Katalog
               </h3>
-              <p className="text-xs text-slate-500 max-w-md mx-auto">
+              <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
                 Produk E-Katalog diambil langsung dari Master Data sehingga tidak perlu input ulang. Pilih produk yang sudah Anda input di Master Data untuk ditayangkan.
               </p>
             </div>
@@ -645,7 +645,7 @@ export function CatalogView({
             return (
               <article
                 key={item.id}
-                className="group bg-white rounded-xl border border-slate-200 overflow-hidden flex flex-col transition-transform duration-200 hover:-translate-y-0.5 hover:border-slate-300"
+                className="group bg-white dark:bg-[#111827] rounded-xl border border-slate-200 dark:border-white/[0.08] overflow-hidden flex flex-col transition-transform duration-200 hover:-translate-y-0.5 hover:border-slate-300"
               >
                 <button
                   type="button"
@@ -656,7 +656,7 @@ export function CatalogView({
                   aria-label={`Lihat pratinjau ${item.name}`}
                   className="text-left flex-1 flex flex-col cursor-pointer"
                 >
-                  <div className="relative w-full border-b border-slate-100 bg-[#F8FAFC]">
+                  <div className="relative w-full border-b border-slate-100 dark:border-white/[0.06] bg-[#F8FAFC] dark:bg-white/[0.03]">
                     <CatalogProductImage
                       src={gallery[0] || item.imageUrl}
                       alt={item.name}
@@ -679,23 +679,23 @@ export function CatalogView({
 
                   <div className="p-2.5 sm:p-3.5 flex-1 flex flex-col justify-between gap-1.5 w-full">
                     <div className="space-y-1">
-                      <div className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-[#1B5E99] truncate">
+                      <div className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-[#1B5E99] dark:text-sky-400 truncate">
                         {hierarchyPath.join(' › ') || item.categoryName}
                         {item.brand ? ` · ${item.brand}` : ''}
                       </div>
-                      <h3 className="text-xs sm:text-sm font-bold text-[#0B1B3A] group-hover:text-[#1B5E99] leading-snug line-clamp-2">
+                      <h3 className="text-xs sm:text-sm font-bold text-[#0B1B3A] dark:text-slate-100 group-hover:text-[#1B5E99] leading-snug line-clamp-2">
                         {item.name}
                       </h3>
-                      <p className="hidden sm:line-clamp-2 text-xs text-slate-600 leading-relaxed">
+                      <p className="hidden sm:line-clamp-2 text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
                         {plainDesc}
                       </p>
                       {varSummary && (
-                        <p className="hidden sm:line-clamp-1 text-[11px] font-medium text-[#1B5E99]">
+                        <p className="hidden sm:line-clamp-1 text-[11px] font-medium text-[#1B5E99] dark:text-sky-400">
                           Varian: {varSummary}
                         </p>
                       )}
                       {item.highlights && (
-                        <p className="hidden sm:line-clamp-1 text-[11px] font-medium text-slate-500">
+                        <p className="hidden sm:line-clamp-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
                           {item.highlights}
                         </p>
                       )}
@@ -703,16 +703,16 @@ export function CatalogView({
                   </div>
                 </button>
 
-                <div className="px-2.5 sm:px-3.5 pb-2.5 sm:pb-3 pt-2 border-t border-slate-100 space-y-1.5 sm:space-y-2">
+                <div className="px-2.5 sm:px-3.5 pb-2.5 sm:pb-3 pt-2 border-t border-slate-100 dark:border-white/[0.06] space-y-1.5 sm:space-y-2">
                   <div className="flex items-center justify-between gap-1.5">
-                    <div className="text-[10px] sm:text-[11px] font-mono font-semibold text-[#0B1B3A] truncate">
+                    <div className="text-[10px] sm:text-[11px] font-mono font-semibold text-[#0B1B3A] dark:text-slate-100 truncate">
                       {metaLine || 'Standar Supply B2B'}
                     </div>
                     {isOutOfSync && canWrite && (
                       <button
                         type="button"
                         onClick={() => void erp.syncCatalogItemsFromMasterData([item.id])}
-                        className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-semibold text-[#1B5E99] hover:underline cursor-pointer shrink-0"
+                        className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-semibold text-[#1B5E99] dark:text-sky-400 hover:underline cursor-pointer shrink-0"
                         title="Sinkronkan ulang dari Master Data"
                       >
                         <RefreshCw className="h-3 w-3" />
@@ -728,7 +728,7 @@ export function CatalogView({
                         onClick={() => void erp.toggleCatalogItemPublished(item.id, !item.published)}
                         className={cn(
                           'inline-flex items-center gap-1 text-[11px] font-semibold cursor-pointer min-w-0',
-                          item.published ? 'text-emerald-700' : 'text-slate-500'
+                          item.published ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400'
                         )}
                         title={
                           item.published
@@ -749,7 +749,7 @@ export function CatalogView({
                         </span>
                       </button>
                     ) : (
-                      <span className="text-[11px] font-medium text-slate-500 truncate">
+                      <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
                         {item.published ? 'Tayang' : 'Draft'}
                       </span>
                     )}
@@ -768,8 +768,8 @@ export function CatalogView({
                           className={cn(
                             'inline-flex items-center justify-center p-1 sm:p-1.5 rounded cursor-pointer',
                             item.isFeatured
-                              ? 'text-[#B88918] bg-[#FFFBEB]'
-                              : 'text-slate-400 hover:bg-slate-100 hover:text-[#B88918]'
+                              ? 'text-[#B88918] dark:text-amber-300 bg-[#FFFBEB] dark:bg-amber-500/15'
+                              : 'text-slate-400 dark:text-slate-500 hover:bg-slate-100 dark:hover:bg-white/[0.08] hover:text-[#B88918] dark:hover:text-amber-300'
                           )}
                         >
                           <Sparkles className="h-3.5 w-3.5" />
@@ -781,7 +781,7 @@ export function CatalogView({
                           setPreviewItem(item);
                           setPreviewPhotoIdx(0);
                         }}
-                        className="hidden sm:inline-flex items-center px-2 py-1 rounded text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-[#0B1B3A] cursor-pointer"
+                        className="hidden sm:inline-flex items-center px-2 py-1 rounded text-xs font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-white/[0.08] hover:text-[#0B1B3A] dark:hover:text-white cursor-pointer"
                         aria-label={`Detail ${item.name}`}
                       >
                         Detail
@@ -790,7 +790,7 @@ export function CatalogView({
                         <button
                           type="button"
                           onClick={() => setDeleteTarget({ id: item.id, label: item.name })}
-                          className="inline-flex items-center justify-center p-1 sm:p-1.5 rounded text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                          className="inline-flex items-center justify-center p-1 sm:p-1.5 rounded text-slate-400 dark:text-slate-500 hover:bg-rose-50 dark:hover:bg-rose-500/15 hover:text-rose-600 cursor-pointer"
                           aria-label={`Hapus ${item.name} dari E-Katalog`}
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -815,13 +815,13 @@ export function CatalogView({
           aria-modal="true"
           aria-label="Pilih Produk dari Master Data"
         >
-          <div className="bg-white rounded-xl border border-slate-200 shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3 shrink-0">
+          <div className="bg-white dark:bg-[#111827] rounded-xl border border-slate-200 dark:border-white/[0.08] shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-200 dark:border-white/[0.08] flex items-center justify-between gap-3 shrink-0">
               <div>
-                <h3 className="text-base font-bold text-[#0B1B3A]">
+                <h3 className="text-base font-bold text-[#0B1B3A] dark:text-slate-100">
                   Pilih Produk dari Master Data
                 </h3>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
                   Foto, hierarki kategori L1–L3, brand, deskripsi, dan variasi otomatis diambil dari Master Data (tanpa menampilkan harga).
                 </p>
               </div>
@@ -829,7 +829,7 @@ export function CatalogView({
                 type="button"
                 onClick={() => setPickerModalOpen(false)}
                 aria-label="Tutup pemilih produk"
-                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer shrink-0"
+                className="p-1.5 rounded-lg text-slate-400 dark:text-slate-500 hover:bg-slate-100 dark:hover:bg-white/[0.08] hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer shrink-0"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -837,15 +837,15 @@ export function CatalogView({
 
             <form onSubmit={handleSubmitPicker} className="flex-1 flex flex-col min-h-0">
               {/* Filter Bar */}
-              <div className="px-5 py-3 bg-slate-50 border-b border-slate-200 space-y-2.5 shrink-0">
+              <div className="px-5 py-3 bg-slate-50 dark:bg-white/[0.03] border-b border-slate-200 dark:border-white/[0.08] space-y-2.5 shrink-0">
                 <div className="flex flex-col sm:flex-row gap-2">
                   <div className="relative flex-1">
-                    <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Search className="h-3.5 w-3.5 text-slate-400 dark:text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <Input
                       value={pickerSearch}
                       onChange={(e) => setPickerSearch(e.target.value)}
                       placeholder="Cari SKU, nama barang, brand, atau kategori..."
-                      className="pl-8 bg-white text-xs h-9"
+                      className="pl-8 bg-white dark:bg-[#111827] text-xs h-9"
                       aria-label="Cari produk Master Data"
                     />
                   </div>
@@ -853,7 +853,7 @@ export function CatalogView({
                     <NativeSelect
                       value={pickerCategoryId}
                       onChange={(e) => setPickerCategoryId(e.target.value)}
-                      className="bg-white text-xs h-9"
+                      className="bg-white dark:bg-[#111827] text-xs h-9"
                       aria-label="Filter kategori Master Data"
                     >
                       <option value="ALL">Semua Kategori ({l1Categories.length})</option>
@@ -867,12 +867,12 @@ export function CatalogView({
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <label className="inline-flex items-center gap-2 text-slate-700 cursor-pointer">
+                  <label className="inline-flex items-center gap-2 text-slate-700 dark:text-slate-300 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={pickerOnlyAvailable}
                       onChange={(e) => setPickerOnlyAvailable(e.target.checked)}
-                      className="h-3.5 w-3.5 rounded border-slate-300 text-[#1B5E99]"
+                      className="h-3.5 w-3.5 rounded border-slate-300 dark:border-white/[0.14] text-[#1B5E99] dark:text-sky-400"
                     />
                     <span>Hanya tampilkan yang belum ada di E-Katalog ({availableToAddCount})</span>
                   </label>
@@ -881,7 +881,7 @@ export function CatalogView({
                       <button
                         type="button"
                         onClick={handleSelectAllFiltered}
-                        className="font-semibold text-[#1B5E99] hover:underline cursor-pointer"
+                        className="font-semibold text-[#1B5E99] dark:text-sky-400 hover:underline cursor-pointer"
                       >
                         Pilih Semua Tersedia ({selectableFilteredIds.length})
                       </button>
@@ -890,7 +890,7 @@ export function CatalogView({
                       <button
                         type="button"
                         onClick={() => setPickerSelectedIds([])}
-                        className="font-semibold text-rose-600 hover:underline cursor-pointer"
+                        className="font-semibold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
                       >
                         Reset ({pickerSelectedIds.length})
                       </button>
@@ -903,10 +903,10 @@ export function CatalogView({
               <div className="flex-1 overflow-y-auto p-4 space-y-2">
                 {masterProductEntries.length === 0 ? (
                   <div className="py-10 text-center space-y-3">
-                    <p className="text-sm font-semibold text-[#0B1B3A]">
+                    <p className="text-sm font-semibold text-[#0B1B3A] dark:text-slate-100">
                       Belum ada produk aktif di Master Data.
                     </p>
-                    <p className="text-xs text-slate-500 max-w-md mx-auto">
+                    <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
                       Silakan input produk terlebih dahulu melalui menu Master Data, lalu kembali ke sini untuk menayangkannya ke E-Katalog.
                     </p>
                     {onOpenMasterData && (
@@ -923,7 +923,7 @@ export function CatalogView({
                     )}
                   </div>
                 ) : filteredPickerEntries.length === 0 ? (
-                  <div className="py-10 text-center space-y-2 text-xs text-slate-500">
+                  <div className="py-10 text-center space-y-2 text-xs text-slate-500 dark:text-slate-400">
                     <p>
                       {pickerOnlyAvailable && availableToAddCount === 0
                         ? 'Seluruh produk aktif di Master Data sudah masuk ke E-Katalog.'
@@ -941,7 +941,7 @@ export function CatalogView({
                     )}
                   </div>
                 ) : (
-                  <ul className="divide-y divide-slate-200 border border-slate-200 rounded-xl overflow-hidden">
+                  <ul className="divide-y divide-slate-200 dark:divide-white/[0.08] border border-slate-200 dark:border-white/[0.08] rounded-xl overflow-hidden">
                     {filteredPickerEntries.map(({ product, linkedCatalogItem }) => {
                       const isAdded = Boolean(linkedCatalogItem);
                       const isChecked = pickerSelectedIds.includes(product.id);
@@ -968,10 +968,10 @@ export function CatalogView({
                           className={cn(
                             'p-3 flex items-center gap-3 transition-colors',
                             isAdded
-                              ? 'bg-slate-50 opacity-75'
+                              ? 'bg-slate-50 dark:bg-white/[0.03] opacity-75'
                               : isChecked
-                                ? 'bg-[#EFF5FB]'
-                                : 'bg-white hover:bg-slate-50/70'
+                                ? 'bg-[#EFF5FB] dark:bg-sky-500/10'
+                                : 'bg-white dark:bg-[#111827] hover:bg-slate-50/70 dark:hover:bg-white/[0.04]'
                           )}
                         >
                           <input
@@ -981,9 +981,9 @@ export function CatalogView({
                             checked={isChecked}
                             onChange={() => handleTogglePickerId(product.id)}
                             aria-label={`Pilih ${product.name}`}
-                            className="h-4 w-4 rounded border-slate-300 text-[#1B5E99] shrink-0 cursor-pointer disabled:cursor-not-allowed"
+                            className="h-4 w-4 rounded border-slate-300 dark:border-white/[0.14] text-[#1B5E99] dark:text-sky-400 shrink-0 cursor-pointer disabled:cursor-not-allowed"
                           />
-                          <div className="w-16 shrink-0 rounded-lg overflow-hidden border border-slate-200 bg-slate-50">
+                          <div className="w-16 shrink-0 rounded-lg overflow-hidden border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-white/[0.03]">
                             <CatalogProductImage
                               src={gallery[0] || product.imageUrl}
                               alt={product.name}
@@ -998,21 +998,21 @@ export function CatalogView({
                               !isAdded && 'cursor-pointer'
                             )}
                           >
-                            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#1B5E99] truncate">
+                            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#1B5E99] dark:text-sky-400 truncate">
                               {hierarchyPath.join(' › ') || product.categoryName || 'Umum'}
                               {product.brand ? ` · ${product.brand}` : ''}
                             </div>
-                            <div className="text-xs font-bold text-[#0B1B3A] truncate mt-0.5">
+                            <div className="text-xs font-bold text-[#0B1B3A] dark:text-slate-100 truncate mt-0.5">
                               {product.name}
                             </div>
-                            <div className="text-[11px] font-mono text-slate-500 truncate mt-0.5">
+                            <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate mt-0.5">
                               {product.sku} · {product.uomCode}
                               {gallery.length > 0 ? ` · ${gallery.length} foto` : ''}
                               {varCount > 0 ? ` · ${varCount} varian` : ''}
                             </div>
                           </label>
                           {isAdded && (
-                            <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 border border-emerald-200 px-2 py-1 text-[11px] font-semibold text-emerald-700 shrink-0">
+                            <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 dark:bg-emerald-500/12 border border-emerald-200 dark:border-emerald-500/25 px-2 py-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 shrink-0">
                               <Check className="h-3 w-3" />
                               Sudah di E-Katalog
                             </span>
@@ -1025,23 +1025,23 @@ export function CatalogView({
               </div>
 
               {/* Footer Options & Actions */}
-              <div className="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
+              <div className="px-5 py-3.5 border-t border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-white/[0.03] flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
                 <div className="flex flex-wrap items-center gap-4 text-xs">
-                  <label className="inline-flex items-center gap-2 text-slate-700 cursor-pointer">
+                  <label className="inline-flex items-center gap-2 text-slate-700 dark:text-slate-300 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={pickerPublishImmediately}
                       onChange={(e) => setPickerPublishImmediately(e.target.checked)}
-                      className="h-4 w-4 rounded border-slate-300 text-[#1B5E99]"
+                      className="h-4 w-4 rounded border-slate-300 dark:border-white/[0.14] text-[#1B5E99] dark:text-sky-400"
                     />
                     <span>Langsung Tayangkan Publik &amp; PDF</span>
                   </label>
-                  <label className="inline-flex items-center gap-2 text-slate-700 cursor-pointer">
+                  <label className="inline-flex items-center gap-2 text-slate-700 dark:text-slate-300 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={pickerMarkFeatured}
                       onChange={(e) => setPickerMarkFeatured(e.target.checked)}
-                      className="h-4 w-4 rounded border-slate-300 text-[#D9AA32]"
+                      className="h-4 w-4 rounded border-slate-300 dark:border-white/[0.14] text-[#D9AA32]"
                     />
                     <span>Tandai Produk Unggulan</span>
                   </label>
@@ -1103,18 +1103,18 @@ export function CatalogView({
             onClick={() => setPreviewItem(null)}
           >
             <div
-              className="bg-white rounded-xl border border-slate-200 shadow-2xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden"
+              className="bg-white dark:bg-[#111827] rounded-xl border border-slate-200 dark:border-white/[0.08] shadow-2xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-3 shrink-0">
+              <div className="px-5 py-3.5 border-b border-slate-200 dark:border-white/[0.08] flex items-center justify-between gap-3 shrink-0">
                 <div className="flex flex-wrap items-center gap-2 min-w-0">
-                  <span className="text-xs font-bold uppercase tracking-wider text-[#1B5E99] truncate">
+                  <span className="text-xs font-bold uppercase tracking-wider text-[#1B5E99] dark:text-sky-400 truncate">
                     {hierarchyPath.join(' › ') || previewItem.categoryName}
                   </span>
                   {previewItem.brand && (
-                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#0B1B3A]">
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#0B1B3A] dark:text-slate-100">
                       <span aria-hidden="true" className="text-slate-300">·</span>
-                      <Tag className="h-3 w-3 text-[#1B5E99]" />
+                      <Tag className="h-3 w-3 text-[#1B5E99] dark:text-sky-400" />
                       {previewItem.brand}
                     </span>
                   )}
@@ -1123,15 +1123,15 @@ export function CatalogView({
                   type="button"
                   onClick={() => setPreviewItem(null)}
                   aria-label="Tutup detail produk"
-                  className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer shrink-0"
+                  className="p-1.5 rounded-lg text-slate-400 dark:text-slate-500 hover:bg-slate-100 dark:hover:bg-white/[0.08] hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer shrink-0"
                 >
                   <X className="h-5 w-5" />
                 </button>
               </div>
 
               <div className="flex-1 overflow-y-auto grid grid-cols-1 sm:grid-cols-12">
-                <div className="sm:col-span-5 bg-slate-50 border-b sm:border-b-0 sm:border-r border-slate-200 p-3 space-y-2.5">
-                  <div className="relative rounded-lg overflow-hidden border border-slate-200 bg-white">
+                <div className="sm:col-span-5 bg-slate-50 dark:bg-white/[0.03] border-b sm:border-b-0 sm:border-r border-slate-200 dark:border-white/[0.08] p-3 space-y-2.5">
+                  <div className="relative rounded-lg overflow-hidden border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#111827]">
                     <CatalogProductImage
                       src={activePhotoSrc}
                       alt={previewItem.name}
@@ -1176,7 +1176,7 @@ export function CatalogView({
                             'h-12 w-16 rounded-md overflow-hidden border shrink-0 cursor-pointer transition-all',
                             idx === safeIdx
                               ? 'border-[#1B5E99] ring-2 ring-[#1B5E99]/30'
-                              : 'border-slate-200 opacity-75 hover:opacity-100'
+                              : 'border-slate-200 dark:border-white/[0.08] opacity-75 hover:opacity-100'
                           )}
                         >
                           <img
@@ -1193,11 +1193,11 @@ export function CatalogView({
 
                 <div className="sm:col-span-7 p-5 space-y-4">
                   <div className="space-y-1">
-                    <h3 className="text-lg font-bold text-[#0B1B3A] leading-snug">
+                    <h3 className="text-lg font-bold text-[#0B1B3A] dark:text-slate-100 leading-snug">
                       {previewItem.name}
                     </h3>
                     {metaLine && (
-                      <div className="text-xs font-mono font-semibold text-[#1B5E99] tabular-nums">
+                      <div className="text-xs font-mono font-semibold text-[#1B5E99] dark:text-sky-400 tabular-nums">
                         {metaLine}
                       </div>
                     )}
@@ -1205,31 +1205,31 @@ export function CatalogView({
 
                   {sanitizedHtml ? (
                     <div
-                      className="text-sm text-slate-700 leading-relaxed space-y-1.5 [&_h3]:text-base [&_h3]:font-bold [&_h3]:text-[#0B1B3A] [&_h4]:text-sm [&_h4]:font-bold [&_h4]:text-[#1B5E99] [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:my-0.5"
+                      className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed space-y-1.5 [&_h3]:text-base [&_h3]:font-bold [&_h3]:text-[#0B1B3A] [&_h4]:text-sm [&_h4]:font-bold [&_h4]:text-[#1B5E99] [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:my-0.5"
                       dangerouslySetInnerHTML={{ __html: sanitizedHtml }}
                     />
                   ) : (
-                    <p className="text-sm text-slate-600 leading-relaxed whitespace-pre-line">
+                    <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed whitespace-pre-line">
                       {previewItem.description}
                     </p>
                   )}
 
                   {previewItem.variants && previewItem.variants.length > 0 && (
                     <div className="space-y-1.5">
-                      <div className="text-xs font-bold text-[#0B1B3A] flex items-center gap-1.5">
-                        <Layers className="h-3.5 w-3.5 text-[#1B5E99]" />
+                      <div className="text-xs font-bold text-[#0B1B3A] dark:text-slate-100 flex items-center gap-1.5">
+                        <Layers className="h-3.5 w-3.5 text-[#1B5E99] dark:text-sky-400" />
                         <span>Pilihan Variasi / Tipe</span>
                       </div>
                       <div className="flex flex-wrap gap-1.5">
                         {previewItem.variants.map((v) => (
                           <span
                             key={v.id}
-                            className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs text-slate-700"
+                            className="inline-flex items-center gap-1 rounded-md border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-white/[0.03] px-2.5 py-1 text-xs text-slate-700 dark:text-slate-300"
                           >
-                            <span className="font-semibold text-[#1B5E99]">{v.attributeType}:</span>
-                            <span className="font-medium text-[#0B1B3A]">{v.name}</span>
+                            <span className="font-semibold text-[#1B5E99] dark:text-sky-400">{v.attributeType}:</span>
+                            <span className="font-medium text-[#0B1B3A] dark:text-slate-100">{v.name}</span>
                             {v.sku && (
-                              <span className="font-mono text-[10px] text-slate-500">({v.sku})</span>
+                              <span className="font-mono text-[10px] text-slate-500 dark:text-slate-400">({v.sku})</span>
                             )}
                           </span>
                         ))}
@@ -1238,13 +1238,13 @@ export function CatalogView({
                   )}
 
                   {previewItem.highlights && (
-                    <div className="rounded-lg bg-[#F4F7FB] border border-slate-200 px-3 py-2 text-xs font-medium text-[#0B1B3A]">
+                    <div className="rounded-lg bg-[#F4F7FB] dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] px-3 py-2 text-xs font-medium text-[#0B1B3A] dark:text-slate-100">
                       Keunggulan: {previewItem.highlights}
                     </div>
                   )}
 
-                  <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
-                    <div className="text-[11px] text-slate-500">
+                  <div className="pt-2 border-t border-slate-100 dark:border-white/[0.06] flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400">
                       {linkedMasterProduct
                         ? `Sumber Master Data: ${linkedMasterProduct.sku}`
                         : 'Item E-Katalog'}
@@ -1261,7 +1261,7 @@ export function CatalogView({
                           }}
                           className="gap-1.5"
                         >
-                          <ArrowUpRight className="h-3.5 w-3.5 text-[#1B5E99]" />
+                          <ArrowUpRight className="h-3.5 w-3.5 text-[#1B5E99] dark:text-sky-400" />
                           Edit di Master Data
                         </Button>
                       )}
@@ -1297,8 +1297,8 @@ export function CatalogView({
               <CardTitle>Keluarkan dari E-Katalog?</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              <p className="text-sm text-slate-600">
-                Produk <strong className="text-[#0B1B3A]">{deleteTarget.label}</strong> akan dikeluarkan dari daftar E-Katalog &amp; brosur PDF, namun datanya tetap tersimpan aman di Master Data.
+              <p className="text-sm text-slate-600 dark:text-slate-400">
+                Produk <strong className="text-[#0B1B3A] dark:text-slate-100">{deleteTarget.label}</strong> akan dikeluarkan dari daftar E-Katalog &amp; brosur PDF, namun datanya tetap tersimpan aman di Master Data.
               </p>
               <div className="flex justify-end gap-2">
                 <Button

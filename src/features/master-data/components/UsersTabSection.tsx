@@ -56,12 +56,12 @@ export function UsersTabSection({
 }: UsersTabSectionProps) {
   return (
     <TabsContent value="users" className="space-y-3">
-      <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-white/[0.08] rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <div className="text-sm font-semibold text-[#0B1B3A]">
+          <div className="text-sm font-semibold text-[#0B1B3A] dark:text-slate-100">
             Manajemen User &amp; Assign Role RBAC ({totalUsersCount})
           </div>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-500 dark:text-slate-400">
             {canManageUsers || currentUser?.role === 'Manager'
               ? 'Tambahkan email Google karyawan dan tentukan role aksesnya. Pengguna otomatis memperoleh role tersebut saat masuk.'
               : 'Anda melihat profil akun Anda sendiri. Daftar seluruh user & pengaturan role hanya dapat diakses oleh Direktur atau Manager.'}
@@ -117,8 +117,8 @@ export function UsersTabSection({
 
       {/* Mobile User Select All + Bounded Scroll Cards */}
       {canManageUsers && selectableUserIds.length > 0 && (
-        <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs md:hidden">
-          <label className="inline-flex items-center gap-2 font-medium text-slate-700 cursor-pointer">
+        <div className="flex items-center justify-between rounded-lg border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-white/[0.03] px-3 py-2 text-xs md:hidden">
+          <label className="inline-flex items-center gap-2 font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
             <SelectCheckbox
               checked={selection.allVisibleSelected}
               indeterminate={selection.someVisibleSelected}
@@ -128,7 +128,7 @@ export function UsersTabSection({
             <span>Pilih Semua ({selectableUserIds.length})</span>
           </label>
           {selection.selectedCount > 0 && (
-            <span className="font-semibold text-[#1B5E99]">
+            <span className="font-semibold text-[#1B5E99] dark:text-sky-400">
               {selection.selectedCount} dipilih
             </span>
           )}
@@ -141,7 +141,7 @@ export function UsersTabSection({
           return (
             <Card
               key={`m_usr_${u.uid}`}
-              className={selection.isSelected(u.uid) ? 'ring-2 ring-[#1B5E99]/40 bg-[#F4F8FD]' : ''}
+              className={selection.isSelected(u.uid) ? 'ring-2 ring-[#1B5E99]/40 bg-[#F4F8FD] dark:bg-white/[0.04]' : ''}
             >
               <CardContent className="p-4 space-y-3 text-xs">
                 <div className="flex items-start justify-between gap-2">
@@ -155,16 +155,16 @@ export function UsersTabSection({
                       />
                     )}
                     <div className="min-w-0">
-                      <div className="font-semibold text-[#0B1B3A] truncate">
+                      <div className="font-semibold text-[#0B1B3A] dark:text-slate-100 truncate">
                         {u.displayName}
                         {isSelf && (
-                          <span className="ml-1.5 text-[10px] font-semibold text-[#1B5E99]">
+                          <span className="ml-1.5 text-[10px] font-semibold text-[#1B5E99] dark:text-sky-400">
                             (Akun Anda)
                           </span>
                         )}
                       </div>
-                      <div className="text-[11px] text-slate-500 truncate">{u.email}</div>
-                      <div className="text-[11px] text-slate-500 mt-0.5">
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{u.email}</div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                         Dept: {u.department || '-'}
                       </div>
                     </div>
@@ -190,7 +190,7 @@ export function UsersTabSection({
 
                 {canManageUsers ? (
                   <div className="space-y-1">
-                    <Label className="text-[11px] text-slate-500">Role RBAC</Label>
+                    <Label className="text-[11px] text-slate-500 dark:text-slate-400">Role RBAC</Label>
                     <NativeSelect
                       aria-label={`Ubah role mobile untuk ${u.displayName}`}
                       value={u.role}
@@ -211,7 +211,7 @@ export function UsersTabSection({
                 )}
 
                 {canManageUsers && (
-                  <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-100">
+                  <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-100 dark:border-white/[0.06]">
                     <Button
                       type="button"
                       variant="outline"
@@ -238,7 +238,7 @@ export function UsersTabSection({
                         variant="ghost"
                         size="sm"
                         onClick={() => onRequestDelete(u)}
-                        className="text-red-600 hover:bg-red-50"
+                        className="text-red-600 dark:text-rose-400 hover:bg-red-50 dark:hover:bg-rose-500/15"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                         Hapus
@@ -256,7 +256,7 @@ export function UsersTabSection({
       <Card className="hidden md:block">
         <div className="erp-table-scroll max-h-[540px] overflow-auto">
           <table className="w-full text-left text-xs">
-            <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 border-b border-slate-200 shadow-[0_1px_0_0_rgba(226,232,240,1)]">
+            <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-white/[0.03] text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-white/[0.08] shadow-[0_1px_0_0_rgba(226,232,240,1)]">
               <tr>
                 {canManageUsers && (
                   <th className="py-3 pl-4 pr-2 w-10">
@@ -275,13 +275,13 @@ export function UsersTabSection({
                 {canManageUsers && <th className="sticky-action-col py-3 px-4 font-semibold text-right">Aksi</th>}
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
               {filteredUsers.map((u) => {
                 const isSelf = currentUser?.uid === u.uid;
                 return (
                   <tr
                     key={u.uid}
-                    className={selection.isSelected(u.uid) ? 'bg-[#EFF5FB]/70' : 'hover:bg-slate-50/70'}
+                    className={selection.isSelected(u.uid) ? 'bg-[#EFF5FB]/70 dark:bg-sky-500/10' : 'hover:bg-slate-50/70 dark:hover:bg-white/[0.04]'}
                   >
                     {canManageUsers && (
                       <td className="py-3 pl-4 pr-2">
@@ -295,17 +295,17 @@ export function UsersTabSection({
                       </td>
                     )}
                     <td className="py-3 px-4">
-                      <div className="font-medium text-slate-900">
+                      <div className="font-medium text-slate-900 dark:text-slate-100">
                         {u.displayName}
                         {isSelf && (
-                          <span className="ml-2 text-[10px] font-semibold text-[#1B5E99]">
+                          <span className="ml-2 text-[10px] font-semibold text-[#1B5E99] dark:text-sky-400">
                             (Akun Anda)
                           </span>
                         )}
                       </div>
-                      <div className="text-[11px] text-slate-500">{u.email}</div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">{u.email}</div>
                     </td>
-                    <td className="py-3 px-3 text-slate-600">{u.department || '-'}</td>
+                    <td className="py-3 px-3 text-slate-600 dark:text-slate-400">{u.department || '-'}</td>
                     <td className="py-3 px-3">
                       {canManageUsers ? (
                         <NativeSelect
@@ -377,7 +377,7 @@ export function UsersTabSection({
                             size="sm"
                             aria-label={`Hapus user ${u.displayName}`}
                             onClick={() => onRequestDelete(u)}
-                            className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                            className="text-red-600 dark:text-rose-400 hover:text-red-700 dark:hover:text-rose-300 hover:bg-red-50 dark:hover:bg-rose-500/15"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </Button>
@@ -502,7 +502,7 @@ export function UserFormDialog({
                 </NativeSelect>
               </div>
             </div>
-            <p className="text-[11px] text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-3.5 py-2.5">
+            <p className="text-[11px] text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-white/[0.08] rounded-lg px-3.5 py-2.5">
               {getRoleDescription(uRole)}
             </p>
             <div className="space-y-1.5">

@@ -60,7 +60,7 @@ export function WarehouseTransferForm({
       </CardHeader>
       <CardContent>
         {!canInventory ? (
-          <p className="text-sm text-amber-700">
+          <p className="text-sm text-amber-700 dark:text-amber-400">
             Hanya role Warehouse atau Direktur yang dapat melakukan mutasi gudang.
           </p>
         ) : (

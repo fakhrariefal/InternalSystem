@@ -56,14 +56,14 @@ export function GoodsIssueForm({
         <CardTitle>Goods Issue (Pengeluaran Barang Manual)</CardTitle>
         {canInventory && (
           <Button type="button" variant="outline" size="sm" onClick={onOpenScannerGi}>
-            <QrCode className="h-3.5 w-3.5 text-[#1B5E99]" />
+            <QrCode className="h-3.5 w-3.5 text-[#1B5E99] dark:text-sky-400" />
             Scan SKU Barang
           </Button>
         )}
       </CardHeader>
       <CardContent>
         {!canInventory ? (
-          <p className="text-sm text-amber-700">
+          <p className="text-sm text-amber-700 dark:text-amber-400">
             Hanya role Warehouse atau Direktur yang dapat melakukan Goods Issue.
           </p>
         ) : (

@@ -52,8 +52,8 @@ export function ConfirmClearDummyDialog({
             Tindakan ini hanya menghapus data bawaan/dummy sistem. Data produk, supplier, customer, atau gudang baru yang Anda buat sendiri tetap aman dan tidak terhapus.
           </DialogDescription>
         </DialogHeader>
-        <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700 space-y-1.5">
-          <div className="font-semibold text-slate-900">
+        <div className="rounded-lg border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-white/[0.03] p-3 text-xs text-slate-700 dark:text-slate-300 space-y-1.5">
+          <div className="font-semibold text-slate-900 dark:text-slate-100">
             Total data dummy yang akan dihapus: {dummyTargets.totalCount} entri
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1">
@@ -64,7 +64,7 @@ export function ConfirmClearDummyDialog({
             <div>Kategori: <span className="font-mono font-semibold">{dummyTargets.categoryIds.length}</span></div>
             <div>Satuan: <span className="font-mono font-semibold">{dummyTargets.uomIds.length}</span></div>
           </div>
-          <p className="text-[11px] text-slate-500 pt-1">
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 pt-1">
             Data dummy yang sudah dihapus tidak akan muncul kembali saat Anda login berikutnya.
           </p>
         </div>
@@ -118,7 +118,7 @@ export function ConfirmDeleteMasterDialog({
           <DialogDescription>{confirmDelete?.description}</DialogDescription>
         </DialogHeader>
         {confirmDelete && (
-          <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs font-medium text-slate-800">
+          <div className="rounded-lg border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-white/[0.03] p-3 text-xs font-medium text-slate-800 dark:text-slate-200">
             {confirmDelete.detail}
           </div>
         )}
@@ -275,15 +275,15 @@ export function MasterBulkCsvImportDialog({
             />
           </div>
 
-          <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs space-y-1">
-            <div className="font-semibold text-[#0B1B3A]">
+          <div className="rounded-lg border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-white/[0.03] p-3 text-xs space-y-1">
+            <div className="font-semibold text-[#0B1B3A] dark:text-slate-100">
               Pratinjau Import:{' '}
               {importKind === 'products'
                 ? `${importPreview.products.length} produk valid siap diimport`
                 : `${importPreview.suppliers.length} supplier valid siap diimport`}
             </div>
             {importPreview.errors.length > 0 && (
-              <ul className="list-disc pl-4 text-red-700 space-y-0.5 text-[11px]">
+              <ul className="list-disc pl-4 text-red-700 dark:text-rose-400 space-y-0.5 text-[11px]">
                 {importPreview.errors.slice(0, 4).map((err, i) => (
                   <li key={i}>{err}</li>
                 ))}

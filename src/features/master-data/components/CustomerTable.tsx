@@ -64,20 +64,20 @@ export function CustomerTable({
     <TabsContent value="customers" className="space-y-3">
       {isWarehouseFieldView ? (
         <>
-          <div className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-white/[0.08] rounded-xl p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
-              <span className="text-sm font-semibold text-[#0B1B3A] block">
+              <span className="text-sm font-semibold text-[#0B1B3A] dark:text-slate-100 block">
                 Alamat Pengiriman &amp; Kontak PIC Lapangan ({filteredCustomers.length})
               </span>
-              <p className="text-[11px] text-slate-600">
+              <p className="text-[11px] text-slate-600 dark:text-slate-400">
                 Akses Read-Only khusus Role Gudang / Operasional untuk pencetakan Surat Jalan.
               </p>
             </div>
             <StatusLabel status="Read-Only Surat Jalan" tone="info" />
           </div>
 
-          <div className="rounded-xl border border-[#BFD9EF] bg-[#EBF3FA]/60 p-3.5 text-xs text-[#0B1B3A] flex items-start gap-2.5">
-            <MapPin className="h-4 w-4 text-[#1B5E99] shrink-0 mt-0.5" />
+          <div className="rounded-xl border border-[#BFD9EF] dark:border-sky-400/25 bg-[#EBF3FA]/60 dark:bg-sky-500/12 p-3.5 text-xs text-[#0B1B3A] dark:text-slate-100 flex items-start gap-2.5">
+            <MapPin className="h-4 w-4 text-[#1B5E99] dark:text-sky-400 shrink-0 mt-0.5" />
             <div>
               Hanya menampilkan <strong>Alamat Kirim</strong> dan <strong>Kontak PIC Gudang/Lapangan</strong> untuk keperluan logistik &amp; Surat Jalan. Data NPWP, NIB, Credit Limit, dan histori tagihan dibatasi.
             </div>
@@ -93,17 +93,17 @@ export function CustomerTable({
                 <Card key={`m_wh_cus_${c.id}`}>
                   <CardContent className="p-4 space-y-2.5 text-xs">
                     <div>
-                      <div className="font-semibold text-[#0B1B3A] text-sm">{c.name}</div>
-                      <div className="text-[11px] font-mono text-slate-500">{c.code}</div>
+                      <div className="font-semibold text-[#0B1B3A] dark:text-slate-100 text-sm">{c.name}</div>
+                      <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">{c.code}</div>
                     </div>
-                    <div className="rounded-lg bg-[#F4F7FB] p-2.5 space-y-1 text-[11px]">
+                    <div className="rounded-lg bg-[#F4F7FB] dark:bg-white/[0.04] p-2.5 space-y-1 text-[11px]">
                       <div>
-                        <span className="text-slate-500 block font-medium">Alamat Pengiriman:</span>
-                        <span className="text-slate-800">{c.shippingAddress || c.address || '-'}</span>
+                        <span className="text-slate-500 dark:text-slate-400 block font-medium">Alamat Pengiriman:</span>
+                        <span className="text-slate-800 dark:text-slate-200">{c.shippingAddress || c.address || '-'}</span>
                       </div>
                       <div>
-                        <span className="text-slate-500 block font-medium">PIC Lapangan / Gudang:</span>
-                        <span className="font-semibold text-[#0B1B3A]">
+                        <span className="text-slate-500 dark:text-slate-400 block font-medium">PIC Lapangan / Gudang:</span>
+                        <span className="font-semibold text-[#0B1B3A] dark:text-slate-100">
                           {c.picWarehouseName || c.contactPerson || '-'}
                         </span>{' '}
                         · {c.picWarehousePhone || c.phone || '-'}
@@ -124,12 +124,12 @@ export function CustomerTable({
                             );
                           }}
                         >
-                          <Printer className="h-3.5 w-3.5 text-[#0B1B3A]" />
+                          <Printer className="h-3.5 w-3.5 text-[#0B1B3A] dark:text-slate-100" />
                           Cetak Preview ({latestSo.soNumber})
                         </Button>
                       </div>
                     ) : (
-                      <div className="text-[11px] text-slate-400 text-center py-1">
+                      <div className="text-[11px] text-slate-400 dark:text-slate-500 text-center py-1">
                         Belum ada Sales Order aktif untuk cetak Surat Jalan.
                       </div>
                     )}
@@ -143,7 +143,7 @@ export function CustomerTable({
           <Card className="hidden md:block">
             <div className="max-h-[500px] overflow-auto">
               <table className="w-full text-left text-xs">
-                <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 border-b border-slate-200 shadow-[0_1px_0_0_rgba(226,232,240,1)]">
+                <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-white/[0.03] text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-white/[0.08] shadow-[0_1px_0_0_rgba(226,232,240,1)]">
                   <tr>
                     <th className="py-3 px-4 font-semibold">Kode &amp; Buyer</th>
                     <th className="py-3 px-3 font-semibold">Alamat Pengiriman (Drop Point)</th>
@@ -151,10 +151,10 @@ export function CustomerTable({
                     <th className="py-3 px-4 font-semibold text-right">Cetak Surat Jalan</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
                   {filteredCustomers.length === 0 ? (
                     <tr>
-                      <td colSpan={4} className="py-8 text-center text-slate-500">
+                      <td colSpan={4} className="py-8 text-center text-slate-500 dark:text-slate-400">
                         Belum ada data buyer.
                       </td>
                     </tr>
@@ -164,19 +164,19 @@ export function CustomerTable({
                         salesOrders.find((so) => so.customerId === c.id && so.status !== 'Draft') ||
                         salesOrders.find((so) => so.customerId === c.id);
                       return (
-                        <tr key={`wh_cus_${c.id}`} className="hover:bg-slate-50/70">
+                        <tr key={`wh_cus_${c.id}`} className="hover:bg-slate-50/70 dark:hover:bg-white/[0.04]">
                           <td className="py-3 px-4">
-                            <div className="font-medium text-slate-900">{c.name}</div>
-                            <div className="text-[11px] font-mono text-slate-500">{c.code}</div>
+                            <div className="font-medium text-slate-900 dark:text-slate-100">{c.name}</div>
+                            <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">{c.code}</div>
                           </td>
-                          <td className="py-3 px-3 text-slate-700 max-w-md">
+                          <td className="py-3 px-3 text-slate-700 dark:text-slate-300 max-w-md">
                             {c.shippingAddress || c.address || '-'}
                           </td>
-                          <td className="py-3 px-3 text-slate-700">
-                            <div className="font-medium text-[#0B1B3A]">
+                          <td className="py-3 px-3 text-slate-700 dark:text-slate-300">
+                            <div className="font-medium text-[#0B1B3A] dark:text-slate-100">
                               {c.picWarehouseName || c.contactPerson || '-'}
                             </div>
-                            <div className="text-[11px] font-mono text-slate-500">
+                            <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
                               {c.picWarehousePhone || c.phone || '-'}
                             </div>
                           </td>
@@ -194,11 +194,11 @@ export function CustomerTable({
                                   );
                                 }}
                               >
-                                <Printer className="h-3.5 w-3.5 text-[#0B1B3A]" />
+                                <Printer className="h-3.5 w-3.5 text-[#0B1B3A] dark:text-slate-100" />
                                 Cetak Preview ({latestSo.soNumber})
                               </Button>
                             ) : (
-                              <span className="text-[11px] text-slate-400">Belum ada SO</span>
+                              <span className="text-[11px] text-slate-400 dark:text-slate-500">Belum ada SO</span>
                             )}
                           </td>
                         </tr>
@@ -212,12 +212,12 @@ export function CustomerTable({
         </>
       ) : (
         <>
-          <div className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-white/[0.08] rounded-xl p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <span className="text-sm font-semibold text-[#0B1B3A] block">
+              <span className="text-sm font-semibold text-[#0B1B3A] dark:text-slate-100 block">
                 Daftar Buyer / Klien B2B ({filteredCustomers.length})
               </span>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
                 {canApprovePartner
                   ? 'Sebagai Admin (Direktur), klik Approve & Limit untuk memverifikasi buyer tempo (TOP) dan mengisi Credit Limit.'
                   : 'Pengajuan Buyer skema TOP wajib mencantumkan nomor NIB & NPWP; Credit Limit diisi & disetujui oleh role Admin (Direktur).'}
@@ -282,8 +282,8 @@ export function CustomerTable({
 
           {/* Mobile Customers Select All + Bounded Scroll Cards */}
           {customers.length > 0 && (
-            <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs md:hidden">
-              <label className="inline-flex items-center gap-2 font-medium text-slate-700 cursor-pointer">
+            <div className="flex items-center justify-between rounded-lg border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-white/[0.03] px-3 py-2 text-xs md:hidden">
+              <label className="inline-flex items-center gap-2 font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
                 <SelectCheckbox
                   checked={selection.allVisibleSelected}
                   indeterminate={selection.someVisibleSelected}
@@ -293,7 +293,7 @@ export function CustomerTable({
                 <span>Pilih Semua ({customers.length})</span>
               </label>
               {selection.selectedCount > 0 && (
-                <span className="font-semibold text-[#1B5E99]">
+                <span className="font-semibold text-[#1B5E99] dark:text-sky-400">
                   {selection.selectedCount} dipilih
                 </span>
               )}
@@ -303,7 +303,7 @@ export function CustomerTable({
           <div className="space-y-3 md:hidden">
             {customers.length === 0 ? (
               <Card>
-                <CardContent className="py-8 text-center text-xs text-slate-500">
+                <CardContent className="py-8 text-center text-xs text-slate-500 dark:text-slate-400">
                   Belum ada data buyer.
                 </CardContent>
               </Card>
@@ -320,7 +320,7 @@ export function CustomerTable({
                 return (
                   <Card
                     key={`m_cus_${c.id}`}
-                    className={selection.isSelected(c.id) ? 'ring-2 ring-[#1B5E99]/40 bg-[#F4F8FD]' : ''}
+                    className={selection.isSelected(c.id) ? 'ring-2 ring-[#1B5E99]/40 bg-[#F4F8FD] dark:bg-white/[0.04]' : ''}
                   >
                     <CardContent className="p-4 space-y-2.5 text-xs">
                       <div className="flex items-start justify-between gap-2">
@@ -332,39 +332,39 @@ export function CustomerTable({
                             className="mt-0.5"
                           />
                           <div className="min-w-0">
-                            <div className="font-semibold text-[#0B1B3A] text-sm">{c.name}</div>
-                            <div className="text-[11px] font-mono text-slate-500">
+                            <div className="font-semibold text-[#0B1B3A] dark:text-slate-100 text-sm">{c.name}</div>
+                            <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
                               {c.code} · {c.taxStatus || 'PKP'} · {schemeLabel}
                             </div>
                           </div>
                         </div>
                         <StatusLabel status={vStatus} tone={getVerificationTone(vStatus)} />
                       </div>
-                      <div className="rounded-lg bg-[#F4F7FB] p-2.5 space-y-1 text-[11px]">
+                      <div className="rounded-lg bg-[#F4F7FB] dark:bg-white/[0.04] p-2.5 space-y-1 text-[11px]">
                         <div>
-                          <span className="text-slate-500">Purchasing:</span>{' '}
-                          <span className="font-medium text-slate-800">
+                          <span className="text-slate-500 dark:text-slate-400">Purchasing:</span>{' '}
+                          <span className="font-medium text-slate-800 dark:text-slate-200">
                             {c.picPurchasingName || c.contactPerson || '-'}
                           </span>{' '}
                           ({c.picPurchasingPhone || c.phone || '-'})
                         </div>
                         <div>
-                          <span className="text-slate-500">Gudang:</span>{' '}
+                          <span className="text-slate-500 dark:text-slate-400">Gudang:</span>{' '}
                           {c.picWarehouseName || '-'} ({c.picWarehousePhone || '-'})
                         </div>
                         <div>
-                          <span className="text-slate-500">Finance:</span>{' '}
+                          <span className="text-slate-500 dark:text-slate-400">Finance:</span>{' '}
                           {c.picFinanceName || '-'} ({c.picFinancePhone || '-'})
                         </div>
-                        <div className="text-slate-600 pt-0.5">
+                        <div className="text-slate-600 dark:text-slate-400 pt-0.5">
                           Alamat Kirim: {c.shippingAddress || c.address || '-'}
                         </div>
-                        <div className="font-mono text-slate-500">
+                        <div className="font-mono text-slate-500 dark:text-slate-400">
                           NIB: {c.nib || '-'} · NPWP: {c.npwp || '-'}
                         </div>
                         <div className="flex justify-between pt-1">
-                          <span className="text-slate-500">Credit Limit (Admin)</span>
-                          <span className="font-mono font-bold text-[#0B1B3A]">
+                          <span className="text-slate-500 dark:text-slate-400">Credit Limit (Admin)</span>
+                          <span className="font-mono font-bold text-[#0B1B3A] dark:text-slate-100">
                             {formatCurrency(c.creditLimit, 'IDR')}
                           </span>
                         </div>
@@ -390,7 +390,7 @@ export function CustomerTable({
                                 () => exportBuyerRegistrationPdf(c, settings)
                               )
                             }
-                            className="border-emerald-200 text-emerald-800 hover:bg-emerald-50"
+                            className="border-emerald-200 dark:border-emerald-500/25 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-500/15"
                           >
                             <Printer className="h-3.5 w-3.5" />
                             Cetak Preview
@@ -425,7 +425,7 @@ export function CustomerTable({
                             variant="ghost"
                             size="sm"
                             onClick={() => onRequestDelete(c)}
-                            className="text-red-600 hover:bg-red-50"
+                            className="text-red-600 dark:text-rose-400 hover:bg-red-50 dark:hover:bg-rose-500/15"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                             Hapus
@@ -453,7 +453,7 @@ export function CustomerTable({
           <Card className="hidden md:block">
             <div className="erp-table-scroll max-h-[540px] overflow-auto">
               <table className="w-full text-left text-xs">
-                <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 border-b border-slate-200 shadow-[0_1px_0_0_rgba(226,232,240,1)]">
+                <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-white/[0.03] text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-white/[0.08] shadow-[0_1px_0_0_rgba(226,232,240,1)]">
                   <tr>
                     <th className="py-3 pl-4 pr-2 w-10">
                       <SelectCheckbox
@@ -471,10 +471,10 @@ export function CustomerTable({
                     <th className="sticky-action-col py-3 px-4 font-semibold text-right">Aksi</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
                   {customers.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="py-8 text-center text-slate-500">
+                      <td colSpan={7} className="py-8 text-center text-slate-500 dark:text-slate-400">
                         Belum ada data buyer.
                       </td>
                     </tr>
@@ -491,7 +491,7 @@ export function CustomerTable({
                       return (
                         <tr
                           key={c.id}
-                          className={`align-top ${selection.isSelected(c.id) ? 'bg-[#EFF5FB]/70' : 'hover:bg-slate-50/70'}`}
+                          className={`align-top ${selection.isSelected(c.id) ? 'bg-[#EFF5FB]/70 dark:bg-sky-500/10' : 'hover:bg-slate-50/70 dark:hover:bg-white/[0.04]'}`}
                         >
                           <td className="py-3 pl-4 pr-2">
                             <SelectCheckbox
@@ -501,36 +501,36 @@ export function CustomerTable({
                             />
                           </td>
                           <td className="py-3 px-3 max-w-[260px]">
-                            <div className="font-medium text-slate-900">{c.name}</div>
-                            <div className="text-[11px] font-mono text-slate-500">
+                            <div className="font-medium text-slate-900 dark:text-slate-100">{c.name}</div>
+                            <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
                               {c.code} · {c.taxStatus || 'PKP'}
                             </div>
-                            <div className="text-[11px] text-slate-500 mt-1 line-clamp-2">
-                              <span className="font-medium text-slate-700">Kirim:</span>{' '}
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 line-clamp-2">
+                              <span className="font-medium text-slate-700 dark:text-slate-300">Kirim:</span>{' '}
                               {c.shippingAddress || c.address || '-'}
                             </div>
                           </td>
-                          <td className="py-3 px-3 text-slate-600 space-y-0.5 text-[11px]">
+                          <td className="py-3 px-3 text-slate-600 dark:text-slate-400 space-y-0.5 text-[11px]">
                             <div>
-                              <span className="font-semibold text-slate-800">Purch:</span>{' '}
+                              <span className="font-semibold text-slate-800 dark:text-slate-200">Purch:</span>{' '}
                               {c.picPurchasingName || c.contactPerson || '-'} · {c.picPurchasingPhone || c.phone || '-'}
                             </div>
                             <div>
-                              <span className="font-semibold text-slate-800">Gudang:</span>{' '}
+                              <span className="font-semibold text-slate-800 dark:text-slate-200">Gudang:</span>{' '}
                               {c.picWarehouseName || '-'} · {c.picWarehousePhone || '-'}
                             </div>
                             <div>
-                              <span className="font-semibold text-slate-800">Finance:</span>{' '}
+                              <span className="font-semibold text-slate-800 dark:text-slate-200">Finance:</span>{' '}
                               {c.picFinanceName || '-'} · {c.picFinancePhone || '-'}
                             </div>
                           </td>
-                          <td className="py-3 px-3 text-[11px] text-slate-600 space-y-1">
+                          <td className="py-3 px-3 text-[11px] text-slate-600 dark:text-slate-400 space-y-1">
                             <div className="font-mono">NPWP: {c.npwp || '-'}</div>
-                            <div className="font-mono text-slate-500">NIB: {c.nib || '-'}</div>
+                            <div className="font-mono text-slate-500 dark:text-slate-400">NIB: {c.nib || '-'}</div>
                           </td>
                           <td className="py-3 px-3 text-right">
-                            <div className="font-semibold text-[#0B1B3A]">{schemeLabel}</div>
-                            <div className="text-[11px] font-mono tabular-nums font-bold text-slate-800 mt-0.5">
+                            <div className="font-semibold text-[#0B1B3A] dark:text-slate-100">{schemeLabel}</div>
+                            <div className="text-[11px] font-mono tabular-nums font-bold text-slate-800 dark:text-slate-200 mt-0.5">
                               {c.creditLimit > 0
                                 ? formatCurrency(c.creditLimit, 'IDR')
                                 : isBuyerTopScheme(c)
@@ -563,7 +563,7 @@ export function CustomerTable({
                                   )
                                 }
                                 aria-label={`Cetak bukti registrasi buyer ${c.name}`}
-                                className="border-emerald-200 text-emerald-800 hover:bg-emerald-50"
+                                className="border-emerald-200 dark:border-emerald-500/25 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-500/15"
                               >
                                 <Printer className="h-3.5 w-3.5" />
                                 Cetak Preview
@@ -599,7 +599,7 @@ export function CustomerTable({
                                 size="sm"
                                 aria-label={`Hapus customer ${c.name}`}
                                 onClick={() => onRequestDelete(c)}
-                                className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                                className="text-red-600 dark:text-rose-400 hover:text-red-700 dark:hover:text-rose-300 hover:bg-red-50 dark:hover:bg-rose-500/15"
                               >
                                 <Trash2 className="h-3.5 w-3.5" />
                               </Button>

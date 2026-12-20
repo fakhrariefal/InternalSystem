@@ -95,49 +95,49 @@ export function InventoryBatchTable({
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <Card className="border-red-200 bg-red-50/40">
+        <Card className="border-red-200 dark:border-rose-500/25 bg-red-50/40">
           <CardContent className="p-4 flex items-center justify-between gap-2">
             <div>
-              <div className="text-[11px] font-semibold text-red-700">Batch Kedaluwarsa</div>
-              <div className="text-xl font-bold font-mono tabular-nums text-red-800">
+              <div className="text-[11px] font-semibold text-red-700 dark:text-rose-400">Batch Kedaluwarsa</div>
+              <div className="text-xl font-bold font-mono tabular-nums text-red-800 dark:text-rose-300">
                 {batchAlerts.expired.length}
               </div>
             </div>
-            <ShieldAlert className="h-5 w-5 text-red-600 shrink-0" />
+            <ShieldAlert className="h-5 w-5 text-red-600 dark:text-rose-400 shrink-0" />
           </CardContent>
         </Card>
-        <Card className="border-amber-200 bg-amber-50/40">
+        <Card className="border-amber-200 dark:border-amber-500/25 bg-amber-50/40">
           <CardContent className="p-4 flex items-center justify-between gap-2">
             <div>
-              <div className="text-[11px] font-semibold text-amber-800">Expired ≤ 60 Hari</div>
-              <div className="text-xl font-bold font-mono tabular-nums text-amber-900">
+              <div className="text-[11px] font-semibold text-amber-800 dark:text-amber-300">Expired ≤ 60 Hari</div>
+              <div className="text-xl font-bold font-mono tabular-nums text-amber-900 dark:text-amber-200">
                 {batchAlerts.expiringSoon.length}
               </div>
             </div>
-            <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0" />
+            <AlertTriangle className="h-5 w-5 text-amber-600 dark:text-amber-400 shrink-0" />
           </CardContent>
         </Card>
-        <Card className="border-[#BFD9EF] bg-[#EBF3FA]/50">
+        <Card className="border-[#BFD9EF] dark:border-sky-400/25 bg-[#EBF3FA]/50 dark:bg-sky-500/10">
           <CardContent className="p-4 flex items-center justify-between gap-2">
             <div>
-              <div className="text-[11px] font-semibold text-[#154C7E]">
+              <div className="text-[11px] font-semibold text-[#154C7E] dark:text-sky-300">
                 Garansi Berakhir ≤ 60 Hari
               </div>
-              <div className="text-xl font-bold font-mono tabular-nums text-[#0B1B3A]">
+              <div className="text-xl font-bold font-mono tabular-nums text-[#0B1B3A] dark:text-slate-100">
                 {batchAlerts.warrantyExpiringSoon.length}
               </div>
             </div>
-            <ClipboardCheck className="h-5 w-5 text-[#1B5E99] shrink-0" />
+            <ClipboardCheck className="h-5 w-5 text-[#1B5E99] dark:text-sky-400 shrink-0" />
           </CardContent>
         </Card>
       </div>
 
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white border border-slate-200 rounded-xl p-3.5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white dark:bg-[#111827] border border-slate-200 dark:border-white/[0.08] rounded-xl p-3.5">
         <div>
-          <div className="text-sm font-semibold text-[#0B1B3A]">
+          <div className="text-sm font-semibold text-[#0B1B3A] dark:text-slate-100">
             Pelacakan Batch, Nomor Seri &amp; Masa Garansi / Kedaluwarsa (FEFO)
           </div>
-          <div className="text-xs text-slate-500">
+          <div className="text-xs text-slate-500 dark:text-slate-400">
             Pantau masa garansi produk IT dan tanggal kedaluwarsa material Packaging / Safety / MRO.
           </div>
         </div>
@@ -157,7 +157,7 @@ export function InventoryBatchTable({
 
       {inventoryBatches.length > 0 && (
         <div className="flex items-center justify-between gap-2 md:hidden px-1">
-          <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+          <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
             <SelectCheckbox
               checked={batchSelection.allVisibleSelected}
               indeterminate={batchSelection.someVisibleSelected}
@@ -204,7 +204,7 @@ export function InventoryBatchTable({
       <div className="space-y-3 md:hidden max-h-[540px] overflow-y-auto pr-1">
         {pagedBatches.items.length === 0 ? (
           <Card>
-            <CardContent className="py-8 text-center text-xs text-slate-500">
+            <CardContent className="py-8 text-center text-xs text-slate-500 dark:text-slate-400">
               Belum ada catatan batch atau nomor seri.
             </CardContent>
           </Card>
@@ -215,7 +215,7 @@ export function InventoryBatchTable({
             return (
               <Card
                 key={`m_bat_${bat.id}`}
-                className={batchSelection.isSelected(bat.id) ? 'border-[#1B5E99] bg-[#F4F8FC]' : ''}
+                className={batchSelection.isSelected(bat.id) ? 'border-[#1B5E99] bg-[#F4F8FC] dark:bg-white/[0.04]' : ''}
               >
                 <CardContent className="p-4 space-y-2.5 text-xs">
                   <div className="flex items-start justify-between gap-2">
@@ -227,11 +227,11 @@ export function InventoryBatchTable({
                         className="mt-0.5"
                       />
                       <div className="min-w-0">
-                        <div className="font-mono font-bold text-[#0B1B3A]">
+                        <div className="font-mono font-bold text-[#0B1B3A] dark:text-slate-100">
                           Batch: {bat.batchNumber}
                         </div>
                         {bat.serialNumber && (
-                          <div className="font-mono text-[11px] text-[#1B5E99]">
+                          <div className="font-mono text-[11px] text-[#1B5E99] dark:text-sky-400">
                             SN: {bat.serialNumber}
                           </div>
                         )}
@@ -251,29 +251,29 @@ export function InventoryBatchTable({
                     />
                   </div>
                   <div>
-                    <div className="font-semibold text-[#0B1B3A]">
+                    <div className="font-semibold text-[#0B1B3A] dark:text-slate-100">
                       {bat.productName || bat.productId}
                     </div>
-                    <div className="text-[11px] font-mono text-slate-500">
+                    <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
                       {bat.productSku || '-'} · {bat.warehouseName || bat.warehouseId}
                     </div>
                   </div>
-                  <div className="grid grid-cols-3 gap-2 rounded-lg bg-[#F4F7FB] p-2.5 text-[11px]">
+                  <div className="grid grid-cols-3 gap-2 rounded-lg bg-[#F4F7FB] dark:bg-white/[0.04] p-2.5 text-[11px]">
                     <div>
-                      <span className="text-slate-500 block">Qty</span>
-                      <span className="font-mono font-bold text-[#0B1B3A]">{bat.qty}</span>
+                      <span className="text-slate-500 dark:text-slate-400 block">Qty</span>
+                      <span className="font-mono font-bold text-[#0B1B3A] dark:text-slate-100">{bat.qty}</span>
                     </div>
                     <div>
-                      <span className="text-slate-500 block">Expired</span>
+                      <span className="text-slate-500 dark:text-slate-400 block">Expired</span>
                       <span className="font-mono">{bat.expiryDate || '-'}</span>
                     </div>
                     <div className="text-right">
-                      <span className="text-slate-500 block">Garansi</span>
+                      <span className="text-slate-500 dark:text-slate-400 block">Garansi</span>
                       <span className="font-mono">{bat.warrantyUntil || '-'}</span>
                     </div>
                   </div>
                   {(canInventory || canDeleteBatch) && (
-                    <div className="flex items-center justify-end gap-2 pt-1 border-t border-slate-100">
+                    <div className="flex items-center justify-end gap-2 pt-1 border-t border-slate-100 dark:border-white/[0.06]">
                       {canInventory && (
                         <Button
                           type="button"
@@ -300,7 +300,7 @@ export function InventoryBatchTable({
                               },
                             })
                           }
-                          className="text-red-600 hover:bg-red-50"
+                          className="text-red-600 dark:text-rose-400 hover:bg-red-50 dark:hover:bg-rose-500/15"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                           Hapus
@@ -332,7 +332,7 @@ export function InventoryBatchTable({
       <Card className="hidden md:block">
         <div className="max-h-[500px] overflow-auto erp-table-scroll">
           <table className="w-full text-left text-xs">
-            <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 border-b border-slate-200">
+            <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-white/[0.03] text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-white/[0.08]">
               <tr>
                 <th className="py-3 pl-4 pr-2 w-10">
                   <SelectCheckbox
@@ -352,10 +352,10 @@ export function InventoryBatchTable({
                 <th className="py-3 px-4 font-semibold text-right sticky-action-col">Aksi</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
               {pagedBatches.items.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="py-8 text-center text-slate-500">
+                  <td colSpan={9} className="py-8 text-center text-slate-500 dark:text-slate-400">
                     Belum ada data batch atau nomor seri.
                   </td>
                 </tr>
@@ -367,7 +367,7 @@ export function InventoryBatchTable({
                     <tr
                       key={bat.id}
                       className={
-                        batchSelection.isSelected(bat.id) ? 'bg-[#F0F6FC]' : 'hover:bg-slate-50/70'
+                        batchSelection.isSelected(bat.id) ? 'bg-[#F0F6FC] dark:bg-sky-500/10' : 'hover:bg-slate-50/70 dark:hover:bg-white/[0.04]'
                       }
                     >
                       <td className="py-2.5 pl-4 pr-2">
@@ -378,33 +378,33 @@ export function InventoryBatchTable({
                         />
                       </td>
                       <td className="py-2.5 px-4">
-                        <div className="font-mono font-semibold text-[#0B1B3A]">
+                        <div className="font-mono font-semibold text-[#0B1B3A] dark:text-slate-100">
                           {bat.batchNumber}
                         </div>
                         {bat.serialNumber && (
-                          <div className="font-mono text-[11px] text-[#1B5E99]">
+                          <div className="font-mono text-[11px] text-[#1B5E99] dark:text-sky-400">
                             SN: {bat.serialNumber}
                           </div>
                         )}
                       </td>
                       <td className="py-2.5 px-3">
-                        <div className="font-medium text-slate-900">
+                        <div className="font-medium text-slate-900 dark:text-slate-100">
                           {bat.productName || bat.productId}
                         </div>
-                        <div className="font-mono text-[11px] text-slate-500">
+                        <div className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
                           {bat.productSku || '-'}
                         </div>
                       </td>
-                      <td className="py-2.5 px-3 text-slate-600">
+                      <td className="py-2.5 px-3 text-slate-600 dark:text-slate-400">
                         {bat.warehouseName || bat.warehouseId}
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono tabular-nums font-semibold">
                         {bat.qty}
                       </td>
-                      <td className="py-2.5 px-3 font-mono tabular-nums text-slate-600">
+                      <td className="py-2.5 px-3 font-mono tabular-nums text-slate-600 dark:text-slate-400">
                         {bat.expiryDate || '-'}
                       </td>
-                      <td className="py-2.5 px-3 font-mono tabular-nums text-slate-600">
+                      <td className="py-2.5 px-3 font-mono tabular-nums text-slate-600 dark:text-slate-400">
                         {bat.warrantyUntil || '-'}
                       </td>
                       <td className="py-2.5 px-3">
@@ -449,7 +449,7 @@ export function InventoryBatchTable({
                                 },
                               })
                             }
-                            className="text-red-600 hover:bg-red-50"
+                            className="text-red-600 dark:text-rose-400 hover:bg-red-50 dark:hover:bg-rose-500/15"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </Button>
@@ -616,7 +616,7 @@ export function InventoryBatchTable({
                   />
                 </div>
               </div>
-              <div className="border-t border-slate-100 pt-4 space-y-1.5">
+              <div className="border-t border-slate-100 dark:border-white/[0.06] pt-4 space-y-1.5">
                 <Label htmlFor="bat-notes">Catatan Kondisi / Lokasi Rak</Label>
                 <Textarea
                   id="bat-notes"

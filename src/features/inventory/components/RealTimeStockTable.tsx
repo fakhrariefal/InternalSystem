@@ -128,7 +128,7 @@ export function RealTimeStockTable({
       label: 'Semua',
       count: quickCounts.all,
       dotClass: 'bg-slate-400',
-      activeClass: 'border-[#0B1B3A] bg-[#0B1B3A] text-white',
+      activeClass: 'border-[#0B1B3A] bg-[#0B1B3A] dark:border-sky-500 dark:bg-sky-500 text-white',
     },
     {
       key: 'READY',
@@ -174,14 +174,14 @@ export function RealTimeStockTable({
 
   return (
     <div className="space-y-3">
-      <div className="bg-white border border-slate-200 rounded-xl p-3.5 space-y-3">
+      <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-white/[0.08] rounded-xl p-3.5 space-y-3">
         {/* Header & Utility Actions */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
           <div className="space-y-0.5">
-            <span className="text-sm font-semibold text-[#0B1B3A] block">
+            <span className="text-sm font-semibold text-[#0B1B3A] dark:text-slate-100 block">
               Posisi Stok Multi-Gudang &amp; ATP ({filteredStockProducts.length} dari {quickCounts.all} SKU Fisik)
             </span>
-            <span className="text-[11px] text-slate-500 block">
+            <span className="text-[11px] text-slate-500 dark:text-slate-400 block">
               Memisahkan stok fisik (On Hand), unit yang sudah dipesan SO aktif (Reserved), dan stok
               siap jual (ATP).
             </span>
@@ -189,12 +189,12 @@ export function RealTimeStockTable({
           <div className="flex flex-wrap items-center gap-2">
             {hasActiveFilters && (
               <Button type="button" variant="outline" size="sm" onClick={onResetFilters}>
-                <RotateCcw className="h-3.5 w-3.5 text-slate-500" />
+                <RotateCcw className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
                 Reset Filter
               </Button>
             )}
             <Button type="button" variant="outline" size="sm" onClick={onOpenScannerLookup}>
-              <QrCode className="h-3.5 w-3.5 text-[#1B5E99]" />
+              <QrCode className="h-3.5 w-3.5 text-[#1B5E99] dark:text-sky-400" />
               Scan Barcode / QR
             </Button>
             <DensityToggleButton />
@@ -219,21 +219,21 @@ export function RealTimeStockTable({
                   'inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer',
                   active
                     ? tab.activeClass
-                    : 'border-slate-200 bg-slate-50/70 text-slate-700 hover:bg-slate-100'
+                    : 'border-slate-200 dark:border-white/[0.08] bg-slate-50/70 dark:bg-white/[0.03] text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.08]'
                 )}
               >
                 <span
                   aria-hidden="true"
                   className={cn(
                     'h-2 w-2 rounded-full shrink-0',
-                    active ? 'bg-white' : tab.dotClass
+                    active ? 'bg-white dark:bg-[#111827]' : tab.dotClass
                   )}
                 />
                 <span>{tab.label}</span>
                 <span
                   className={cn(
                     'font-mono text-[11px] font-semibold tabular-nums rounded px-1 py-0.2',
-                    active ? 'bg-white/20 text-white' : 'bg-white text-slate-600'
+                    active ? 'bg-white/20 text-white' : 'bg-white dark:bg-[#111827] text-slate-600 dark:text-slate-400'
                   )}
                 >
                   {tab.count}
@@ -246,7 +246,7 @@ export function RealTimeStockTable({
         {/* Search, Warehouse, Category, Brand & Sort Toolbar */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[minmax(220px,1.5fr)_minmax(160px,1fr)_minmax(145px,1fr)_minmax(140px,0.9fr)_minmax(150px,1fr)] gap-2 items-center">
           <div className="relative sm:col-span-2 lg:col-span-1">
-            <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="h-3.5 w-3.5 text-slate-400 dark:text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <Input
               aria-label="Cari SKU, nama produk, brand, atau kategori"
               placeholder="Cari SKU, nama, brand, kategori..."
@@ -259,7 +259,7 @@ export function RealTimeStockTable({
                 type="button"
                 aria-label="Hapus kata kunci pencarian"
                 onClick={() => setSkuSearch('')}
-                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 dark:text-slate-500 hover:bg-slate-100 dark:hover:bg-white/[0.08] hover:text-slate-700 dark:hover:text-slate-200"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -332,13 +332,13 @@ export function RealTimeStockTable({
         </div>
 
         {selectedWh !== 'ALL' && (
-          <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
-            <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+          <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100 dark:border-white/[0.06]">
+            <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
               <input
                 type="checkbox"
                 checked={onlyInSelectedWh}
                 onChange={(e) => setOnlyInSelectedWh(e.target.checked)}
-                className="h-4 w-4 rounded border-slate-300 text-[#1B5E99] focus:ring-[#1B5E99]"
+                className="h-4 w-4 rounded border-slate-300 dark:border-white/[0.14] text-[#1B5E99] dark:text-sky-400 focus:ring-[#1B5E99]"
               />
               <span>Hanya tampilkan barang yang tersedia (&gt; 0) di gudang ini</span>
             </label>
@@ -348,7 +348,7 @@ export function RealTimeStockTable({
 
       {filteredStockProducts.length > 0 && (
         <div className="flex items-center justify-between gap-2 md:hidden px-1">
-          <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+          <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
             <SelectCheckbox
               checked={stockSelection.allVisibleSelected}
               indeterminate={stockSelection.someVisibleSelected}
@@ -375,7 +375,7 @@ export function RealTimeStockTable({
           {
             id: 'export-stock-xlsx',
             label: 'Export Terpilih Excel',
-            icon: <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-700" />,
+            icon: <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />,
             variant: 'outline',
             onClick: () => onExportSelectedStock('excel'),
           },
@@ -415,7 +415,7 @@ export function RealTimeStockTable({
               return (
                 <Card
                   key={`m_stk_${p.id}`}
-                  className={stockSelection.isSelected(p.id) ? 'border-[#1B5E99] bg-[#F4F8FC]' : ''}
+                  className={stockSelection.isSelected(p.id) ? 'border-[#1B5E99] bg-[#F4F8FC] dark:bg-white/[0.04]' : ''}
                 >
                   <CardContent className="p-4 space-y-3 text-xs">
                     <div className="flex items-start justify-between gap-2">
@@ -430,7 +430,7 @@ export function RealTimeStockTable({
                           type="button"
                           onClick={() => onOpenDetailDrawer({ entityType: 'product', id: p.id })}
                           aria-label={`Buka detail ${p.name}`}
-                          className="h-11 w-11 rounded-lg shrink-0 overflow-hidden border border-slate-200 bg-[#F8FAFC] flex items-center justify-center group/mthumb hover:border-[#1B5E99] cursor-pointer"
+                          className="h-11 w-11 rounded-lg shrink-0 overflow-hidden border border-slate-200 dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-white/[0.03] flex items-center justify-center group/mthumb hover:border-[#1B5E99] cursor-pointer"
                         >
                           {p.imageUrl || p.galleryImages?.[0] ? (
                             <img
@@ -452,10 +452,10 @@ export function RealTimeStockTable({
                               p.imageUrl || p.galleryImages?.[0] ? 'hidden' : 'flex'
                             )}
                           >
-                            <span className="text-[10px] font-bold text-[#1B5E99] tracking-tight">
+                            <span className="text-[10px] font-bold text-[#1B5E99] dark:text-sky-400 tracking-tight">
                               {getCatalogMonogram(p.name)}
                             </span>
-                            <span className="text-[8px] font-mono text-slate-400">
+                            <span className="text-[8px] font-mono text-slate-400 dark:text-slate-500">
                               {p.uomCode}
                             </span>
                           </div>
@@ -464,11 +464,11 @@ export function RealTimeStockTable({
                           <button
                             type="button"
                             onClick={() => onOpenDetailDrawer({ entityType: 'product', id: p.id })}
-                            className="font-semibold text-[#0B1B3A] text-left hover:text-[#1B5E99] hover:underline cursor-pointer block truncate max-w-[190px] sm:max-w-[260px]"
+                            className="font-semibold text-[#0B1B3A] dark:text-slate-100 text-left hover:text-[#1B5E99] dark:hover:text-sky-300 hover:underline cursor-pointer block truncate max-w-[190px] sm:max-w-[260px]"
                           >
                             {p.name}
                           </button>
-                          <div className="text-[11px] font-mono text-slate-500">
+                          <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
                             {p.sku} · {p.uomCode}
                             {p.brand ? ` · ${p.brand}` : ''}
                           </div>
@@ -488,41 +488,41 @@ export function RealTimeStockTable({
                       />
                     </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 rounded-lg bg-[#F4F7FB] p-2.5">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 rounded-lg bg-[#F4F7FB] dark:bg-white/[0.04] p-2.5">
                       {visibleWarehouses.map((w) => (
                         <div key={w.id}>
-                          <span className="text-[10px] text-slate-500 block">{w.code}</span>
-                          <span className="font-mono font-semibold text-[#0B1B3A] tabular-nums">
+                          <span className="text-[10px] text-slate-500 dark:text-slate-400 block">{w.code}</span>
+                          <span className="font-mono font-semibold text-[#0B1B3A] dark:text-slate-100 tabular-nums">
                             {p.warehouseStocks[w.id] ?? 0}
                           </span>
                         </div>
                       ))}
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2 rounded-lg border border-slate-200 bg-white p-2 text-[11px]">
+                    <div className="grid grid-cols-3 gap-2 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#111827] p-2 text-[11px]">
                       <div>
-                        <span className="text-slate-500 block">On Hand</span>
+                        <span className="text-slate-500 dark:text-slate-400 block">On Hand</span>
                         <span className="font-mono font-semibold tabular-nums">{total}</span>
                       </div>
                       <div>
-                        <span className="text-slate-500 block">Direservasi SO</span>
-                        <span className="font-mono font-semibold text-amber-700 tabular-nums">
+                        <span className="text-slate-500 dark:text-slate-400 block">Direservasi SO</span>
+                        <span className="font-mono font-semibold text-amber-700 dark:text-amber-400 tabular-nums">
                           {reserved}
                         </span>
                       </div>
                       <div className="text-right">
-                        <span className="text-slate-500 block">Tersedia (ATP)</span>
-                        <span className="font-mono font-bold text-emerald-700 tabular-nums">
+                        <span className="text-slate-500 dark:text-slate-400 block">Tersedia (ATP)</span>
+                        <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
                           {atp} {p.uomCode}
                         </span>
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] pt-1 border-t border-slate-100">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] pt-1 border-t border-slate-100 dark:border-white/[0.06]">
                       <div className="space-y-0.5">
-                        <span className="text-slate-500 block">
+                        <span className="text-slate-500 dark:text-slate-400 block">
                           HPP/Unit:{' '}
-                          <span className="font-mono font-semibold text-[#0B1B3A]">
+                          <span className="font-mono font-semibold text-[#0B1B3A] dark:text-slate-100">
                             {formatCurrency(
                               p.movingAvgCostIdr ??
                                 convertToIdr(
@@ -534,7 +534,7 @@ export function RealTimeStockTable({
                             )}
                           </span>
                         </span>
-                        <span className="text-[10px] text-slate-400">
+                        <span className="text-[10px] text-slate-400 dark:text-slate-500">
                           {(p.valuationMethod || 'MOVING_AVERAGE') === 'FIFO' ? 'FIFO' : 'Moving Avg'}{' '}
                           ·{' '}
                           {isIndent ? (
@@ -592,7 +592,7 @@ export function RealTimeStockTable({
           <Card className="hidden md:block">
             <div className="max-h-[500px] overflow-auto erp-table-scroll">
               <table className="w-full text-left text-xs">
-                <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 border-b border-slate-200">
+                <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-white/[0.03] text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-white/[0.08]">
                   <tr>
                     <th className="py-3 pl-4 pr-2 w-10">
                       <SelectCheckbox
@@ -606,13 +606,13 @@ export function RealTimeStockTable({
                       <button
                         type="button"
                         onClick={handleHeaderNameSort}
-                        className="inline-flex items-center gap-1 font-semibold hover:text-[#1B5E99] cursor-pointer"
+                        className="inline-flex items-center gap-1 font-semibold hover:text-[#1B5E99] dark:hover:text-sky-300 cursor-pointer"
                       >
                         <span>SKU &amp; Produk</span>
                         {sortBy === 'NAME_ASC' ? (
-                          <ArrowUp className="h-3 w-3 text-[#1B5E99]" />
+                          <ArrowUp className="h-3 w-3 text-[#1B5E99] dark:text-sky-400" />
                         ) : (
-                          <ArrowUpDown className="h-3 w-3 text-slate-400" />
+                          <ArrowUpDown className="h-3 w-3 text-slate-400 dark:text-slate-500" />
                         )}
                       </button>
                     </th>
@@ -625,13 +625,13 @@ export function RealTimeStockTable({
                       <button
                         type="button"
                         onClick={handleHeaderOnHandSort}
-                        className="inline-flex items-center justify-end gap-1 font-semibold hover:text-[#1B5E99] cursor-pointer ml-auto"
+                        className="inline-flex items-center justify-end gap-1 font-semibold hover:text-[#1B5E99] dark:hover:text-sky-300 cursor-pointer ml-auto"
                       >
                         <span>On Hand</span>
                         {sortBy === 'ON_HAND_DESC' ? (
-                          <ArrowDown className="h-3 w-3 text-[#1B5E99]" />
+                          <ArrowDown className="h-3 w-3 text-[#1B5E99] dark:text-sky-400" />
                         ) : (
-                          <ArrowUpDown className="h-3 w-3 text-slate-400" />
+                          <ArrowUpDown className="h-3 w-3 text-slate-400 dark:text-slate-500" />
                         )}
                       </button>
                     </th>
@@ -640,15 +640,15 @@ export function RealTimeStockTable({
                       <button
                         type="button"
                         onClick={handleHeaderAtpSort}
-                        className="inline-flex items-center justify-end gap-1 font-semibold hover:text-[#1B5E99] cursor-pointer ml-auto"
+                        className="inline-flex items-center justify-end gap-1 font-semibold hover:text-[#1B5E99] dark:hover:text-sky-300 cursor-pointer ml-auto"
                       >
                         <span>ATP Tersedia</span>
                         {sortBy === 'ATP_DESC' ? (
-                          <ArrowDown className="h-3 w-3 text-[#1B5E99]" />
+                          <ArrowDown className="h-3 w-3 text-[#1B5E99] dark:text-sky-400" />
                         ) : sortBy === 'ATP_ASC' ? (
-                          <ArrowUp className="h-3 w-3 text-[#1B5E99]" />
+                          <ArrowUp className="h-3 w-3 text-[#1B5E99] dark:text-sky-400" />
                         ) : (
-                          <ArrowUpDown className="h-3 w-3 text-slate-400" />
+                          <ArrowUpDown className="h-3 w-3 text-slate-400 dark:text-slate-500" />
                         )}
                       </button>
                     </th>
@@ -658,7 +658,7 @@ export function RealTimeStockTable({
                     <th className="py-3 px-4 font-semibold text-right sticky-action-col">Aksi</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
                   {pagedStock.items.map((p) => {
                     const total =
                       selectedWh === 'ALL'
@@ -679,7 +679,7 @@ export function RealTimeStockTable({
                       <tr
                         key={p.id}
                         className={
-                          stockSelection.isSelected(p.id) ? 'bg-[#F0F6FC]' : 'hover:bg-slate-50/70'
+                          stockSelection.isSelected(p.id) ? 'bg-[#F0F6FC] dark:bg-sky-500/10' : 'hover:bg-slate-50/70 dark:hover:bg-white/[0.04]'
                         }
                       >
                         <td className="py-2.5 pl-4 pr-2">
@@ -695,7 +695,7 @@ export function RealTimeStockTable({
                               type="button"
                               onClick={() => onOpenDetailDrawer({ entityType: 'product', id: p.id })}
                               aria-label={`Buka detail ${p.name}`}
-                              className="relative h-10 w-10 sm:h-11 sm:w-11 rounded-lg shrink-0 overflow-hidden border border-slate-200 bg-[#F8FAFC] flex items-center justify-center group/thumb hover:border-[#1B5E99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B5E99] cursor-pointer"
+                              className="relative h-10 w-10 sm:h-11 sm:w-11 rounded-lg shrink-0 overflow-hidden border border-slate-200 dark:border-white/[0.08] bg-[#F8FAFC] dark:bg-white/[0.03] flex items-center justify-center group/thumb hover:border-[#1B5E99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B5E99] cursor-pointer"
                             >
                               {p.imageUrl || p.galleryImages?.[0] ? (
                                 <img
@@ -717,10 +717,10 @@ export function RealTimeStockTable({
                                   p.imageUrl || p.galleryImages?.[0] ? 'hidden' : 'flex'
                                 )}
                               >
-                                <span className="text-[10px] font-bold text-[#1B5E99] tracking-tight">
+                                <span className="text-[10px] font-bold text-[#1B5E99] dark:text-sky-400 tracking-tight">
                                   {getCatalogMonogram(p.name)}
                                 </span>
-                                <span className="text-[8px] font-mono text-slate-400">
+                                <span className="text-[8px] font-mono text-slate-400 dark:text-slate-500">
                                   {p.uomCode}
                                 </span>
                               </div>
@@ -729,22 +729,22 @@ export function RealTimeStockTable({
                               <button
                                 type="button"
                                 onClick={() => onOpenDetailDrawer({ entityType: 'product', id: p.id })}
-                                className="font-medium text-slate-900 hover:text-[#1B5E99] hover:underline text-left block truncate max-w-[280px] lg:max-w-[340px] cursor-pointer"
+                                className="font-medium text-slate-900 dark:text-slate-100 hover:text-[#1B5E99] dark:hover:text-sky-300 hover:underline text-left block truncate max-w-[280px] lg:max-w-[340px] cursor-pointer"
                               >
                                 {p.name}
                               </button>
-                              <div className="text-[11px] font-mono text-slate-500 flex items-center gap-1.5 flex-wrap">
+                              <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 flex items-center gap-1.5 flex-wrap">
                                 <span>{p.sku}</span>
                                 <span>·</span>
                                 <span>{p.uomCode}</span>
                                 {p.brand && (
                                   <>
                                     <span>·</span>
-                                    <span className="text-slate-700 font-sans">{p.brand}</span>
+                                    <span className="text-slate-700 dark:text-slate-300 font-sans">{p.brand}</span>
                                   </>
                                 )}
                                 <span>·</span>
-                                <span className="text-[#154C7E] font-semibold">
+                                <span className="text-[#154C7E] dark:text-sky-300 font-semibold">
                                   {(p.valuationMethod || 'MOVING_AVERAGE') === 'FIFO' ? 'FIFO' : 'AVG'}
                                 </span>
                               </div>
@@ -759,23 +759,23 @@ export function RealTimeStockTable({
                         <td className="py-2.5 px-3 text-right font-mono tabular-nums font-semibold">
                           {total}
                         </td>
-                        <td className="py-2.5 px-3 text-right font-mono tabular-nums text-amber-700">
+                        <td className="py-2.5 px-3 text-right font-mono tabular-nums text-amber-700 dark:text-amber-400">
                           {reserved}
                         </td>
                         <td
                           className={cn(
                             'py-2.5 px-3 text-right font-mono tabular-nums font-bold',
-                            atp > 0 ? 'text-emerald-700' : 'text-slate-400'
+                            atp > 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-400 dark:text-slate-500'
                           )}
                         >
                           {atp}
                         </td>
-                        <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#0B1B3A]">
+                        <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#0B1B3A] dark:text-slate-100">
                           {formatCurrency(hppUnitIdr, 'IDR')}
                         </td>
-                        <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-500">
+                        <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-500 dark:text-slate-400">
                           {isIndent ? (
-                            <span className="font-sans text-[11px] text-slate-500">
+                            <span className="font-sans text-[11px] text-slate-500 dark:text-slate-400">
                               Indent ({leadDays} hr)
                             </span>
                           ) : (

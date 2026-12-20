@@ -85,22 +85,22 @@ export function SearchableProductSelect({
           setOpen((prev) => !prev);
         }}
         className={cn(
-          'min-h-[44px] md:min-h-[40px] w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-left text-xs sm:text-sm text-slate-900 flex items-center justify-between gap-2 transition-colors',
+          'min-h-[44px] md:min-h-[40px] w-full rounded-lg border border-slate-300 dark:border-white/[0.14] bg-white dark:bg-[#111827] px-3 py-1.5 text-left text-xs sm:text-sm text-slate-900 dark:text-slate-100 flex items-center justify-between gap-2 transition-colors',
           'hover:border-[#1B5E99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B5E99]',
-          disabled && 'opacity-50 cursor-not-allowed bg-slate-50'
+          disabled && 'opacity-50 cursor-not-allowed bg-slate-50 dark:bg-white/[0.03]'
         )}
       >
         <span className="min-w-0 flex-1 truncate">
           {selectedProduct ? (
             <>
-              <span className="font-mono font-semibold text-[#154C7E]">
+              <span className="font-mono font-semibold text-[#154C7E] dark:text-sky-300">
                 {selectedProduct.sku}
               </span>
-              <span className="text-slate-400 mx-1.5">—</span>
-              <span className="font-medium text-[#0B1B3A]">{selectedProduct.name}</span>
+              <span className="text-slate-400 dark:text-slate-500 mx-1.5">—</span>
+              <span className="font-medium text-[#0B1B3A] dark:text-slate-100">{selectedProduct.name}</span>
             </>
           ) : (
-            <span className="text-slate-400">{placeholder}</span>
+            <span className="text-slate-400 dark:text-slate-500">{placeholder}</span>
           )}
         </span>
         {selectedProduct && (
@@ -108,8 +108,8 @@ export function SearchableProductSelect({
             className={cn(
               'shrink-0 rounded-md px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums',
               getProductQty(selectedProduct) > 0
-                ? 'bg-emerald-50 text-emerald-700'
-                : 'bg-slate-100 text-slate-500'
+                ? 'bg-emerald-50 dark:bg-emerald-500/12 text-emerald-700 dark:text-emerald-400'
+                : 'bg-slate-100 dark:bg-white/[0.06] text-slate-500 dark:text-slate-400'
             )}
           >
             {getProductQty(selectedProduct)} {selectedProduct.uomCode}
@@ -117,17 +117,17 @@ export function SearchableProductSelect({
         )}
         <ChevronDown
           className={cn(
-            'h-4 w-4 shrink-0 text-slate-400 transition-transform',
+            'h-4 w-4 shrink-0 text-slate-400 dark:text-slate-500 transition-transform',
             open && 'rotate-180'
           )}
         />
       </button>
 
       {open && (
-        <div className="absolute left-0 z-50 mt-1.5 min-w-full w-[min(420px,calc(100vw-2rem))] rounded-xl border border-slate-200 bg-white shadow-xl">
-          <div className="p-2 border-b border-slate-100">
+        <div className="absolute left-0 z-50 mt-1.5 min-w-full w-[min(420px,calc(100vw-2rem))] rounded-xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#111827] shadow-xl">
+          <div className="p-2 border-b border-slate-100 dark:border-white/[0.06]">
             <div className="relative">
-              <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="h-3.5 w-3.5 text-slate-400 dark:text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 ref={searchInputRef}
                 type="text"
@@ -143,14 +143,14 @@ export function SearchableProductSelect({
                 }}
                 placeholder="Cari SKU, nama produk, atau brand..."
                 aria-label="Cari produk dalam daftar"
-                className="w-full h-9 rounded-lg border border-slate-200 bg-slate-50 pl-8 pr-8 text-xs text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-[#1B5E99] focus:outline-none"
+                className="w-full h-9 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-white/[0.03] pl-8 pr-8 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:bg-white focus:border-[#1B5E99] focus:outline-none"
               />
               {query && (
                 <button
                   type="button"
                   aria-label="Hapus pencarian produk"
                   onClick={() => setQuery('')}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 dark:text-slate-500 hover:bg-slate-200/70 hover:text-slate-700 dark:hover:text-slate-200"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
@@ -160,7 +160,7 @@ export function SearchableProductSelect({
 
           <div role="listbox" className="max-h-64 overflow-y-auto p-1 divide-y divide-slate-50">
             {filteredProducts.length === 0 ? (
-              <div className="py-6 px-3 text-center text-xs text-slate-500">
+              <div className="py-6 px-3 text-center text-xs text-slate-500 dark:text-slate-400">
                 Tidak ada SKU yang cocok dengan &ldquo;{query}&rdquo;.
               </div>
             ) : (
@@ -181,15 +181,15 @@ export function SearchableProductSelect({
                     }}
                     className={cn(
                       'w-full text-left rounded-lg px-2.5 py-2 flex items-center justify-between gap-2 text-xs transition-colors',
-                      isSelected ? 'bg-[#EBF3FA] text-[#0B1B3A]' : 'hover:bg-slate-50 text-slate-800'
+                      isSelected ? 'bg-[#EBF3FA] dark:bg-sky-500/15 text-[#0B1B3A] dark:text-slate-100' : 'hover:bg-slate-50 dark:hover:bg-white/[0.05] text-slate-800 dark:text-slate-200'
                     )}
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
-                        {isSelected && <Check className="h-3.5 w-3.5 text-[#1B5E99] shrink-0" />}
+                        {isSelected && <Check className="h-3.5 w-3.5 text-[#1B5E99] dark:text-sky-400 shrink-0" />}
                         <span className="font-medium truncate">{p.name}</span>
                       </div>
-                      <div className="text-[11px] font-mono text-slate-500 truncate">
+                      <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">
                         {p.sku}
                         {p.brand ? ` · ${p.brand}` : ''}
                         {indent ? ' · Indent' : ''}
@@ -198,7 +198,7 @@ export function SearchableProductSelect({
                     <span
                       className={cn(
                         'shrink-0 font-mono text-[11px] font-semibold tabular-nums px-1.5 py-0.5 rounded',
-                        qty > 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'
+                        qty > 0 ? 'bg-emerald-50 dark:bg-emerald-500/12 text-emerald-700 dark:text-emerald-400' : 'bg-slate-100 dark:bg-white/[0.06] text-slate-500 dark:text-slate-400'
                       )}
                     >
                       {qty} {p.uomCode}

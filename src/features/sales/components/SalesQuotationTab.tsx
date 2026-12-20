@@ -219,12 +219,12 @@ export function SalesQuotationTab({
 }: SalesQuotationTabProps) {
   return (
     <>
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white border border-slate-200 rounded-xl p-3.5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white dark:bg-[#111827] border border-slate-200 dark:border-white/[0.08] rounded-xl p-3.5">
         <div>
-          <div className="text-sm font-semibold text-[#0B1B3A]">
+          <div className="text-sm font-semibold text-[#0B1B3A] dark:text-slate-100">
             Penawaran Harga Resmi (Sales Quotation)
           </div>
-          <div className="text-xs text-slate-500">
+          <div className="text-xs text-slate-500 dark:text-slate-400">
             Terapkan harga kontrak buyer otomatis, ekspor PDF dengan QR verifikasi, dan konversi 1
             klik menjadi Sales Order.
           </div>
@@ -250,7 +250,7 @@ export function SalesQuotationTab({
 
       {filteredQts.length > 0 && (
         <div className="flex items-center justify-between gap-2 md:hidden px-1">
-          <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+          <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
             <SelectCheckbox
               checked={qtSelection.allVisibleSelected}
               indeterminate={qtSelection.someVisibleSelected}
@@ -322,7 +322,7 @@ export function SalesQuotationTab({
       <div className="space-y-3 md:hidden max-h-[540px] overflow-y-auto pr-1">
         {pagedQts.items.length === 0 ? (
           <Card>
-            <CardContent className="py-8 text-center text-xs text-slate-500">
+            <CardContent className="py-8 text-center text-xs text-slate-500 dark:text-slate-400">
               Belum ada data penawaran harga (Quotation).
             </CardContent>
           </Card>
@@ -330,7 +330,7 @@ export function SalesQuotationTab({
           pagedQts.items.map((qt) => (
             <Card
               key={`m_qt_${qt.id}`}
-              className={qtSelection.isSelected(qt.id) ? 'border-[#1B5E99] bg-[#F4F8FC]' : ''}
+              className={qtSelection.isSelected(qt.id) ? 'border-[#1B5E99] bg-[#F4F8FC] dark:bg-white/[0.04]' : ''}
             >
               <CardContent className="p-4 space-y-2.5 text-xs">
                 <div className="flex items-start justify-between gap-2">
@@ -342,20 +342,20 @@ export function SalesQuotationTab({
                       className="mt-0.5"
                     />
                     <div className="min-w-0">
-                      <div className="font-mono font-bold text-[#0B1B3A] text-sm">
+                      <div className="font-mono font-bold text-[#0B1B3A] dark:text-slate-100 text-sm">
                         {qt.quotationNumber}
                       </div>
-                      <div className="text-[11px] text-slate-500">
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
                         Berlaku s/d {qt.validUntil}
                       </div>
                     </div>
                   </div>
                   <StatusLabel status={qt.status} tone={getQuotationTone(qt.status)} />
                 </div>
-                <div className="font-semibold text-[#0B1B3A]">{qt.customerName}</div>
-                <div className="flex items-center justify-between rounded-lg bg-[#F4F7FB] p-2.5">
-                  <span className="text-slate-500">{qt.items.length} item</span>
-                  <span className="font-mono font-bold text-[#0B1B3A]">
+                <div className="font-semibold text-[#0B1B3A] dark:text-slate-100">{qt.customerName}</div>
+                <div className="flex items-center justify-between rounded-lg bg-[#F4F7FB] dark:bg-white/[0.04] p-2.5">
+                  <span className="text-slate-500 dark:text-slate-400">{qt.items.length} item</span>
+                  <span className="font-mono font-bold text-[#0B1B3A] dark:text-slate-100">
                     {formatCurrency(qt.totalAmount, qt.currency)}
                   </span>
                 </div>
@@ -379,7 +379,7 @@ export function SalesQuotationTab({
                       aria-label={`Duplikat quotation ${qt.quotationNumber}`}
                       onClick={() => onCloneDraft('quotation', qt.id)}
                     >
-                      <Copy className="h-3.5 w-3.5 text-[#1B5E99]" />
+                      <Copy className="h-3.5 w-3.5 text-[#1B5E99] dark:text-sky-400" />
                       Duplikat
                     </Button>
                   )}
@@ -397,7 +397,7 @@ export function SalesQuotationTab({
                       );
                     }}
                   >
-                    <Printer className="h-3.5 w-3.5 text-[#0B1B3A]" />
+                    <Printer className="h-3.5 w-3.5 text-[#0B1B3A] dark:text-slate-100" />
                     Cetak
                   </Button>
                   {canQuotation && qt.status === 'Draft' && (
@@ -446,7 +446,7 @@ export function SalesQuotationTab({
                           },
                         })
                       }
-                      className="text-red-600 hover:bg-red-50 ml-auto"
+                      className="text-red-600 dark:text-rose-400 hover:bg-red-50 dark:hover:bg-rose-500/15 ml-auto"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                       Hapus
@@ -475,7 +475,7 @@ export function SalesQuotationTab({
       <Card className="hidden md:block">
         <div className="max-h-[500px] overflow-auto erp-table-scroll">
           <table className="w-full text-left text-xs">
-            <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 border-b border-slate-200">
+            <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-white/[0.03] text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-white/[0.08]">
               <tr>
                 <th className="py-3 pl-4 pr-2 w-10">
                   <SelectCheckbox
@@ -494,10 +494,10 @@ export function SalesQuotationTab({
                 <th className="py-3 px-4 font-semibold text-right sticky-action-col">Aksi</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
               {pagedQts.items.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-8 text-center text-slate-500">
+                  <td colSpan={8} className="py-8 text-center text-slate-500 dark:text-slate-400">
                     Belum ada data Quotation.
                   </td>
                 </tr>
@@ -506,7 +506,7 @@ export function SalesQuotationTab({
                   <tr
                     key={qt.id}
                     className={
-                      qtSelection.isSelected(qt.id) ? 'bg-[#F0F6FC]' : 'hover:bg-slate-50/70'
+                      qtSelection.isSelected(qt.id) ? 'bg-[#F0F6FC] dark:bg-sky-500/10' : 'hover:bg-slate-50/70 dark:hover:bg-white/[0.04]'
                     }
                   >
                     <td className="py-2.5 pl-4 pr-2">
@@ -517,18 +517,18 @@ export function SalesQuotationTab({
                       />
                     </td>
                     <td className="py-2.5 px-4">
-                      <div className="font-mono font-semibold text-[#0B1B3A]">
+                      <div className="font-mono font-semibold text-[#0B1B3A] dark:text-slate-100">
                         {qt.quotationNumber}
                       </div>
                       {qt.convertedSoNumber && (
-                        <div className="text-[11px] font-mono text-emerald-700">
+                        <div className="text-[11px] font-mono text-emerald-700 dark:text-emerald-400">
                           → {qt.convertedSoNumber}
                         </div>
                       )}
                     </td>
-                    <td className="py-2.5 px-3 font-medium text-slate-800">{qt.customerName}</td>
-                    <td className="py-2.5 px-3 text-slate-600">{qt.warehouseName}</td>
-                    <td className="py-2.5 px-3 font-mono tabular-nums text-slate-600">
+                    <td className="py-2.5 px-3 font-medium text-slate-800 dark:text-slate-200">{qt.customerName}</td>
+                    <td className="py-2.5 px-3 text-slate-600 dark:text-slate-400">{qt.warehouseName}</td>
+                    <td className="py-2.5 px-3 font-mono tabular-nums text-slate-600 dark:text-slate-400">
                       {qt.validUntil}
                     </td>
                     <td className="py-2.5 px-3 text-right font-mono tabular-nums font-semibold">
@@ -557,7 +557,7 @@ export function SalesQuotationTab({
                           aria-label={`Duplikat quotation ${qt.quotationNumber}`}
                           onClick={() => onCloneDraft('quotation', qt.id)}
                         >
-                          <Copy className="h-3.5 w-3.5 text-[#1B5E99]" />
+                          <Copy className="h-3.5 w-3.5 text-[#1B5E99] dark:text-sky-400" />
                           Duplikat
                         </Button>
                       )}
@@ -575,7 +575,7 @@ export function SalesQuotationTab({
                           );
                         }}
                       >
-                        <Printer className="h-3.5 w-3.5 text-[#0B1B3A]" />
+                        <Printer className="h-3.5 w-3.5 text-[#0B1B3A] dark:text-slate-100" />
                         Cetak
                       </Button>
                       {canQuotation && qt.status === 'Draft' && (
@@ -624,7 +624,7 @@ export function SalesQuotationTab({
                               },
                             })
                           }
-                          className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                          className="text-red-600 dark:text-rose-400 hover:text-red-700 dark:hover:text-rose-300 hover:bg-red-50 dark:hover:bg-rose-500/15"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </Button>
@@ -731,7 +731,7 @@ export function SalesQuotationTab({
           >
             <DialogBody>
               <div className="space-y-3">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                   Informasi Penawaran
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
@@ -822,7 +822,7 @@ export function SalesQuotationTab({
                 </div>
               </div>
 
-              <div className="border-t border-slate-100 pt-5 space-y-1.5">
+              <div className="border-t border-slate-100 dark:border-white/[0.06] pt-5 space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
                   <Label htmlFor="qt-opening">Kalimat Pembuka Surat Penawaran</Label>
                   <button
@@ -830,7 +830,7 @@ export function SalesQuotationTab({
                     onClick={() =>
                       setQtOpeningText(getDefaultQuotationOpeningText(settings.companyName))
                     }
-                    className="text-[11px] font-semibold text-[#1B5E99] hover:underline cursor-pointer"
+                    className="text-[11px] font-semibold text-[#1B5E99] dark:text-sky-400 hover:underline cursor-pointer"
                   >
                     Reset Default
                   </button>
@@ -846,9 +846,9 @@ export function SalesQuotationTab({
                 />
               </div>
 
-              <div className="border-t border-slate-100 pt-5 space-y-3">
+              <div className="border-t border-slate-100 dark:border-white/[0.06] pt-5 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                     Item Penawaran &amp; Jasa ({qtItems.length})
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -857,7 +857,7 @@ export function SalesQuotationTab({
                       variant="outline"
                       size="sm"
                       onClick={() => setQtItems((prev) => [...prev, buildManualServiceRow()])}
-                      className="border-[#BFD9EF] text-[#154C7E] hover:bg-[#EBF3FA]"
+                      className="border-[#BFD9EF] dark:border-sky-400/25 text-[#154C7E] dark:text-sky-300 hover:bg-[#EBF3FA] dark:hover:bg-sky-500/20"
                     >
                       <Plus className="h-3.5 w-3.5" />
                       Add Service
@@ -892,15 +892,15 @@ export function SalesQuotationTab({
                   </div>
                 </div>
 
-                <div className="rounded-xl border border-slate-200 overflow-hidden bg-white">
-                  <div className="hidden md:grid md:grid-cols-[minmax(0,1fr)_88px_148px_132px_36px] gap-2.5 px-3.5 py-2.5 bg-slate-50/90 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] overflow-hidden bg-white dark:bg-[#111827]">
+                  <div className="hidden md:grid md:grid-cols-[minmax(0,1fr)_88px_148px_132px_36px] gap-2.5 px-3.5 py-2.5 bg-slate-50/90 dark:bg-white/[0.04] border-b border-slate-200 dark:border-white/[0.08] text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                     <div>Produk / Jasa Manual</div>
                     <div className="text-right">Qty</div>
                     <div className="text-right">Harga ({qtCurrency})</div>
                     <div className="text-right">Subtotal</div>
                     <div />
                   </div>
-                  <div className="divide-y divide-slate-100">
+                  <div className="divide-y divide-slate-100 dark:divide-white/[0.06]">
                     {qtItems.map((row, idx) => {
                       const prod = products.find((p) => p.id === row.productId);
                       const isManualSvc = Boolean(row.isManualService || (row.isService && !prod));
@@ -913,7 +913,7 @@ export function SalesQuotationTab({
                         >
                           <div className="col-span-12 md:col-span-1 space-y-1">
                             <div className="flex items-center justify-between md:hidden">
-                              <Label className="text-[11px] text-slate-500">
+                              <Label className="text-[11px] text-slate-500 dark:text-slate-400">
                                 {isManualSvc ? `Service #${idx + 1}` : `Produk #${idx + 1}`}
                               </Label>
                               {qtItems.length > 1 && (
@@ -922,7 +922,7 @@ export function SalesQuotationTab({
                                   onClick={() =>
                                     setQtItems((prev) => prev.filter((_, i) => i !== idx))
                                   }
-                                  className="text-xs font-medium text-red-600 hover:underline cursor-pointer"
+                                  className="text-xs font-medium text-red-600 dark:text-rose-400 hover:underline cursor-pointer"
                                 >
                                   Hapus
                                 </button>
@@ -991,14 +991,14 @@ export function SalesQuotationTab({
                             )}
 
                             {isSvc && (
-                              <div className="text-[11px] text-[#154C7E] font-medium pl-0.5">
+                              <div className="text-[11px] text-[#154C7E] dark:text-sky-300 font-medium pl-0.5">
                                 Service / Non-Stok · Tidak memengaruhi stok &amp; HPP
                               </div>
                             )}
                           </div>
 
                           <div className="col-span-4 md:col-span-1 space-y-1">
-                            <Label className="text-[11px] text-slate-500 md:hidden">Qty</Label>
+                            <Label className="text-[11px] text-slate-500 dark:text-slate-400 md:hidden">Qty</Label>
                             <Input
                               type="text"
                               inputMode="numeric"
@@ -1037,7 +1037,7 @@ export function SalesQuotationTab({
                           </div>
 
                           <div className="col-span-8 md:col-span-1 space-y-1">
-                            <Label className="text-[11px] text-slate-500 md:hidden">
+                            <Label className="text-[11px] text-slate-500 dark:text-slate-400 md:hidden">
                               {isSvc ? `Biaya (${qtCurrency})` : `Harga (${qtCurrency})`}
                             </Label>
                             <Input
@@ -1059,8 +1059,8 @@ export function SalesQuotationTab({
                             />
                           </div>
 
-                          <div className="col-span-12 md:col-span-1 flex items-center justify-between md:justify-end md:min-h-[40px] pt-1 md:pt-0 text-xs font-mono tabular-nums font-semibold text-[#0B1B3A]">
-                            <span className="text-slate-500 font-sans font-normal md:hidden">
+                          <div className="col-span-12 md:col-span-1 flex items-center justify-between md:justify-end md:min-h-[40px] pt-1 md:pt-0 text-xs font-mono tabular-nums font-semibold text-[#0B1B3A] dark:text-slate-100">
+                            <span className="text-slate-500 dark:text-slate-400 font-sans font-normal md:hidden">
                               Subtotal
                             </span>
                             <span>{formatCurrency(lineTotal, qtCurrency)}</span>
@@ -1076,7 +1076,7 @@ export function SalesQuotationTab({
                                 onClick={() =>
                                   setQtItems((prev) => prev.filter((_, i) => i !== idx))
                                 }
-                                className="h-8 w-8 text-slate-400 hover:text-red-600 hover:bg-red-50"
+                                className="h-8 w-8 text-slate-400 dark:text-slate-500 hover:text-red-600 dark:hover:text-rose-300 hover:bg-red-50 dark:hover:bg-rose-500/15"
                               >
                                 <Trash2 className="h-3.5 w-3.5" />
                               </Button>
@@ -1089,7 +1089,7 @@ export function SalesQuotationTab({
                 </div>
               </div>
 
-              <div className="border-t border-slate-100 pt-5 space-y-1.5">
+              <div className="border-t border-slate-100 dark:border-white/[0.06] pt-5 space-y-1.5">
                 <Label htmlFor="qt-notes">Catatan Tambahan Penawaran (Opsional)</Label>
                 <Textarea
                   id="qt-notes"
@@ -1139,19 +1139,19 @@ export function SalesQuotationTab({
 
             <DialogFooter>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
-                <span className="text-slate-600">
+                <span className="text-slate-600 dark:text-slate-400">
                   Subtotal:{' '}
-                  <strong className="font-mono tabular-nums text-[#0B1B3A]">
+                  <strong className="font-mono tabular-nums text-[#0B1B3A] dark:text-slate-100">
                     {formatCurrency(qtTotals.subtotal, qtCurrency)}
                   </strong>
                 </span>
-                <span className="text-slate-600">
+                <span className="text-slate-600 dark:text-slate-400">
                   {companyIsPkp ? `PPN (${effectiveTaxRate}%)` : 'PPN (Non-PKP · 0%)'}:{' '}
-                  <strong className="font-mono tabular-nums text-[#0B1B3A]">
+                  <strong className="font-mono tabular-nums text-[#0B1B3A] dark:text-slate-100">
                     {formatCurrency(qtTotals.taxAmount, qtCurrency)}
                   </strong>
                 </span>
-                <span className="text-sm font-bold text-[#0B1B3A] font-mono tabular-nums">
+                <span className="text-sm font-bold text-[#0B1B3A] dark:text-slate-100 font-mono tabular-nums">
                   Total: {formatCurrency(qtTotals.totalAmount, qtCurrency)}
                 </span>
               </div>

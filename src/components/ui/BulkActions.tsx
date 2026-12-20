@@ -35,7 +35,7 @@ export const SelectCheckbox: React.FC<SelectCheckboxProps> = ({
       onClick={(e) => e.stopPropagation()}
       aria-label={ariaLabel}
       className={cn(
-        'h-4 w-4 rounded border border-slate-300 bg-white text-[#1B5E99] accent-[#1B5E99] cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#1B5E99]/40 transition-colors shrink-0',
+        'h-4 w-4 rounded border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#0F172A] text-[#1B5E99] accent-[#1B5E99] cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#1B5E99]/40 transition-colors shrink-0',
         className
       )}
     />
@@ -97,13 +97,13 @@ export const BulkActionBar: React.FC<BulkActionBarProps> = ({
       data-testid="bulk-action-bar"
       aria-label={`Aksi massal untuk ${selectedCount} ${itemLabel} terpilih`}
       className={cn(
-        'flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-[#1B5E99]/45 bg-[#E8F2FC] px-3.5 py-2.5 sm:px-4 text-sm shadow-sm ring-1 ring-[#1B5E99]/15',
+        'flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-[#1B5E99]/40 dark:border-sky-400/30 bg-[#E8F2FC] dark:bg-sky-500/12 px-3.5 py-2.5 sm:px-4 text-sm shadow-sm',
         className
       )}
     >
       <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-        <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B1B3A] px-2.5 py-1 text-xs font-bold text-white tabular-nums whitespace-nowrap shadow-2xs">
-          <CheckSquare className="h-3.5 w-3.5 text-[#D9AA32] shrink-0" />
+        <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B1B3A] dark:bg-sky-500 px-2.5 py-1 text-xs font-bold text-white tabular-nums whitespace-nowrap shadow-2xs">
+          <CheckSquare className="h-3.5 w-3.5 text-[#D9AA32] dark:text-white shrink-0" />
           <span>
             {selectedCount} {itemLabel} dipilih
           </span>
@@ -114,7 +114,7 @@ export const BulkActionBar: React.FC<BulkActionBarProps> = ({
             setConfirmingId(null);
             onClear();
           }}
-          className="inline-flex items-center gap-1 rounded-md border border-slate-200/80 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-[#0B1B3A] transition-colors cursor-pointer whitespace-nowrap"
+          className="inline-flex items-center gap-1 rounded-md border border-slate-200/80 dark:border-white/[0.12] bg-white dark:bg-[#111827] px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/[0.08] hover:text-[#0B1B3A] dark:hover:text-white transition-colors cursor-pointer whitespace-nowrap"
         >
           <X className="h-3.5 w-3.5" />
           Batal Pilih

@@ -140,14 +140,14 @@ export function SupplierFormDrawer({
         >
           <DialogBody>
             {!canApprovePartner && (
-              <div className="rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+              <div className="rounded-lg border border-amber-200 dark:border-amber-500/25 bg-amber-50 dark:bg-amber-500/12 px-3.5 py-2.5 text-xs text-amber-900 dark:text-amber-200">
                 Status awal pendaftaran supplier oleh Staff Purchasing/Manager adalah <strong>Pending</strong>. Transaksi tempo (TOP) atau nilai besar (&gt; Rp 10 jt) memerlukan klik <strong>Approve (Verified)</strong> dari role Admin.
               </div>
             )}
 
             {/* Section 1: Identitas & Legalitas */}
             <div className="space-y-3">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                 Identitas &amp; Legalitas Perusahaan
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
@@ -224,8 +224,8 @@ export function SupplierFormDrawer({
             </div>
 
             {/* Section 2: Alamat & Kontak PIC */}
-            <div className="border-t border-slate-100 pt-5 space-y-3.5">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            <div className="border-t border-slate-100 dark:border-white/[0.06] pt-5 space-y-3.5">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                 Alamat &amp; Kontak PIC
               </div>
               <div className="space-y-1.5">
@@ -249,8 +249,8 @@ export function SupplierFormDrawer({
             </div>
 
             {/* Section 3: Rekening Bank & Syarat Pembayaran */}
-            <div className="border-t border-slate-100 pt-5 space-y-3.5">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            <div className="border-t border-slate-100 dark:border-white/[0.06] pt-5 space-y-3.5">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                 Rekening Bank &amp; Syarat Pembayaran
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
@@ -301,7 +301,7 @@ export function SupplierFormDrawer({
                 ) : (
                   <div className="space-y-1.5">
                     <Label>Term Tempo</Label>
-                    <div className="h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 flex items-center text-xs text-slate-600">
+                    <div className="h-10 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-white/[0.03] px-3 flex items-center text-xs text-slate-600 dark:text-slate-400">
                       0 Hari ({sPaymentScheme})
                     </div>
                   </div>
@@ -319,7 +319,7 @@ export function SupplierFormDrawer({
                       <option value="Blacklisted">Blacklisted</option>
                     </NativeSelect>
                   ) : (
-                    <div className="h-10 rounded-lg border border-amber-200 bg-amber-50 px-3 flex items-center text-xs font-semibold text-amber-800">
+                    <div className="h-10 rounded-lg border border-amber-200 dark:border-amber-500/25 bg-amber-50 dark:bg-amber-500/12 px-3 flex items-center text-xs font-semibold text-amber-800 dark:text-amber-300">
                       {sVerificationStatus} (Dikontrol Admin)
                     </div>
                   )}

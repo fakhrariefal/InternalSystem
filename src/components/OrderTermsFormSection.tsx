@@ -67,20 +67,20 @@ export function OrderTermsFormSection({
   extraTotalsNode,
 }: OrderTermsFormSectionProps) {
   return (
-    <div className="border-t border-slate-100 pt-5">
+    <div className="border-t border-slate-100 dark:border-white/[0.08] pt-5">
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.45fr)_minmax(270px,0.85fr)] gap-4 items-start">
         {/* Bottom-Left: Terms & Conditions */}
         <section
           aria-label="Terms & Conditions"
-          className="rounded-xl border border-slate-200 bg-slate-50/65 p-4 space-y-3.5"
+          className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-slate-50/65 dark:bg-[#0B0F17]/55 p-4 space-y-3.5"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-[#0B1B3A]">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-[#0B1B3A] dark:text-slate-100">
                 Terms &amp; Conditions
               </h4>
               {sourceBadge && (
-                <span className="inline-flex items-center rounded-md bg-[#EBF3FA] border border-[#BFD9EF] px-2 py-0.5 text-[10.5px] font-semibold text-[#154C7E]">
+                <span className="inline-flex items-center rounded-md bg-[#EBF3FA] dark:bg-sky-500/15 border border-[#BFD9EF] dark:border-sky-400/25 px-2 py-0.5 text-[10.5px] font-semibold text-[#154C7E] dark:text-sky-300">
                   {sourceBadge}
                 </span>
               )}
@@ -91,7 +91,7 @@ export function OrderTermsFormSection({
                 variant="ghost"
                 size="sm"
                 onClick={onResetDefaultTerms}
-                className="h-7 px-2 text-[11px] text-slate-600 hover:text-[#0B1B3A]"
+                className="h-7 px-2 text-[11px] text-slate-600 dark:text-slate-400 hover:text-[#0B1B3A] dark:hover:text-white"
               >
                 <RotateCcw className="h-3 w-3" />
                 Reset Default B2B
@@ -102,9 +102,9 @@ export function OrderTermsFormSection({
           {docType === 'PURCHASE_ORDER' && (
             <div
               role="note"
-              className="rounded-lg border border-amber-300/90 bg-amber-50/90 px-3 py-2 text-[11.5px] text-amber-950 flex items-start gap-2"
+              className="rounded-lg border border-amber-300/90 dark:border-amber-500/30 bg-amber-50/90 dark:bg-amber-500/10 px-3 py-2 text-[11.5px] text-amber-950 dark:text-amber-200 flex items-start gap-2"
             >
-              <FileCheck2 className="h-4 w-4 text-amber-700 shrink-0 mt-0.5" />
+              <FileCheck2 className="h-4 w-4 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
               <div>
                 <span className="font-bold">Catatan Wajib Dokumen Supplier: </span>
                 <span>{MANDATORY_PO_ATTACHMENT_NOTE}</span>
@@ -209,7 +209,7 @@ export function OrderTermsFormSection({
               value={termsAndConditions}
               onChange={(e) => onTermsAndConditionsChange(e.target.value)}
               placeholder="Syarat pembayaran, ketentuan pengiriman, garansi/klaim, dan klausul B2B..."
-              className="bg-white text-xs leading-relaxed min-h-[104px]"
+              className="bg-white dark:bg-[#0F172A] text-xs leading-relaxed min-h-[104px]"
             />
           </div>
         </section>
@@ -217,35 +217,35 @@ export function OrderTermsFormSection({
         {/* Bottom-Right: Ringkasan Total */}
         <aside
           aria-label="Ringkasan Total Dokumen"
-          className="rounded-xl border border-[#D8E2EF] bg-[#F4F7FB] p-4 space-y-3"
+          className="rounded-xl border border-[#D8E2EF] dark:border-white/[0.08] bg-[#F4F7FB] dark:bg-[#0B0F17]/55 p-4 space-y-3"
         >
-          <div className="text-xs font-bold uppercase tracking-wider text-[#0B1B3A]">
+          <div className="text-xs font-bold uppercase tracking-wider text-[#0B1B3A] dark:text-slate-100">
             Ringkasan Total
           </div>
 
           <div className="space-y-2 text-xs">
-            <div className="flex items-center justify-between gap-2 text-slate-600">
+            <div className="flex items-center justify-between gap-2 text-slate-600 dark:text-slate-400">
               <span>Subtotal (DPP)</span>
-              <span className="font-mono tabular-nums font-semibold text-[#0B1B3A]">
+              <span className="font-mono tabular-nums font-semibold text-[#0B1B3A] dark:text-slate-100">
                 {formatCurrency(subtotal, currency)}
               </span>
             </div>
-            <div className="flex items-center justify-between gap-2 text-slate-600">
+            <div className="flex items-center justify-between gap-2 text-slate-600 dark:text-slate-400">
               <span>{companyIsPkp ? `PPN (${effectiveTaxRate}%)` : 'PPN (Non-PKP 0%)'}</span>
-              <span className="font-mono tabular-nums font-semibold text-[#0B1B3A]">
+              <span className="font-mono tabular-nums font-semibold text-[#0B1B3A] dark:text-slate-100">
                 {formatCurrency(taxAmount, currency)}
               </span>
             </div>
-            <div className="border-t border-slate-300/80 pt-2.5 flex items-center justify-between gap-2">
-              <span className="text-sm font-bold text-[#0B1B3A]">Grand Total</span>
-              <span className="text-base font-bold font-mono tabular-nums text-[#0B1B3A]">
+            <div className="border-t border-slate-300/80 dark:border-white/[0.1] pt-2.5 flex items-center justify-between gap-2">
+              <span className="text-sm font-bold text-[#0B1B3A] dark:text-white">Grand Total</span>
+              <span className="text-base font-bold font-mono tabular-nums text-[#0B1B3A] dark:text-white">
                 {formatCurrency(totalAmount, currency)}
               </span>
             </div>
           </div>
 
           {extraTotalsNode && (
-            <div className="border-t border-slate-200/90 pt-2.5 text-[11.5px] space-y-1.5">
+            <div className="border-t border-slate-200/90 dark:border-white/[0.08] pt-2.5 text-[11.5px] space-y-1.5 text-slate-600 dark:text-slate-300">
               {extraTotalsNode}
             </div>
           )}

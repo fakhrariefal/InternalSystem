@@ -810,10 +810,10 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
     <div className="space-y-5">
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg sm:text-xl font-bold text-[#0B1B3A]">
+          <h2 className="text-lg sm:text-xl font-bold text-[#0B1B3A] dark:text-slate-100">
             {tr('Sales Order (SO)', 'Sales Orders (SO)')}
           </h2>
-          <p className="text-xs sm:text-sm text-slate-600">
+          <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
             {tr(
               'Pengelolaan pesanan customer B2B dengan pengecekan stok gudang real-time, pengiriman, dan penerbitan invoice AR.',
               'Manage B2B customer orders with real-time warehouse stock checks, fulfillment delivery, and AR invoicing.'
@@ -827,7 +827,7 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
               variant="outline"
               size="sm"
               onClick={() => setConfirmDummyOpen(true)}
-              className="border-red-200 text-red-700 hover:bg-red-50 hover:text-red-800 whitespace-nowrap flex-1 sm:flex-none"
+              className="border-red-200 dark:border-rose-500/25 text-red-700 dark:text-rose-400 hover:bg-red-50 dark:hover:bg-rose-500/15 hover:text-red-800 dark:hover:text-rose-200 whitespace-nowrap flex-1 sm:flex-none"
             >
               <Trash2 className="h-4 w-4" />
               {tr('Hapus Dummy', 'Remove Sample')} ({dummyTargets.soIds.length})

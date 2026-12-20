@@ -130,13 +130,13 @@ export function RichTextDescriptionEditor({
   };
 
   return (
-    <div className={`border border-slate-200 rounded-xl overflow-hidden bg-white shadow-sm flex flex-col ${className}`}>
+    <div className={`border border-slate-200 dark:border-white/[0.1] rounded-xl overflow-hidden bg-white dark:bg-[#0F172A] shadow-sm flex flex-col ${className}`}>
       {/* Toolbar */}
-      <div className="flex flex-wrap items-center gap-1 p-2 bg-slate-50 border-b border-slate-200 text-slate-700">
+      <div className="flex flex-wrap items-center gap-1 p-2 bg-slate-50 dark:bg-[#111827] border-b border-slate-200 dark:border-white/[0.08] text-slate-700 dark:text-slate-300">
         <button
           type="button"
           onClick={() => executeCommand('bold')}
-          className="p-1.5 rounded hover:bg-slate-200 cursor-pointer"
+          className="p-1.5 rounded hover:bg-slate-200 dark:hover:bg-white/[0.1] cursor-pointer"
           title="Tebal (Ctrl+B)"
           aria-label="Tebal"
         >
@@ -146,7 +146,7 @@ export function RichTextDescriptionEditor({
         <button
           type="button"
           onClick={() => executeCommand('italic')}
-          className="p-1.5 rounded hover:bg-slate-200 cursor-pointer"
+          className="p-1.5 rounded hover:bg-slate-200 dark:hover:bg-white/[0.1] cursor-pointer"
           title="Miring (Ctrl+I)"
           aria-label="Miring"
         >
@@ -156,19 +156,19 @@ export function RichTextDescriptionEditor({
         <button
           type="button"
           onClick={() => executeCommand('underline')}
-          className="p-1.5 rounded hover:bg-slate-200 cursor-pointer"
+          className="p-1.5 rounded hover:bg-slate-200 dark:hover:bg-white/[0.1] cursor-pointer"
           title="Garis Bawah (Ctrl+U)"
           aria-label="Garis Bawah"
         >
           <Underline className="h-4 w-4" />
         </button>
 
-        <div className="h-4 w-px bg-slate-300 mx-1" />
+        <div className="h-4 w-px bg-slate-300 dark:bg-white/[0.12] mx-1" />
 
         <button
           type="button"
           onClick={() => executeCommand('formatBlock', '<h3>')}
-          className="px-2 py-1 text-xs font-bold rounded hover:bg-slate-200 flex items-center gap-0.5 cursor-pointer"
+          className="px-2 py-1 text-xs font-bold rounded hover:bg-slate-200 dark:hover:bg-white/[0.1] flex items-center gap-0.5 cursor-pointer"
           title="Judul Bagian (H3)"
         >
           <Heading className="h-3.5 w-3.5" />
@@ -178,7 +178,7 @@ export function RichTextDescriptionEditor({
         <button
           type="button"
           onClick={() => executeCommand('formatBlock', '<h4>')}
-          className="px-2 py-1 text-xs font-bold rounded hover:bg-slate-200 flex items-center gap-0.5 cursor-pointer"
+          className="px-2 py-1 text-xs font-bold rounded hover:bg-slate-200 dark:hover:bg-white/[0.1] flex items-center gap-0.5 cursor-pointer"
           title="Sub Judul (H4)"
         >
           <Heading className="h-3 w-3" />
@@ -188,18 +188,18 @@ export function RichTextDescriptionEditor({
         <button
           type="button"
           onClick={() => executeCommand('formatBlock', '<p>')}
-          className="px-2 py-1 text-xs rounded hover:bg-slate-200 cursor-pointer"
+          className="px-2 py-1 text-xs rounded hover:bg-slate-200 dark:hover:bg-white/[0.1] cursor-pointer"
           title="Paragraf Normal"
         >
           Teks
         </button>
 
-        <div className="h-4 w-px bg-slate-300 mx-1" />
+        <div className="h-4 w-px bg-slate-300 dark:bg-white/[0.12] mx-1" />
 
         <button
           type="button"
           onClick={() => executeCommand('insertUnorderedList')}
-          className="p-1.5 rounded hover:bg-slate-200 cursor-pointer"
+          className="p-1.5 rounded hover:bg-slate-200 dark:hover:bg-white/[0.1] cursor-pointer"
           title="Daftar Poin (Bullets)"
           aria-label="Daftar Poin"
         >
@@ -209,20 +209,20 @@ export function RichTextDescriptionEditor({
         <button
           type="button"
           onClick={() => executeCommand('insertOrderedList')}
-          className="p-1.5 rounded hover:bg-slate-200 cursor-pointer"
+          className="p-1.5 rounded hover:bg-slate-200 dark:hover:bg-white/[0.1] cursor-pointer"
           title="Daftar Angka (Numbering)"
           aria-label="Daftar Angka"
         >
           <ListOrdered className="h-4 w-4" />
         </button>
 
-        <div className="h-4 w-px bg-slate-300 mx-1" />
+        <div className="h-4 w-px bg-slate-300 dark:bg-white/[0.12] mx-1" />
 
         <div className="relative">
           <button
             type="button"
             onClick={() => setShowColorPicker((prev) => !prev)}
-            className="p-1.5 rounded hover:bg-slate-200 flex items-center gap-1 cursor-pointer"
+            className="p-1.5 rounded hover:bg-slate-200 dark:hover:bg-white/[0.1] flex items-center gap-1 cursor-pointer"
             title="Warna Teks"
             aria-label="Warna Teks"
           >
@@ -230,7 +230,7 @@ export function RichTextDescriptionEditor({
           </button>
 
           {showColorPicker && (
-            <div className="absolute top-full left-0 mt-1 z-20 bg-white border border-slate-200 rounded-lg shadow-lg p-2 flex gap-1.5">
+            <div className="absolute top-full left-0 mt-1 z-20 bg-white dark:bg-[#111827] border border-slate-200 dark:border-white/[0.12] rounded-lg shadow-lg p-2 flex gap-1.5">
               {BRAND_PALETTE.map((p) => (
                 <button
                   key={p.color}
@@ -239,7 +239,7 @@ export function RichTextDescriptionEditor({
                     executeCommand('foreColor', p.color);
                     setShowColorPicker(false);
                   }}
-                  className="h-5 w-5 rounded-full border border-slate-300 hover:scale-110 transition cursor-pointer"
+                  className="h-5 w-5 rounded-full border border-slate-300 dark:border-slate-600 hover:scale-110 transition cursor-pointer"
                   style={{ backgroundColor: p.color }}
                   title={p.name}
                   aria-label={`Pilih warna ${p.name}`}
@@ -252,7 +252,7 @@ export function RichTextDescriptionEditor({
         <button
           type="button"
           onClick={() => executeCommand('removeFormat')}
-          className="p-1.5 rounded hover:bg-slate-200 ml-auto cursor-pointer"
+          className="p-1.5 rounded hover:bg-slate-200 dark:hover:bg-white/[0.1] ml-auto cursor-pointer"
           title="Hapus Format"
           aria-label="Hapus Format"
         >
@@ -270,7 +270,7 @@ export function RichTextDescriptionEditor({
         onInput={handleInput}
         onPaste={handlePaste}
         onBlur={flushChange}
-        className="p-3.5 min-h-[140px] max-h-[320px] overflow-y-auto text-xs leading-relaxed text-slate-800 focus:outline-none focus:ring-0 empty:before:content-[attr(data-placeholder)] empty:before:text-slate-400 [&_h3]:text-sm [&_h3]:font-bold [&_h3]:text-[#0B1B3A] [&_h3]:my-1 [&_h4]:text-xs [&_h4]:font-bold [&_h4]:text-[#1B5E99] [&_h4]:my-1 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:my-0.5"
+        className="p-3.5 min-h-[140px] max-h-[320px] overflow-y-auto text-xs leading-relaxed text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-0 empty:before:content-[attr(data-placeholder)] empty:before:text-slate-400 dark:empty:before:text-slate-500 [&_h3]:text-sm [&_h3]:font-bold [&_h3]:text-[#0B1B3A] dark:[&_h3]:text-slate-100 [&_h3]:my-1 [&_h4]:text-xs [&_h4]:font-bold [&_h4]:text-[#1B5E99] dark:[&_h4]:text-sky-400 [&_h4]:my-1 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:my-0.5"
         data-placeholder={placeholder}
       />
     </div>

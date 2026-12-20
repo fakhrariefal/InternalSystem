@@ -165,7 +165,7 @@ export function PurchaseRfqTab({
     <>
       {vendorRfqs.length > 0 && (
         <div className="flex items-center justify-between gap-2 px-1">
-          <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+          <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
             <SelectCheckbox
               checked={rfqSelection.allVisibleSelected}
               indeterminate={rfqSelection.someVisibleSelected}
@@ -210,7 +210,7 @@ export function PurchaseRfqTab({
 
       {vendorRfqs.length === 0 ? (
         <Card>
-          <CardContent className="py-10 text-center text-xs text-slate-500">
+          <CardContent className="py-10 text-center text-xs text-slate-500 dark:text-slate-400">
             Belum ada permintaan penawaran vendor (RFQ). Klik &ldquo;Buat Vendor RFQ&rdquo; untuk
             memulai perbandingan harga beberapa supplier.
           </CardContent>
@@ -236,7 +236,7 @@ export function PurchaseRfqTab({
             return (
               <Card
                 key={rfq.id}
-                className={rfqSelection.isSelected(rfq.id) ? 'border-[#1B5E99] bg-[#F4F8FC]' : ''}
+                className={rfqSelection.isSelected(rfq.id) ? 'border-[#1B5E99] bg-[#F4F8FC] dark:bg-white/[0.04]' : ''}
               >
                 <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div>
@@ -246,7 +246,7 @@ export function PurchaseRfqTab({
                         onChange={() => rfqSelection.toggleOne(rfq.id)}
                         ariaLabel={`Pilih RFQ ${rfq.rfqNumber}`}
                       />
-                      <span className="font-mono font-bold text-[#0B1B3A]">{rfq.rfqNumber}</span>
+                      <span className="font-mono font-bold text-[#0B1B3A] dark:text-slate-100">{rfq.rfqNumber}</span>
                       <StatusLabel
                         status={rfq.status}
                         tone={
@@ -260,13 +260,13 @@ export function PurchaseRfqTab({
                         }
                       />
                       {rfq.awardedPoNumber && (
-                        <span className="text-xs font-mono font-semibold text-emerald-700">
+                        <span className="text-xs font-mono font-semibold text-emerald-700 dark:text-emerald-400">
                           PO Terbit: {rfq.awardedPoNumber}
                         </span>
                       )}
                     </div>
                     <CardTitle className="mt-1">{rfq.title}</CardTitle>
-                    <p className="text-xs text-slate-500 mt-0.5">
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                       Gudang: {rfq.warehouseName || rfq.warehouseId} · Deadline:{' '}
                       <span className="font-mono">{rfq.deadlineDate}</span> · {rfq.quotes.length}{' '}
                       Penawaran Masuk
@@ -286,7 +286,7 @@ export function PurchaseRfqTab({
                         );
                       }}
                     >
-                      <Printer className="h-3.5 w-3.5 text-[#0B1B3A]" />
+                      <Printer className="h-3.5 w-3.5 text-[#0B1B3A] dark:text-slate-100" />
                       Cetak Preview
                     </Button>
                     {canRfq && rfq.status !== 'Awarded' && rfq.status !== 'Cancelled' && (
@@ -296,7 +296,7 @@ export function PurchaseRfqTab({
                         size="sm"
                         onClick={() => onOpenQuoteModal(rfq)}
                       >
-                        <GitCompare className="h-4 w-4 text-[#1B5E99]" />
+                        <GitCompare className="h-4 w-4 text-[#1B5E99] dark:text-sky-400" />
                         Input Penawaran Vendor
                       </Button>
                     )}
@@ -317,7 +317,7 @@ export function PurchaseRfqTab({
                             },
                           })
                         }
-                        className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                        className="text-red-600 dark:text-rose-400 hover:text-red-700 dark:hover:text-rose-300 hover:bg-red-50 dark:hover:bg-rose-500/15"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                         Hapus RFQ
@@ -327,7 +327,7 @@ export function PurchaseRfqTab({
                 </CardHeader>
                 <CardContent className="space-y-3">
                   {quoteMetrics.length === 0 ? (
-                    <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50 p-4 text-xs text-slate-500 text-center">
+                    <div className="rounded-lg border border-dashed border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-white/[0.03] p-4 text-xs text-slate-500 dark:text-slate-400 text-center">
                       Belum ada penawaran harga vendor tercatat. Klik &ldquo;Input Penawaran
                       Vendor&rdquo; untuk memasukkan harga dari supplier.
                     </div>
@@ -342,14 +342,14 @@ export function PurchaseRfqTab({
                           return (
                             <div
                               key={`m_q_${rfq.id}_${quote.supplierId}`}
-                              className="rounded-lg border border-slate-200 bg-[#F4F7FB] p-3 space-y-2 text-xs"
+                              className="rounded-lg border border-slate-200 dark:border-white/[0.08] bg-[#F4F7FB] dark:bg-white/[0.04] p-3 space-y-2 text-xs"
                             >
                               <div className="flex items-start justify-between gap-2">
                                 <div>
-                                  <div className="font-bold text-[#0B1B3A]">
+                                  <div className="font-bold text-[#0B1B3A] dark:text-slate-100">
                                     {quote.supplierName}
                                   </div>
-                                  <div className="text-[11px] text-slate-500">
+                                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
                                     Lead time: {quote.leadTimeDays} hari · {quote.currency}
                                   </div>
                                 </div>
@@ -361,9 +361,9 @@ export function PurchaseRfqTab({
                                   )}
                                 </div>
                               </div>
-                              <div className="flex items-center justify-between pt-1 border-t border-slate-200">
-                                <span className="text-slate-600">Total Penawaran</span>
-                                <span className="font-mono tabular-nums font-bold text-[#0B1B3A]">
+                              <div className="flex items-center justify-between pt-1 border-t border-slate-200 dark:border-white/[0.08]">
+                                <span className="text-slate-600 dark:text-slate-400">Total Penawaran</span>
+                                <span className="font-mono tabular-nums font-bold text-[#0B1B3A] dark:text-slate-100">
                                   {formatCurrency(totalOrigin, quote.currency)}
                                 </span>
                               </div>
@@ -387,9 +387,9 @@ export function PurchaseRfqTab({
                       </div>
 
                       {/* Desktop Comparison Matrix */}
-                      <div className="hidden md:block overflow-x-auto border border-slate-200 rounded-lg">
+                      <div className="hidden md:block overflow-x-auto border border-slate-200 dark:border-white/[0.08] rounded-lg">
                         <table className="w-full text-left text-xs">
-                          <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                          <thead className="bg-slate-50 dark:bg-white/[0.03] border-b border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-slate-400">
                             <tr>
                               <th className="py-2.5 px-3 font-semibold">Supplier</th>
                               {rfq.items.map((it) => (
@@ -408,17 +408,17 @@ export function PurchaseRfqTab({
                               <th className="py-2.5 px-3 font-semibold text-right">Aksi</th>
                             </tr>
                           </thead>
-                          <tbody className="divide-y divide-slate-100">
+                          <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
                             {quoteMetrics.map(({ quote, totalOrigin, totalIdr }) => {
                               const isCheapest = totalIdr === minIdr;
                               const isFastest = quote.leadTimeDays === minLead;
                               const isWinner = rfq.awardedSupplierId === quote.supplierId;
                               return (
-                                <tr key={quote.supplierId} className="hover:bg-slate-50/70">
-                                  <td className="py-2.5 px-3 font-semibold text-[#0B1B3A]">
+                                <tr key={quote.supplierId} className="hover:bg-slate-50/70 dark:hover:bg-white/[0.04]">
+                                  <td className="py-2.5 px-3 font-semibold text-[#0B1B3A] dark:text-slate-100">
                                     <div>{quote.supplierName}</div>
                                     {quote.notes && (
-                                      <div className="text-[11px] font-normal text-slate-500">
+                                      <div className="text-[11px] font-normal text-slate-500 dark:text-slate-400">
                                         {quote.notes}
                                       </div>
                                     )}
@@ -437,10 +437,10 @@ export function PurchaseRfqTab({
                                   <td className="py-2.5 px-3 text-right font-mono tabular-nums">
                                     {quote.leadTimeDays} hr
                                   </td>
-                                  <td className="py-2.5 px-3 text-right font-mono tabular-nums font-bold text-[#0B1B3A]">
+                                  <td className="py-2.5 px-3 text-right font-mono tabular-nums font-bold text-[#0B1B3A] dark:text-slate-100">
                                     <div>{formatCurrency(totalOrigin, quote.currency)}</div>
                                     {quote.currency === 'USD' && (
-                                      <div className="text-[10px] font-normal text-slate-400">
+                                      <div className="text-[10px] font-normal text-slate-400 dark:text-slate-500">
                                         ≈ {formatCurrency(totalIdr, 'IDR')}
                                       </div>
                                     )}
@@ -553,7 +553,7 @@ export function PurchaseRfqTab({
                 </div>
               </div>
 
-              <div className="border-t border-slate-100 pt-5 space-y-1.5">
+              <div className="border-t border-slate-100 dark:border-white/[0.06] pt-5 space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
                   <Label htmlFor="rfq-opening">Kalimat Pembuka Surat RFQ</Label>
                   <button
@@ -561,7 +561,7 @@ export function PurchaseRfqTab({
                     onClick={() =>
                       setRfqOpeningText(getDefaultRfqOpeningText(settings.companyName))
                     }
-                    className="text-[11px] font-semibold text-[#1B5E99] hover:underline cursor-pointer"
+                    className="text-[11px] font-semibold text-[#1B5E99] dark:text-sky-400 hover:underline cursor-pointer"
                   >
                     Reset Default
                   </button>
@@ -577,11 +577,11 @@ export function PurchaseRfqTab({
                 />
               </div>
 
-              <div className="border-t border-slate-100 pt-5 space-y-2">
-                <Label className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              <div className="border-t border-slate-100 dark:border-white/[0.06] pt-5 space-y-2">
+                <Label className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                   Supplier yang Diundang ({rfqSupplierIds.length})
                 </Label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 border border-slate-200 rounded-xl p-3.5 bg-slate-50/70 max-h-40 overflow-y-auto">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 border border-slate-200 dark:border-white/[0.08] rounded-xl p-3.5 bg-slate-50/70 dark:bg-white/[0.03] max-h-40 overflow-y-auto">
                   {suppliers.map((sup) => {
                     const checked = rfqSupplierIds.includes(sup.id);
                     return (
@@ -600,16 +600,16 @@ export function PurchaseRfqTab({
                             );
                           }}
                         />
-                        <span className="truncate font-medium text-[#0B1B3A]">{sup.name}</span>
+                        <span className="truncate font-medium text-[#0B1B3A] dark:text-slate-100">{sup.name}</span>
                       </label>
                     );
                   })}
                 </div>
               </div>
 
-              <div className="border-t border-slate-100 pt-5 space-y-3">
+              <div className="border-t border-slate-100 dark:border-white/[0.06] pt-5 space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                     Item yang Diminta ({rfqItems.length})
                   </div>
                   <Button
@@ -629,14 +629,14 @@ export function PurchaseRfqTab({
                     Tambah Produk
                   </Button>
                 </div>
-                <div className="rounded-xl border border-slate-200 overflow-hidden bg-white divide-y divide-slate-100">
+                <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] overflow-hidden bg-white dark:bg-[#111827] divide-y divide-slate-100 dark:divide-white/[0.06]">
                   {rfqItems.map((row, idx) => (
                     <div
                       key={idx}
                       className="p-3.5 grid grid-cols-12 md:grid-cols-[minmax(0,1fr)_96px_36px] gap-2.5 items-center"
                     >
                       <div className="col-span-8 md:col-span-1 space-y-1">
-                        <Label className="text-[11px] text-slate-500 md:hidden">Produk</Label>
+                        <Label className="text-[11px] text-slate-500 dark:text-slate-400 md:hidden">Produk</Label>
                         <NativeSelect
                           value={row.productId}
                           onChange={(e) => {
@@ -659,7 +659,7 @@ export function PurchaseRfqTab({
                         </NativeSelect>
                       </div>
                       <div className="col-span-3 md:col-span-1 space-y-1">
-                        <Label className="text-[11px] text-slate-500 md:hidden">Qty</Label>
+                        <Label className="text-[11px] text-slate-500 dark:text-slate-400 md:hidden">Qty</Label>
                         <Input
                           type="text"
                           inputMode="numeric"
@@ -683,7 +683,7 @@ export function PurchaseRfqTab({
                             size="icon"
                             aria-label={`Hapus item RFQ ${idx + 1}`}
                             onClick={() => setRfqItems((prev) => prev.filter((_, i) => i !== idx))}
-                            className="h-8 w-8 text-slate-400 hover:text-red-600 hover:bg-red-50"
+                            className="h-8 w-8 text-slate-400 dark:text-slate-500 hover:text-red-600 dark:hover:text-rose-300 hover:bg-red-50 dark:hover:bg-rose-500/15"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </Button>
@@ -694,7 +694,7 @@ export function PurchaseRfqTab({
                 </div>
               </div>
 
-              <div className="border-t border-slate-100 pt-5 space-y-1.5">
+              <div className="border-t border-slate-100 dark:border-white/[0.06] pt-5 space-y-1.5">
                 <Label htmlFor="rfq-notes">Catatan Spesifikasi</Label>
                 <Textarea
                   id="rfq-notes"
@@ -792,19 +792,19 @@ export function PurchaseRfqTab({
                     </div>
                   </div>
 
-                  <div className="border-t border-slate-100 pt-5 space-y-2">
-                    <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  <div className="border-t border-slate-100 dark:border-white/[0.06] pt-5 space-y-2">
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                       Harga Penawaran per Item ({quoteCurrency})
                     </div>
-                    <div className="rounded-xl border border-slate-200 overflow-hidden bg-white divide-y divide-slate-100">
+                    <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] overflow-hidden bg-white dark:bg-[#111827] divide-y divide-slate-100 dark:divide-white/[0.06]">
                       {quoteModalRfq.items.map((it) => (
                         <div
                           key={it.productId}
                           className="p-3.5 grid grid-cols-12 gap-3 items-center text-xs"
                         >
                           <div className="col-span-7">
-                            <div className="font-semibold text-[#0B1B3A]">{it.productName}</div>
-                            <div className="text-[11px] font-mono text-slate-500">
+                            <div className="font-semibold text-[#0B1B3A] dark:text-slate-100">{it.productName}</div>
+                            <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
                               {it.sku} · {it.qty} {it.uomCode}
                             </div>
                           </div>
@@ -827,7 +827,7 @@ export function PurchaseRfqTab({
                     </div>
                   </div>
 
-                  <div className="border-t border-slate-100 pt-5 space-y-1.5">
+                  <div className="border-t border-slate-100 dark:border-white/[0.06] pt-5 space-y-1.5">
                     <Label htmlFor="qt-notes">Catatan Penawaran</Label>
                     <Input
                       id="qt-notes"

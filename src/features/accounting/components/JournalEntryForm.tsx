@@ -204,8 +204,8 @@ export function JournalEntryForm({
               </div>
 
               {jrnDatePeriodCheck.locked && (
-                <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
-                  <Lock className="h-4 w-4 shrink-0 mt-0.5 text-red-600" />
+                <div className="flex items-start gap-2 rounded-lg border border-red-200 dark:border-rose-500/25 bg-red-50 dark:bg-rose-500/12 px-3 py-2 text-xs text-red-800 dark:text-rose-300">
+                  <Lock className="h-4 w-4 shrink-0 mt-0.5 text-red-600 dark:text-rose-400" />
                   <div>
                     <strong>
                       Periode {jrnDatePeriodCheck.periodKey} berstatus{' '}
@@ -228,9 +228,9 @@ export function JournalEntryForm({
               </div>
             </div>
 
-            <div className="border-t border-slate-100 pt-5 space-y-3">
+            <div className="border-t border-slate-100 dark:border-white/[0.06] pt-5 space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                   Baris Akun Jurnal (Min. 2 Baris)
                 </div>
                 <Button
@@ -263,10 +263,10 @@ export function JournalEntryForm({
                   return (
                     <div
                       key={`m_line_${line.key}`}
-                      className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 space-y-3"
+                      className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-slate-50/60 dark:bg-white/[0.03] p-3.5 space-y-3"
                     >
                       <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-[#0B1B3A]">
+                        <span className="text-xs font-bold text-[#0B1B3A] dark:text-slate-100">
                           Baris #{idx + 1}
                         </span>
                         {jrnLines.length > 2 && (
@@ -275,7 +275,7 @@ export function JournalEntryForm({
                             variant="ghost"
                             size="sm"
                             aria-label={`Hapus baris ${idx + 1}`}
-                            className="text-red-600 hover:bg-red-50 px-2"
+                            className="text-red-600 dark:text-rose-400 hover:bg-red-50 dark:hover:bg-rose-500/15 px-2"
                             onClick={() =>
                               setJrnLines((prev) => prev.filter((x) => x.key !== line.key))
                             }
@@ -309,19 +309,19 @@ export function JournalEntryForm({
 
                       <div className="grid grid-cols-2 gap-2.5">
                         <div className="space-y-1">
-                          <Label className="text-[#154C7E]">Debit (IDR)</Label>
+                          <Label className="text-[#154C7E] dark:text-sky-300">Debit (IDR)</Label>
                           <Input
                             aria-label={`Debit baris ${idx + 1}`}
                             type="text"
                             inputMode="numeric"
                             pattern="[0-9]*"
                             placeholder="0"
-                            className="text-right font-mono font-semibold text-[#154C7E] bg-white"
+                            className="text-right font-mono font-semibold text-[#154C7E] dark:text-sky-300 bg-white dark:bg-[#111827]"
                             value={line.debitIdr}
                             onChange={(e) => handleDebitChange(line.key, e.target.value)}
                           />
                           {debitVal > 0 ? (
-                            <div className="text-[11px] font-mono tabular-nums text-[#154C7E] text-right font-medium">
+                            <div className="text-[11px] font-mono tabular-nums text-[#154C7E] dark:text-sky-300 text-right font-medium">
                               {formatCurrency(debitVal)}
                             </div>
                           ) : missingDebitForBalance > 0 && creditVal === 0 ? (
@@ -330,7 +330,7 @@ export function JournalEntryForm({
                               onClick={() =>
                                 handleDebitChange(line.key, String(missingDebitForBalance))
                               }
-                              className="w-full mt-1 inline-flex items-center justify-center gap-1 rounded-md border border-[#BFD9EF] bg-[#EBF3FA] px-2 py-1.5 text-[11px] font-semibold text-[#154C7E] hover:bg-[#dcebf7] cursor-pointer"
+                              className="w-full mt-1 inline-flex items-center justify-center gap-1 rounded-md border border-[#BFD9EF] dark:border-sky-400/25 bg-[#EBF3FA] dark:bg-sky-500/15 px-2 py-1.5 text-[11px] font-semibold text-[#154C7E] dark:text-sky-300 hover:bg-[#dcebf7] dark:hover:bg-sky-500/25 cursor-pointer"
                             >
                               <Sparkles className="h-3 w-3 shrink-0" />
                               <span className="truncate">
@@ -341,19 +341,19 @@ export function JournalEntryForm({
                         </div>
 
                         <div className="space-y-1">
-                          <Label className="text-[#8F670D]">Kredit (IDR)</Label>
+                          <Label className="text-[#8F670D] dark:text-amber-300">Kredit (IDR)</Label>
                           <Input
                             aria-label={`Kredit baris ${idx + 1}`}
                             type="text"
                             inputMode="numeric"
                             pattern="[0-9]*"
                             placeholder="0"
-                            className="text-right font-mono font-semibold text-[#8F670D] bg-white"
+                            className="text-right font-mono font-semibold text-[#8F670D] dark:text-amber-300 bg-white dark:bg-[#111827]"
                             value={line.creditIdr}
                             onChange={(e) => handleCreditChange(line.key, e.target.value)}
                           />
                           {creditVal > 0 ? (
-                            <div className="text-[11px] font-mono tabular-nums text-[#8F670D] text-right font-medium">
+                            <div className="text-[11px] font-mono tabular-nums text-[#8F670D] dark:text-amber-300 text-right font-medium">
                               {formatCurrency(creditVal)}
                             </div>
                           ) : missingCreditForBalance > 0 && debitVal === 0 ? (
@@ -362,7 +362,7 @@ export function JournalEntryForm({
                               onClick={() =>
                                 handleCreditChange(line.key, String(missingCreditForBalance))
                               }
-                              className="w-full mt-1 inline-flex items-center justify-center gap-1 rounded-md border border-[#EED58B] bg-[#FDF7E3] px-2 py-1.5 text-[11px] font-semibold text-[#8F670D] hover:bg-[#faefc9] cursor-pointer"
+                              className="w-full mt-1 inline-flex items-center justify-center gap-1 rounded-md border border-[#EED58B] bg-[#FDF7E3] dark:bg-amber-500/12 px-2 py-1.5 text-[11px] font-semibold text-[#8F670D] dark:text-amber-300 hover:bg-[#faefc9] dark:hover:bg-amber-500/20 cursor-pointer"
                             >
                               <Sparkles className="h-3 w-3 shrink-0" />
                               <span className="truncate">
@@ -378,7 +378,7 @@ export function JournalEntryForm({
                         <Input
                           aria-label={`Memo baris ${idx + 1}`}
                           placeholder="Catatan singkat baris ini..."
-                          className="bg-white"
+                          className="bg-white dark:bg-[#111827]"
                           value={line.memo}
                           onChange={(e) =>
                             setJrnLines((prev) =>
@@ -395,9 +395,9 @@ export function JournalEntryForm({
               </div>
 
               {/* DESKTOP TABLE ENTRY (md+) */}
-              <div className="hidden md:block border border-slate-200 rounded-xl overflow-x-auto bg-white">
+              <div className="hidden md:block border border-slate-200 dark:border-white/[0.08] rounded-xl overflow-x-auto bg-white dark:bg-[#111827]">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                  <thead className="bg-slate-50 dark:bg-white/[0.03] border-b border-slate-200 dark:border-white/[0.08] text-slate-600 dark:text-slate-400">
                     <tr>
                       <th className="py-2.5 px-3.5">Akun (CoA)</th>
                       <th className="py-2.5 px-2">Memo Baris</th>
@@ -406,7 +406,7 @@ export function JournalEntryForm({
                       <th className="py-2.5 px-2 w-10" />
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
                     {jrnLines.map((line, idx) => {
                       const debitVal = Number(line.debitIdr) || 0;
                       const creditVal = Number(line.creditIdr) || 0;
@@ -452,12 +452,12 @@ export function JournalEntryForm({
                               inputMode="numeric"
                               pattern="[0-9]*"
                               placeholder="0"
-                              className="text-right font-mono font-semibold text-[#154C7E]"
+                              className="text-right font-mono font-semibold text-[#154C7E] dark:text-sky-300"
                               value={line.debitIdr}
                               onChange={(e) => handleDebitChange(line.key, e.target.value)}
                             />
                             {debitVal > 0 ? (
-                              <div className="mt-1 text-[10px] font-mono tabular-nums text-[#154C7E] text-right">
+                              <div className="mt-1 text-[10px] font-mono tabular-nums text-[#154C7E] dark:text-sky-300 text-right">
                                 {formatCurrency(debitVal)}
                               </div>
                             ) : missingDebitForBalance > 0 && creditVal === 0 ? (
@@ -466,7 +466,7 @@ export function JournalEntryForm({
                                 onClick={() =>
                                   handleDebitChange(line.key, String(missingDebitForBalance))
                                 }
-                                className="mt-1 w-full text-[10px] font-semibold text-[#154C7E] bg-[#EBF3FA] hover:bg-[#dcebf7] rounded px-1.5 py-0.5 text-right cursor-pointer"
+                                className="mt-1 w-full text-[10px] font-semibold text-[#154C7E] dark:text-sky-300 bg-[#EBF3FA] dark:bg-sky-500/15 hover:bg-[#dcebf7] dark:hover:bg-sky-500/25 rounded px-1.5 py-0.5 text-right cursor-pointer"
                               >
                                 Isi {formatCurrency(missingDebitForBalance)}
                               </button>
@@ -479,12 +479,12 @@ export function JournalEntryForm({
                               inputMode="numeric"
                               pattern="[0-9]*"
                               placeholder="0"
-                              className="text-right font-mono font-semibold text-[#8F670D]"
+                              className="text-right font-mono font-semibold text-[#8F670D] dark:text-amber-300"
                               value={line.creditIdr}
                               onChange={(e) => handleCreditChange(line.key, e.target.value)}
                             />
                             {creditVal > 0 ? (
-                              <div className="mt-1 text-[10px] font-mono tabular-nums text-[#8F670D] text-right">
+                              <div className="mt-1 text-[10px] font-mono tabular-nums text-[#8F670D] dark:text-amber-300 text-right">
                                 {formatCurrency(creditVal)}
                               </div>
                             ) : missingCreditForBalance > 0 && debitVal === 0 ? (
@@ -493,7 +493,7 @@ export function JournalEntryForm({
                                 onClick={() =>
                                   handleCreditChange(line.key, String(missingCreditForBalance))
                                 }
-                                className="mt-1 w-full text-[10px] font-semibold text-[#8F670D] bg-[#FDF7E3] hover:bg-[#faefc9] rounded px-1.5 py-0.5 text-right cursor-pointer"
+                                className="mt-1 w-full text-[10px] font-semibold text-[#8F670D] dark:text-amber-300 bg-[#FDF7E3] dark:bg-amber-500/12 hover:bg-[#faefc9] dark:hover:bg-amber-500/20 rounded px-1.5 py-0.5 text-right cursor-pointer"
                               >
                                 Isi {formatCurrency(missingCreditForBalance)}
                               </button>
@@ -506,7 +506,7 @@ export function JournalEntryForm({
                                 variant="ghost"
                                 size="icon"
                                 aria-label={`Hapus baris ${idx + 1}`}
-                                className="h-8 w-8 text-slate-400 hover:text-red-600 hover:bg-red-50"
+                                className="h-8 w-8 text-slate-400 dark:text-slate-500 hover:text-red-600 dark:hover:text-rose-300 hover:bg-red-50 dark:hover:bg-rose-500/15"
                                 onClick={() =>
                                   setJrnLines((prev) => prev.filter((x) => x.key !== line.key))
                                 }
@@ -526,22 +526,22 @@ export function JournalEntryForm({
 
           <DialogFooter>
             <div className="text-xs space-y-0.5">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono tabular-nums text-slate-700">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono tabular-nums text-slate-700 dark:text-slate-300">
                 <span>
-                  Debit: <strong className="text-[#154C7E]">{formatCompactIdr(draftValidation.totalDebitIdr)}</strong>
+                  Debit: <strong className="text-[#154C7E] dark:text-sky-300">{formatCompactIdr(draftValidation.totalDebitIdr)}</strong>
                 </span>
                 <span className="text-slate-300">·</span>
                 <span>
-                  Kredit: <strong className="text-[#8F670D]">{formatCompactIdr(draftValidation.totalCreditIdr)}</strong>
+                  Kredit: <strong className="text-[#8F670D] dark:text-amber-300">{formatCompactIdr(draftValidation.totalCreditIdr)}</strong>
                 </span>
                 <span className="text-slate-300">·</span>
                 <span>
-                  Selisih: <strong className="text-[#0B1B3A]">{formatCompactIdr(draftValidation.differenceIdr)}</strong>
+                  Selisih: <strong className="text-[#0B1B3A] dark:text-slate-100">{formatCompactIdr(draftValidation.differenceIdr)}</strong>
                 </span>
               </div>
               <div
                 className={`font-semibold text-[11px] ${
-                  draftValidation.valid ? 'text-emerald-700' : 'text-[#8F670D]'
+                  draftValidation.valid ? 'text-emerald-700 dark:text-emerald-400' : 'text-[#8F670D] dark:text-amber-300'
                 }`}
               >
                 {draftValidation.valid ? 'Seimbang — Siap Diposting' : draftValidation.error}

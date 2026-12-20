@@ -60,14 +60,14 @@ export function StockOpnameForm({
         <CardTitle>Stock Opname &amp; Penyesuaian (Adjustment)</CardTitle>
         {canInventory && (
           <Button type="button" variant="outline" size="sm" onClick={onOpenScannerOpname}>
-            <QrCode className="h-3.5 w-3.5 text-[#1B5E99]" />
+            <QrCode className="h-3.5 w-3.5 text-[#1B5E99] dark:text-sky-400" />
             Scan SKU Opname
           </Button>
         )}
       </CardHeader>
       <CardContent>
         {!canInventory ? (
-          <p className="text-sm text-amber-700">
+          <p className="text-sm text-amber-700 dark:text-amber-400">
             Hanya role Warehouse atau Direktur yang dapat mencatat Stock Opname.
           </p>
         ) : (
@@ -111,7 +111,7 @@ export function StockOpnameForm({
             </div>
             <div className="space-y-1">
               <Label>Stok Tercatat di Sistem</Label>
-              <div className="min-h-[44px] md:min-h-[40px] px-3 flex items-center rounded-lg border border-slate-200 bg-slate-50 font-mono text-sm tabular-nums">
+              <div className="min-h-[44px] md:min-h-[40px] px-3 flex items-center rounded-lg border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-white/[0.03] font-mono text-sm tabular-nums">
                 {opSystemQty} {opProduct?.uomCode}
               </div>
             </div>

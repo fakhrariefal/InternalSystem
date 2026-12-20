@@ -67,7 +67,7 @@ export function ChartOfAccountsTable({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 flex-1 max-w-lg">
           <div className="relative">
-            <Search className="h-4 w-4 text-slate-400 absolute left-3 top-3" />
+            <Search className="h-4 w-4 text-slate-400 dark:text-slate-500 absolute left-3 top-3" />
             <Input
               aria-label="Cari daftar akun"
               className="pl-9"
@@ -146,8 +146,8 @@ export function ChartOfAccountsTable({
 
       {/* Mobile CoA Select All + Bounded Scroll Cards */}
       {filteredCoaRows.length > 0 && (
-        <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs md:hidden">
-          <label className="inline-flex items-center gap-2 font-medium text-slate-700 cursor-pointer">
+        <div className="flex items-center justify-between rounded-lg border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-white/[0.03] px-3 py-2 text-xs md:hidden">
+          <label className="inline-flex items-center gap-2 font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
             <SelectCheckbox
               checked={selection.allVisibleSelected}
               indeterminate={selection.someVisibleSelected}
@@ -157,7 +157,7 @@ export function ChartOfAccountsTable({
             <span>Pilih Semua ({filteredCoaRows.length})</span>
           </label>
           {selection.selectedCount > 0 && (
-            <span className="font-semibold text-[#1B5E99]">
+            <span className="font-semibold text-[#1B5E99] dark:text-sky-400">
               {selection.selectedCount} dipilih
             </span>
           )}
@@ -168,7 +168,7 @@ export function ChartOfAccountsTable({
         {filteredCoaRows.map((r) => (
           <Card
             key={`m_coa_${r.account.id}`}
-            className={selection.isSelected(r.account.id) ? 'ring-2 ring-[#1B5E99]/40 bg-[#F4F8FD]' : ''}
+            className={selection.isSelected(r.account.id) ? 'ring-2 ring-[#1B5E99]/40 bg-[#F4F8FD] dark:bg-white/[0.04]' : ''}
           >
             <CardContent className="p-3.5 space-y-2.5 text-xs">
               <div className="flex items-start justify-between gap-2">
@@ -180,11 +180,11 @@ export function ChartOfAccountsTable({
                     className="mt-0.5"
                   />
                   <div className="min-w-0">
-                    <div className="font-bold text-[#0B1B3A]">
-                      <span className="font-mono text-[#1B5E99] mr-1.5">{r.account.code}</span>
+                    <div className="font-bold text-[#0B1B3A] dark:text-slate-100">
+                      <span className="font-mono text-[#1B5E99] dark:text-sky-400 mr-1.5">{r.account.code}</span>
                       {r.account.name}
                     </div>
-                    <div className="text-[11px] text-slate-500">
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400">
                       Normal: {r.account.normalBalance} · {r.account.active ? 'Aktif' : 'Nonaktif'}
                     </div>
                   </div>
@@ -194,10 +194,10 @@ export function ChartOfAccountsTable({
                   tone={getCategoryTone(r.account.category)}
                 />
               </div>
-              <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+              <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-white/[0.06]">
                 <div>
-                  <span className="text-[10px] text-slate-500 block">Saldo Berjalan</span>
-                  <span className="font-mono tabular-nums font-bold text-[#0B1B3A]">
+                  <span className="text-[10px] text-slate-500 dark:text-slate-400 block">Saldo Berjalan</span>
+                  <span className="font-mono tabular-nums font-bold text-[#0B1B3A] dark:text-slate-100">
                     {formatCurrency(r.closingBalanceIdr)}
                   </span>
                 </div>
@@ -227,7 +227,7 @@ export function ChartOfAccountsTable({
                       variant="ghost"
                       size="sm"
                       aria-label={`Hapus akun ${r.account.code}`}
-                      className="text-red-600 hover:bg-red-50 px-2"
+                      className="text-red-600 dark:text-rose-400 hover:bg-red-50 dark:hover:bg-rose-500/15 px-2"
                       onClick={() =>
                         onRequestConfirm({
                           title: `Hapus Akun ${r.account.code} — ${r.account.name}?`,
@@ -255,7 +255,7 @@ export function ChartOfAccountsTable({
       <Card className="hidden md:block">
         <div className="max-h-[500px] overflow-auto">
           <table className="w-full text-left text-xs">
-            <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 border-b border-slate-200 shadow-[0_1px_0_0_rgba(226,232,240,1)]">
+            <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-white/[0.03] text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-white/[0.08] shadow-[0_1px_0_0_rgba(226,232,240,1)]">
               <tr>
                 <th className="py-3 pl-4 pr-2 w-10">
                   <SelectCheckbox
@@ -274,10 +274,10 @@ export function ChartOfAccountsTable({
                 <th className="py-3 px-4 font-semibold text-right">Aksi</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
               {filteredCoaRows.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-10 text-center text-slate-500">
+                  <td colSpan={8} className="py-10 text-center text-slate-500 dark:text-slate-400">
                     Tidak ada akun CoA pada filter saat ini.
                   </td>
                 </tr>
@@ -285,7 +285,7 @@ export function ChartOfAccountsTable({
                 filteredCoaRows.map((r) => (
                   <tr
                     key={r.account.id}
-                    className={selection.isSelected(r.account.id) ? 'bg-[#EFF5FB]/70' : 'hover:bg-[#F4F7FB]'}
+                    className={selection.isSelected(r.account.id) ? 'bg-[#EFF5FB]/70 dark:bg-sky-500/10' : 'hover:bg-[#F4F7FB] dark:hover:bg-white/[0.06]'}
                   >
                     <td className="py-3 pl-4 pr-2">
                       <SelectCheckbox
@@ -294,13 +294,13 @@ export function ChartOfAccountsTable({
                         ariaLabel={`Pilih akun ${r.account.code}`}
                       />
                     </td>
-                    <td className="py-3 px-3 font-mono font-bold text-[#0B1B3A]">
+                    <td className="py-3 px-3 font-mono font-bold text-[#0B1B3A] dark:text-slate-100">
                       {r.account.code}
                     </td>
                     <td className="py-3 px-3">
-                      <div className="font-semibold text-[#0B1B3A]">{r.account.name}</div>
+                      <div className="font-semibold text-[#0B1B3A] dark:text-slate-100">{r.account.name}</div>
                       {r.account.description && (
-                        <div className="text-[11px] text-slate-500">{r.account.description}</div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">{r.account.description}</div>
                       )}
                     </td>
                     <td className="py-3 px-3">
@@ -309,10 +309,10 @@ export function ChartOfAccountsTable({
                         tone={getCategoryTone(r.account.category)}
                       />
                     </td>
-                    <td className="py-3 px-3 font-mono text-slate-600">
+                    <td className="py-3 px-3 font-mono text-slate-600 dark:text-slate-400">
                       {r.account.normalBalance}
                     </td>
-                    <td className="py-3 px-3 text-right font-mono tabular-nums font-semibold text-[#0B1B3A]">
+                    <td className="py-3 px-3 text-right font-mono tabular-nums font-semibold text-[#0B1B3A] dark:text-slate-100">
                       {formatCurrency(r.closingBalanceIdr)}
                     </td>
                     <td className="py-3 px-3">
@@ -350,7 +350,7 @@ export function ChartOfAccountsTable({
                             size="icon"
                             aria-label={`Hapus akun ${r.account.code}`}
                             title="Hapus akun CoA"
-                            className="text-red-600 hover:bg-red-50"
+                            className="text-red-600 dark:text-rose-400 hover:bg-red-50 dark:hover:bg-rose-500/15"
                             onClick={() =>
                               onRequestConfirm({
                                 title: `Hapus Akun ${r.account.code} — ${r.account.name}?`,

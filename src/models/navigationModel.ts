@@ -208,9 +208,10 @@ export function getModuleBadges(
 
 const SUB_TAB_LABELS: Partial<Record<AppModule, Record<string, { id: string; en: string }>>> = {
   dashboard: {
-    overview: { id: 'Ringkasan Keuangan', en: 'Financial Summary' },
-    operations: { id: 'Perhatian & Pipeline', en: 'Attention & Pipeline' },
-    analytics: { id: 'Analitik & Follow-Up', en: 'Analytics & Follow-Up' },
+    overview: { id: 'Ringkasan', en: 'Overview' },
+    details: { id: 'Detail Keuangan & Perhatian', en: 'Finance & Attention' },
+    operations: { id: 'Detail Keuangan & Perhatian', en: 'Finance & Attention' },
+    analytics: { id: 'Detail Keuangan & Perhatian', en: 'Finance & Attention' },
   },
   master: {
     products: { id: 'Produk', en: 'Products' },

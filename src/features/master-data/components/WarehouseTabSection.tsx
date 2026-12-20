@@ -40,8 +40,8 @@ export function WarehouseTabSection({
   return (
     <TabsContent value="warehouses">
       <Card>
-        <div className="p-4 border-b border-slate-100 flex items-center justify-between gap-3">
-          <span className="text-sm font-semibold text-[#0B1B3A]">
+        <div className="p-4 border-b border-slate-100 dark:border-white/[0.06] flex items-center justify-between gap-3">
+          <span className="text-sm font-semibold text-[#0B1B3A] dark:text-slate-100">
             Lokasi Gudang ({warehouses.length})
           </span>
           {canWrite && (
@@ -53,14 +53,14 @@ export function WarehouseTabSection({
         </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 p-4">
           {warehouses.length === 0 ? (
-            <div className="col-span-full py-8 text-center text-xs text-slate-500">
+            <div className="col-span-full py-8 text-center text-xs text-slate-500 dark:text-slate-400">
               Belum ada data gudang.
             </div>
           ) : (
             warehouses.map((w) => (
-              <div key={w.id} className="rounded-xl border border-slate-200 p-4 space-y-2 bg-white">
+              <div key={w.id} className="rounded-xl border border-slate-200 dark:border-white/[0.08] p-4 space-y-2 bg-white dark:bg-[#111827]">
                 <div className="flex items-center justify-between">
-                  <span className="font-mono text-xs font-semibold text-[#1B5E99]">{w.code}</span>
+                  <span className="font-mono text-xs font-semibold text-[#1B5E99] dark:text-sky-400">{w.code}</span>
                   {showMasterActions && (
                     <div className="flex items-center gap-1">
                       {canWrite && (
@@ -81,7 +81,7 @@ export function WarehouseTabSection({
                           size="sm"
                           aria-label={`Hapus gudang ${w.name}`}
                           onClick={() => onRequestDelete(w)}
-                          className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                          className="text-red-600 dark:text-rose-400 hover:text-red-700 dark:hover:text-rose-300 hover:bg-red-50 dark:hover:bg-rose-500/15"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </Button>
@@ -89,9 +89,9 @@ export function WarehouseTabSection({
                     </div>
                   )}
                 </div>
-                <div className="text-sm font-semibold text-[#0B1B3A]">{w.name}</div>
-                <p className="text-xs text-slate-500">{w.address}</p>
-                <div className="pt-2 border-t border-slate-100 text-xs text-slate-600">
+                <div className="text-sm font-semibold text-[#0B1B3A] dark:text-slate-100">{w.name}</div>
+                <p className="text-xs text-slate-500 dark:text-slate-400">{w.address}</p>
+                <div className="pt-2 border-t border-slate-100 dark:border-white/[0.06] text-xs text-slate-600 dark:text-slate-400">
                   PIC: {w.picName || '-'} · {w.phone || '-'}
                 </div>
               </div>

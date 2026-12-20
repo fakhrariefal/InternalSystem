@@ -96,7 +96,7 @@ export function PurchaseReturnTab({
     <>
       {purchaseReturns.length > 0 && (
         <div className="flex items-center justify-between gap-2 md:hidden px-1">
-          <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+          <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
             <SelectCheckbox
               checked={returnSelection.allVisibleSelected}
               indeterminate={returnSelection.someVisibleSelected}
@@ -170,7 +170,7 @@ export function PurchaseReturnTab({
       <div className="space-y-3 md:hidden max-h-[540px] overflow-y-auto pr-1">
         {purchaseReturns.length === 0 ? (
           <Card>
-            <CardContent className="py-8 text-center text-xs text-slate-500">
+            <CardContent className="py-8 text-center text-xs text-slate-500 dark:text-slate-400">
               Belum ada catatan Retur Pembelian.
             </CardContent>
           </Card>
@@ -178,7 +178,7 @@ export function PurchaseReturnTab({
           purchaseReturns.map((ret) => (
             <Card
               key={`m_ret_po_${ret.id}`}
-              className={returnSelection.isSelected(ret.id) ? 'border-[#1B5E99] bg-[#F4F8FC]' : ''}
+              className={returnSelection.isSelected(ret.id) ? 'border-[#1B5E99] bg-[#F4F8FC] dark:bg-white/[0.04]' : ''}
             >
               <CardContent className="p-4 space-y-2.5 text-xs">
                 <div className="flex items-start justify-between gap-2">
@@ -190,19 +190,19 @@ export function PurchaseReturnTab({
                       className="mt-0.5"
                     />
                     <div className="min-w-0">
-                      <div className="font-mono font-bold text-[#0B1B3A]">{ret.returnNumber}</div>
-                      <div className="text-[11px] text-slate-500">
+                      <div className="font-mono font-bold text-[#0B1B3A] dark:text-slate-100">{ret.returnNumber}</div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
                         Ref PO: {ret.referenceOrderNumber} · {ret.returnDate}
                       </div>
                     </div>
                   </div>
                   <StatusLabel status={ret.status} tone={getReturnTone(ret.status)} />
                 </div>
-                <div className="font-semibold text-[#0B1B3A]">{ret.counterpartyName}</div>
-                <div className="text-[11px] text-slate-600">{ret.reason}</div>
-                <div className="flex items-center justify-between rounded-lg bg-[#F4F7FB] px-3 py-2">
-                  <span className="text-slate-500">Nilai Debit Note</span>
-                  <span className="font-mono font-bold tabular-nums text-[#0B1B3A]">
+                <div className="font-semibold text-[#0B1B3A] dark:text-slate-100">{ret.counterpartyName}</div>
+                <div className="text-[11px] text-slate-600 dark:text-slate-400">{ret.reason}</div>
+                <div className="flex items-center justify-between rounded-lg bg-[#F4F7FB] dark:bg-white/[0.04] px-3 py-2">
+                  <span className="text-slate-500 dark:text-slate-400">Nilai Debit Note</span>
+                  <span className="font-mono font-bold tabular-nums text-[#0B1B3A] dark:text-slate-100">
                     {formatCurrency(ret.totalAmount, ret.currency)}
                   </span>
                 </div>
@@ -246,7 +246,7 @@ export function PurchaseReturnTab({
                             },
                           })
                         }
-                        className="text-red-600 hover:bg-red-50 ml-auto"
+                        className="text-red-600 dark:text-rose-400 hover:bg-red-50 dark:hover:bg-rose-500/15 ml-auto"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                         Hapus
@@ -264,7 +264,7 @@ export function PurchaseReturnTab({
       <Card className="hidden md:block">
         <div className="max-h-[500px] overflow-auto">
           <table className="w-full text-left text-xs">
-            <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 border-b border-slate-200">
+            <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-white/[0.03] text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-white/[0.08]">
               <tr>
                 <th className="py-3 pl-4 pr-2 w-10">
                   <SelectCheckbox
@@ -284,10 +284,10 @@ export function PurchaseReturnTab({
                 <th className="py-3 px-4 font-semibold text-right">Aksi</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
               {purchaseReturns.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="py-8 text-center text-slate-500">
+                  <td colSpan={9} className="py-8 text-center text-slate-500 dark:text-slate-400">
                     Belum ada catatan Retur Pembelian.
                   </td>
                 </tr>
@@ -296,7 +296,7 @@ export function PurchaseReturnTab({
                   <tr
                     key={ret.id}
                     className={
-                      returnSelection.isSelected(ret.id) ? 'bg-[#F0F6FC]' : 'hover:bg-slate-50/70'
+                      returnSelection.isSelected(ret.id) ? 'bg-[#F0F6FC] dark:bg-sky-500/10' : 'hover:bg-slate-50/70 dark:hover:bg-white/[0.04]'
                     }
                   >
                     <td className="py-3 pl-4 pr-2">
@@ -306,17 +306,17 @@ export function PurchaseReturnTab({
                         ariaLabel={`Pilih retur ${ret.returnNumber}`}
                       />
                     </td>
-                    <td className="py-3 px-4 font-mono font-semibold text-[#0B1B3A]">
+                    <td className="py-3 px-4 font-mono font-semibold text-[#0B1B3A] dark:text-slate-100">
                       {ret.returnNumber}
                     </td>
-                    <td className="py-3 px-3 font-mono text-slate-600">
+                    <td className="py-3 px-3 font-mono text-slate-600 dark:text-slate-400">
                       {ret.referenceOrderNumber}
                     </td>
-                    <td className="py-3 px-3 font-medium text-slate-800">{ret.counterpartyName}</td>
-                    <td className="py-3 px-3 font-mono tabular-nums text-slate-600">
+                    <td className="py-3 px-3 font-medium text-slate-800 dark:text-slate-200">{ret.counterpartyName}</td>
+                    <td className="py-3 px-3 font-mono tabular-nums text-slate-600 dark:text-slate-400">
                       {ret.returnDate}
                     </td>
-                    <td className="py-3 px-3 text-slate-600 max-w-xs truncate">{ret.reason}</td>
+                    <td className="py-3 px-3 text-slate-600 dark:text-slate-400 max-w-xs truncate">{ret.reason}</td>
                     <td className="py-3 px-3 text-right font-mono tabular-nums font-semibold">
                       {formatCurrency(ret.totalAmount, ret.currency)}
                     </td>
@@ -361,7 +361,7 @@ export function PurchaseReturnTab({
                               },
                             })
                           }
-                          className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                          className="text-red-600 dark:text-rose-400 hover:text-red-700 dark:hover:text-rose-300 hover:bg-red-50 dark:hover:bg-rose-500/15"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </Button>
@@ -444,19 +444,19 @@ export function PurchaseReturnTab({
               </div>
 
               {activeRetPo && (
-                <div className="border-t border-slate-100 pt-5 space-y-2">
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                <div className="border-t border-slate-100 dark:border-white/[0.06] pt-5 space-y-2">
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                     Jumlah Item Diretur
                   </div>
-                  <div className="rounded-xl border border-slate-200 overflow-hidden bg-white divide-y divide-slate-100">
+                  <div className="rounded-xl border border-slate-200 dark:border-white/[0.08] overflow-hidden bg-white dark:bg-[#111827] divide-y divide-slate-100 dark:divide-white/[0.06]">
                     {activeRetPo.items.map((it) => (
                       <div
                         key={it.productId}
                         className="p-3.5 grid grid-cols-12 gap-3 items-center text-xs"
                       >
                         <div className="col-span-8">
-                          <div className="font-semibold text-[#0B1B3A]">{it.productName}</div>
-                          <div className="text-[11px] font-mono text-slate-500">
+                          <div className="font-semibold text-[#0B1B3A] dark:text-slate-100">{it.productName}</div>
+                          <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
                             {it.sku} · Diterima: {it.fulfilledQty} / Order: {it.qty} {it.uomCode}
                           </div>
                         </div>
@@ -480,7 +480,7 @@ export function PurchaseReturnTab({
                 </div>
               )}
 
-              <div className="border-t border-slate-100 pt-5 space-y-1.5">
+              <div className="border-t border-slate-100 dark:border-white/[0.06] pt-5 space-y-1.5">
                 <Label htmlFor="ret-po-reason">Alasan Retur</Label>
                 <Textarea
                   id="ret-po-reason"

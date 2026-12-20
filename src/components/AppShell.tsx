@@ -7,6 +7,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronsUpDown,
   ClipboardList,
   Database,
   Globe,
@@ -14,12 +15,14 @@ import {
   LayoutGrid,
   LogOut,
   Menu,
+  Moon,
   Plus,
   ReceiptText,
   Rows3,
   Search,
   Settings,
   ShoppingCart,
+  Sun,
   UserCheck,
   X,
 } from 'lucide-react';
@@ -36,7 +39,13 @@ import {
   type ModuleBadgeInfo,
 } from '../models/navigationModel';
 import { ALL_ROLES, canAccessModule } from '../models/rbac';
-import type { AppModule, AppNotification, CompanySettings, UserProfile, UserRole } from '../models/types';
+import type {
+  AppModule,
+  AppNotification,
+  CompanySettings,
+  UserProfile,
+  UserRole,
+} from '../models/types';
 import { OfflineIndicator, PWAInstallButton } from './PWAInstallControl';
 import { Button, NativeSelect } from './ui/primitives';
 
@@ -82,6 +91,9 @@ export function AppShell({
 }: AppShellProps) {
   const { lang, setLang, tr } = useI18n();
   const {
+    theme,
+    setTheme,
+    toggleTheme,
     sidebarCollapsed: collapsed,
     toggleSidebarCollapsed,
     moduleTabs,
@@ -164,12 +176,21 @@ export function AppShell({
     .map((part) => part[0]?.toUpperCase() || '')
     .join('');
 
+  const brandName = (settings.companyName || 'Domestiq Hub')
+    .replace(/^PT\.?\s+/i, '')
+    .replace(/\s+Indonesia$/i, '')
+    .trim() || 'Domestiq Hub';
+
+  const hasValidAvatar = Boolean(
+    user.photoURL && !user.photoURL.startsWith('/src/assets/') && !avatarFailed
+  );
+
   return (
-    <div className="min-h-screen flex bg-[#F4F7FB] text-[#0B1B3A]">
+    <div className="min-h-screen flex bg-[#F4F7FB] text-[#0B1B3A] dark:bg-[#0B0F17] dark:text-slate-100">
       {/* Mobile Sidebar Backdrop */}
       {mobileMenuOpen && (
         <div
-          className="fixed inset-0 z-40 bg-[#0B1B3A]/60 backdrop-blur-[1px] lg:hidden"
+          className="fixed inset-0 z-40 bg-[#0B1B3A]/60 dark:bg-black/70 backdrop-blur-[2px] lg:hidden"
           onClick={() => setMobileMenuOpen(false)}
           aria-hidden="true"
         />
@@ -179,257 +200,522 @@ export function AppShell({
       <aside
         aria-label={tr('Navigasi utama', 'Primary navigation')}
         className={cn(
-          'fixed lg:sticky top-0 left-0 z-50 h-dvh bg-[#0B1B3A] text-slate-100 flex flex-col justify-between transition-all duration-200 shrink-0 border-r border-[#1B5E99]/25',
-          collapsed ? 'w-[74px]' : 'w-72 lg:w-64',
+          'fixed lg:sticky top-0 left-0 z-50 h-dvh bg-[#0B1B3A] dark:bg-[#080C14] text-slate-100 flex flex-col justify-between transition-all duration-200 shrink-0 border-r border-white/10 dark:border-slate-800/80',
+          collapsed ? 'w-[76px]' : 'w-72 lg:w-[248px]',
           mobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         )}
       >
-        <div className="flex flex-col flex-1 overflow-y-auto no-scrollbar">
-          {/* Corporate Logo Header */}
-          <div className="px-3 py-3 border-b border-white/10">
-            <div className="flex items-center justify-between gap-2">
-              {collapsed ? (
-                <div className="mx-auto bg-white rounded-lg p-1.5 border border-slate-200 shadow-xs">
-                  <img
-                    src="/assets/aistudio/image_adf18c6a.png"
-                    alt="Logo DQH"
-                    className="h-7 w-auto object-contain"
-                  />
+        {/* Top Brand Area — clean blended emblem + wordmark without chunky white box */}
+        <div className="h-14 px-3.5 border-b border-white/10 flex items-center justify-between gap-2 shrink-0">
+          {collapsed ? (
+            <button
+              type="button"
+              onClick={toggleSidebarCollapsed}
+              title={tr('Perluas sidebar', 'Expand sidebar')}
+              className="mx-auto h-9 w-9 rounded-lg bg-white/95 hover:bg-white shadow-xs flex items-center justify-center p-1 transition-colors cursor-pointer"
+            >
+              <img
+                src="/assets/aistudio/image_adf18c6a.png"
+                alt="DQH"
+                className="h-6 w-auto object-contain"
+              />
+            </button>
+          ) : (
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+              <div className="h-8 w-8 rounded-lg bg-white/95 shadow-xs flex items-center justify-center p-1 shrink-0">
+                <img
+                  src="/assets/aistudio/image_adf18c6a.png"
+                  alt="Logo DQH"
+                  className="h-5 w-auto object-contain"
+                />
+              </div>
+              <div className="min-w-0 leading-tight">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-sm font-bold tracking-tight text-white truncate font-[var(--font-display)]">
+                    {brandName}
+                  </span>
+                  <span className="text-[11px] font-bold text-[#D9AA32] shrink-0">ERP</span>
                 </div>
-              ) : (
-                <div className="flex-1 bg-white rounded-lg px-3 py-2 border-b-2 border-[#D9AA32] shadow-xs flex items-center justify-center min-w-0">
-                  <img
-                    src={
-                      settings.logoUrl && !settings.logoUrl.startsWith('/src/assets/')
-                        ? settings.logoUrl
-                        : '/assets/aistudio/image_21c89ab0.png'
-                    }
-                    alt="Logo PT Domestiq Hub Indonesia"
-                    referrerPolicy="no-referrer"
-                    className="h-8 w-auto max-w-full object-contain"
-                  />
+                <div className="text-xs text-slate-400 truncate">
+                  {tr('Sistem Korporat', 'Enterprise Suite')}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {!collapsed && (
+            <button
+              type="button"
+              onClick={toggleSidebarCollapsed}
+              aria-label={tr('Ciutkan sidebar', 'Collapse sidebar')}
+              title={tr('Ciutkan menu', 'Collapse menu')}
+              className="hidden lg:inline-flex h-7 w-7 items-center justify-center rounded-md text-slate-400 hover:bg-white/10 hover:text-white transition-colors shrink-0 cursor-pointer"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(false)}
+            aria-label={tr('Tutup menu', 'Close menu')}
+            className="lg:hidden min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg text-slate-300 hover:bg-white/10 hover:text-white shrink-0 cursor-pointer"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        {/* Grouped Navigation */}
+        <nav className="flex-1 overflow-y-auto no-scrollbar p-2.5 space-y-5">
+          {accessibleGroups.map((group, groupIdx) => (
+            <div
+              key={group.id}
+              className={cn(
+                'space-y-0.5',
+                collapsed && groupIdx > 0 && 'pt-3 border-t border-white/10'
+              )}
+            >
+              {!collapsed && (
+                <div className="px-2.5 pb-1 text-xs font-medium text-slate-400/80">
+                  {lang === 'en' ? group.labelEn : group.labelId}
                 </div>
               )}
-              <button
-                type="button"
-                onClick={() => setMobileMenuOpen(false)}
-                aria-label={tr('Tutup menu', 'Close menu')}
-                className="lg:hidden min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg text-slate-300 hover:bg-white/10 hover:text-white shrink-0 cursor-pointer"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            {!collapsed && (
-              <div className="mt-2 px-1 flex items-center justify-between text-[11px] tracking-wide text-slate-300/90 font-medium">
-                <span className="truncate">{settings.companyName || 'Domestiq Hub'}</span>
-                <span className="text-[#D9AA32] font-semibold shrink-0">ERP</span>
-              </div>
-            )}
-          </div>
-
-          {/* Grouped Navigation */}
-          <nav className="p-2.5 space-y-4 flex-1">
-            {accessibleGroups.map((group, groupIdx) => (
-              <div
-                key={group.id}
-                className={cn(
-                  'space-y-1',
-                  collapsed && groupIdx > 0 && 'pt-3 border-t border-white/10'
-                )}
-              >
-                {!collapsed && (
-                  <div className="px-2.5 pb-0.5 text-[10px] font-semibold tracking-wider text-slate-400">
-                    {lang === 'en' ? group.labelEn : group.labelId}
-                  </div>
-                )}
-                {group.items.map((modId) => {
-                  const Icon = MODULE_ICONS[modId];
-                  const isActive = activeModule === modId;
-                  const label = lang === 'en' ? MODULE_LABELS[modId].en : MODULE_LABELS[modId].id;
-                  const badge = badges[modId];
-                  return (
-                    <button
-                      key={modId}
-                      type="button"
-                      onClick={() => {
-                        onSelectModule(modId);
-                        setMobileMenuOpen(false);
-                      }}
-                      title={
-                        collapsed
-                          ? badge
-                            ? `${label} (${lang === 'en' ? badge.tooltipEn : badge.tooltipId})`
-                            : label
-                          : badge
-                          ? lang === 'en'
-                            ? badge.tooltipEn
-                            : badge.tooltipId
-                          : undefined
-                      }
-                      aria-current={isActive ? 'page' : undefined}
-                      className={cn(
-                        'relative w-full flex items-center gap-2.5 px-2.5 min-h-[42px] lg:min-h-[38px] py-1.5 rounded-lg text-[13px] font-medium transition-colors whitespace-nowrap cursor-pointer',
-                        collapsed && 'justify-center px-0',
-                        isActive
-                          ? 'bg-[#1B5E99] text-white shadow-xs'
-                          : 'text-slate-300 hover:bg-white/10 hover:text-white'
-                      )}
-                    >
-                      <Icon
-                        className={cn(
-                          'h-4 w-4 shrink-0',
-                          isActive ? 'text-[#FDF7E3]' : 'text-slate-400'
-                        )}
-                      />
-                      {!collapsed && (
-                        <>
-                          <span className="truncate flex-1 text-left">{label}</span>
-                          {badge && (
-                            <span
-                              className={cn(
-                                'px-1.5 py-0.5 rounded text-[10px] font-mono font-bold tabular-nums leading-none shrink-0',
-                                badge.tone === 'danger'
-                                  ? 'bg-red-500/90 text-white'
-                                  : badge.tone === 'warning'
-                                  ? 'bg-[#D9AA32] text-[#0B1B3A]'
-                                  : isActive
-                                  ? 'bg-white/20 text-white'
-                                  : 'bg-white/12 text-slate-200'
-                              )}
-                            >
-                              {badge.count > 99 ? '99+' : badge.count}
-                            </span>
-                          )}
-                        </>
-                      )}
-                      {collapsed && badge && (
-                        <span
-                          aria-label={`${badge.count}`}
-                          className={cn(
-                            'absolute top-1.5 right-1.5 min-w-[16px] h-4 px-1 rounded-full text-[9px] font-mono font-bold tabular-nums flex items-center justify-center',
-                            badge.tone === 'danger'
-                              ? 'bg-red-500 text-white'
-                              : badge.tone === 'warning'
-                              ? 'bg-[#D9AA32] text-[#0B1B3A]'
-                              : 'bg-[#1B5E99] text-white ring-1 ring-white/30'
-                          )}
-                        >
-                          {badge.count > 9 ? '9+' : badge.count}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            ))}
-          </nav>
-
-          {/* Mobile Drawer User, Density, Language & Role Switch Section */}
-          <div className="lg:hidden mt-auto p-3 border-t border-white/10 space-y-3 bg-[#091630]">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] text-slate-300">{tr('Bahasa', 'Language')}</span>
-              <div
-                role="group"
-                aria-label={tr('Pilih bahasa', 'Select language')}
-                className="inline-flex items-center gap-1 rounded-lg bg-white/10 p-0.5"
-              >
-                {(['id', 'en'] as const).map((code) => (
+              {group.items.map((modId) => {
+                const Icon = MODULE_ICONS[modId];
+                const isActive = activeModule === modId;
+                const label = lang === 'en' ? MODULE_LABELS[modId].en : MODULE_LABELS[modId].id;
+                const badge = badges[modId];
+                return (
                   <button
-                    key={code}
+                    key={modId}
                     type="button"
-                    onClick={() => setLang(code)}
+                    onClick={() => {
+                      onSelectModule(modId);
+                      setMobileMenuOpen(false);
+                    }}
+                    title={
+                      collapsed
+                        ? badge
+                          ? `${label} (${lang === 'en' ? badge.tooltipEn : badge.tooltipId})`
+                          : label
+                        : badge
+                        ? lang === 'en'
+                          ? badge.tooltipEn
+                          : badge.tooltipId
+                        : undefined
+                    }
+                    aria-current={isActive ? 'page' : undefined}
                     className={cn(
-                      'px-2.5 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer',
-                      lang === code ? 'bg-[#D9AA32] text-[#0B1B3A]' : 'text-slate-200 hover:text-white'
+                      'relative w-full flex items-center gap-2.5 px-2.5 min-h-[42px] lg:min-h-[38px] py-1.5 rounded-lg text-[13px] font-medium transition-colors whitespace-nowrap cursor-pointer',
+                      collapsed && 'justify-center px-0',
+                      isActive
+                        ? 'bg-[#1B5E99] text-white dark:bg-[#1A263A] dark:text-white dark:ring-1 dark:ring-blue-500/35'
+                        : 'text-slate-300/90 hover:bg-white/8 hover:text-white'
                     )}
                   >
-                    {code.toUpperCase()}
+                    <Icon
+                      className={cn(
+                        'h-4 w-4 shrink-0',
+                        isActive ? 'text-[#FDF7E3] dark:text-blue-400' : 'text-slate-400'
+                      )}
+                    />
+                    {!collapsed && (
+                      <>
+                        <span className="truncate flex-1 text-left">{label}</span>
+                        {badge && (
+                          <span
+                            className={cn(
+                              'px-1.5 py-0.5 rounded text-xs font-semibold tabular-nums leading-none shrink-0',
+                              badge.tone === 'danger'
+                                ? 'bg-red-500/90 text-white'
+                                : badge.tone === 'warning'
+                                ? 'bg-[#D9AA32] text-[#0B1B3A]'
+                                : isActive
+                                ? 'bg-white/20 text-white'
+                                : 'bg-white/10 text-slate-200'
+                            )}
+                          >
+                            {badge.count > 99 ? '99+' : badge.count}
+                          </span>
+                        )}
+                      </>
+                    )}
+                    {collapsed && badge && (
+                      <span
+                        aria-label={`${badge.count}`}
+                        className={cn(
+                          'absolute top-1.5 right-1.5 min-w-[16px] h-4 px-1 rounded-full text-[10px] font-bold tabular-nums flex items-center justify-center',
+                          badge.tone === 'danger'
+                            ? 'bg-red-500 text-white'
+                            : badge.tone === 'warning'
+                            ? 'bg-[#D9AA32] text-[#0B1B3A]'
+                            : 'bg-blue-500 text-white'
+                        )}
+                      >
+                        {badge.count > 9 ? '9+' : badge.count}
+                      </span>
+                    )}
                   </button>
-                ))}
-              </div>
+                );
+              })}
             </div>
+          ))}
+        </nav>
 
-            {authMode === 'preview' && (
-              <div className="space-y-1">
-                <label htmlFor="mobile-role-switch" className="text-[11px] text-slate-300 block">
-                  {tr('Simulasi Role Preview', 'Preview Role Simulation')}
-                </label>
-                <NativeSelect
-                  id="mobile-role-switch"
-                  value={user.role}
-                  onChange={(e) => onSwitchPreviewRole(e.target.value as UserRole)}
-                  className="bg-[#13284F] border-white/20 text-white text-sm"
-                >
-                  {ALL_ROLES.map((r) => (
-                    <option key={r} value={r} className="text-[#0B1B3A]">
-                      {r}
-                    </option>
-                  ))}
-                </NativeSelect>
-              </div>
-            )}
-
-            <div className="flex items-center justify-between gap-2 rounded-lg bg-white/5 p-2.5">
-              <div className="min-w-0">
-                <div className="text-xs font-semibold text-white truncate">{user.displayName}</div>
-                <div className="text-[11px] text-[#D9AA32] truncate">{user.role}</div>
-              </div>
-              <Button
+        {/* Mobile Drawer Preferences & Profile Footer */}
+        <div className="lg:hidden mt-auto p-3 border-t border-white/10 space-y-3 bg-[#091630] dark:bg-[#06090F]">
+          {/* Theme Switch */}
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs text-slate-300">{tr('Tema Tampilan', 'Appearance')}</span>
+            <div
+              role="group"
+              aria-label={tr('Pilih tema', 'Select theme')}
+              className="inline-flex items-center gap-1 rounded-lg bg-white/10 p-0.5"
+            >
+              <button
                 type="button"
-                variant="outline"
-                size="sm"
-                onClick={onLogout}
-                className="bg-transparent border-white/20 text-white hover:bg-white/10 hover:text-white"
+                onClick={() => setTheme('light')}
+                className={cn(
+                  'inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer',
+                  theme === 'light' ? 'bg-white text-[#0B1B3A]' : 'text-slate-200 hover:text-white'
+                )}
               >
-                <LogOut className="h-3.5 w-3.5" />
-                {tr('Keluar', 'Sign Out')}
-              </Button>
+                <Sun className="h-3.5 w-3.5" />
+                {tr('Terang', 'Light')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setTheme('dark')}
+                className={cn(
+                  'inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer',
+                  theme === 'dark' ? 'bg-blue-600 text-white' : 'text-slate-200 hover:text-white'
+                )}
+              >
+                <Moon className="h-3.5 w-3.5" />
+                {tr('Gelap', 'Dark')}
+              </button>
             </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs text-slate-300">{tr('Bahasa', 'Language')}</span>
+            <div
+              role="group"
+              aria-label={tr('Pilih bahasa', 'Select language')}
+              className="inline-flex items-center gap-1 rounded-lg bg-white/10 p-0.5"
+            >
+              {(['id', 'en'] as const).map((code) => (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => setLang(code)}
+                  className={cn(
+                    'px-2.5 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer',
+                    lang === code ? 'bg-[#D9AA32] text-[#0B1B3A]' : 'text-slate-200 hover:text-white'
+                  )}
+                >
+                  {code.toUpperCase()}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {authMode === 'preview' && (
+            <div className="space-y-1">
+              <label htmlFor="mobile-role-switch" className="text-xs text-slate-300 block">
+                {tr('Simulasi Role Preview', 'Preview Role Simulation')}
+              </label>
+              <NativeSelect
+                id="mobile-role-switch"
+                value={user.role}
+                onChange={(e) => onSwitchPreviewRole(e.target.value as UserRole)}
+                className="bg-[#13284F] dark:bg-[#111827] border-white/20 text-white text-sm"
+              >
+                {ALL_ROLES.map((r) => (
+                  <option key={r} value={r} className="text-[#0B1B3A] dark:text-slate-100">
+                    {r}
+                  </option>
+                ))}
+              </NativeSelect>
+            </div>
+          )}
+
+          <div className="flex items-center justify-between gap-2 rounded-lg bg-white/5 p-2.5">
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-white truncate">{user.displayName}</div>
+              <div className="text-xs text-[#D9AA32] truncate">{user.role}</div>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onLogout}
+              className="bg-transparent border-white/20 text-white hover:bg-white/10 hover:text-white dark:bg-transparent dark:border-white/20"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              {tr('Keluar', 'Sign Out')}
+            </Button>
           </div>
         </div>
 
-        {/* Desktop Sidebar Collapse Toggle */}
-        <div className="p-2.5 border-t border-white/10 hidden lg:block">
+        {/* Desktop Sidebar Bottom-Left User Profile Card + Unified Preferences Popover */}
+        <div
+          className="hidden lg:block relative p-2.5 border-t border-white/10 shrink-0"
+          ref={accountMenuRef}
+        >
+          {collapsed && (
+            <button
+              type="button"
+              onClick={toggleSidebarCollapsed}
+              aria-label={tr('Perluas sidebar', 'Expand sidebar')}
+              title={tr('Perluas menu', 'Expand menu')}
+              className="w-full mb-2 flex items-center justify-center py-1.5 rounded-lg text-slate-400 hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          )}
+
           <button
             type="button"
-            onClick={toggleSidebarCollapsed}
-            aria-label={collapsed ? tr('Perluas sidebar', 'Expand sidebar') : tr('Ciutkan sidebar', 'Collapse sidebar')}
-            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs text-slate-300 hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
+            aria-expanded={accountMenuOpen}
+            aria-haspopup="menu"
+            aria-label={tr('Menu akun & preferensi', 'Account & preferences menu')}
+            onClick={() => {
+              setAccountMenuOpen((prev) => !prev);
+              setNotifOpen(false);
+              setQuickCreateOpen(false);
+            }}
+            className={cn(
+              'w-full flex items-center gap-2.5 rounded-lg p-1.5 hover:bg-white/10 transition-colors cursor-pointer text-left',
+              collapsed && 'justify-center p-1'
+            )}
           >
-            {collapsed ? (
-              <ChevronRight className="h-4 w-4" />
+            {hasValidAvatar ? (
+              <img
+                src={user.photoURL}
+                alt={user.displayName}
+                referrerPolicy="no-referrer"
+                onError={() => setAvatarFailed(true)}
+                className="h-8 w-8 rounded-full object-cover ring-1 ring-white/20 shrink-0"
+              />
             ) : (
+              <div
+                aria-hidden="true"
+                className="h-8 w-8 rounded-full bg-[#1B5E99]/80 dark:bg-blue-600/30 text-[#FDF7E3] dark:text-blue-200 ring-1 ring-white/15 flex items-center justify-center text-xs font-bold shrink-0"
+              >
+                {initials || 'DH'}
+              </div>
+            )}
+            {!collapsed && (
               <>
-                <ChevronLeft className="h-4 w-4" />
-                <span>{tr('Ciutkan Menu', 'Collapse Menu')}</span>
+                <div className="min-w-0 flex-1 leading-tight">
+                  <div className="text-[13px] font-semibold text-white truncate">
+                    {user.displayName}
+                  </div>
+                  <div className="text-xs text-slate-400 truncate">{user.role}</div>
+                </div>
+                <ChevronsUpDown className="h-4 w-4 text-slate-400 shrink-0" />
               </>
             )}
           </button>
+
+          {accountMenuOpen && (
+            <div
+              role="menu"
+              aria-label={tr('Preferensi akun', 'Account preferences')}
+              className={cn(
+                'absolute bottom-2 w-72 rounded-xl border border-slate-200 dark:border-[#1F293B] bg-white dark:bg-[#111827] text-[#0B1B3A] dark:text-slate-100 shadow-2xl z-50 overflow-hidden',
+                collapsed ? 'left-[74px]' : 'left-full ml-2'
+              )}
+            >
+              {/* User Identity Header */}
+              <div className="px-4 py-3 bg-[#F4F7FB]/80 dark:bg-[#0D1422] border-b border-slate-100 dark:border-[#1F293B]">
+                <div className="text-sm font-bold text-[#0B1B3A] dark:text-slate-100 truncate">
+                  {user.displayName}
+                </div>
+                <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                  {user.email}
+                </div>
+                <div className="mt-1 text-xs font-semibold text-[#1B5E99] dark:text-blue-400">
+                  {user.role}
+                  {user.department ? ` · ${user.department}` : ''}
+                </div>
+              </div>
+
+              {/* Workspace Preferences */}
+              <div className="p-3 space-y-3 border-b border-slate-100 dark:border-[#1F293B]">
+                {/* Theme Mode Toggle */}
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-300">
+                    {theme === 'dark' ? (
+                      <Moon className="h-3.5 w-3.5 text-blue-400" />
+                    ) : (
+                      <Sun className="h-3.5 w-3.5 text-[#D9AA32]" />
+                    )}
+                    {tr('Tampilan', 'Theme')}
+                  </span>
+                  <div
+                    role="group"
+                    aria-label={tr('Pilih tema tampilan', 'Select color theme')}
+                    className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1422] p-0.5"
+                  >
+                    {(['light', 'dark'] as const).map((mode) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={() => setTheme(mode)}
+                        aria-pressed={theme === mode}
+                        className={cn(
+                          'px-2.5 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer',
+                          theme === mode
+                            ? 'bg-[#0B1B3A] text-white dark:bg-blue-600 dark:text-white'
+                            : 'text-slate-600 dark:text-slate-400 hover:text-[#0B1B3A] dark:hover:text-white'
+                        )}
+                      >
+                        {mode === 'light' ? tr('Terang', 'Light') : tr('Gelap', 'Dark')}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Bilingual Language Toggle */}
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-300">
+                    <Globe className="h-3.5 w-3.5 text-slate-400" />
+                    {tr('Bahasa', 'Language')}
+                  </span>
+                  <div
+                    role="group"
+                    aria-label={tr('Pilih bahasa aplikasi', 'Select application language')}
+                    className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1422] p-0.5"
+                  >
+                    {(['id', 'en'] as const).map((code) => (
+                      <button
+                        key={code}
+                        type="button"
+                        onClick={() => setLang(code)}
+                        aria-pressed={lang === code}
+                        className={cn(
+                          'px-2.5 py-1 text-xs font-bold rounded-md transition-colors cursor-pointer',
+                          lang === code
+                            ? 'bg-[#0B1B3A] text-white dark:bg-blue-600 dark:text-white'
+                            : 'text-slate-600 dark:text-slate-400 hover:text-[#0B1B3A] dark:hover:text-white'
+                        )}
+                      >
+                        {code.toUpperCase()}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Table Density Switch */}
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-300">
+                    <Rows3 className="h-3.5 w-3.5 text-slate-400" />
+                    {tr('Kerapatan Tabel', 'Table Density')}
+                  </span>
+                  <div
+                    role="group"
+                    aria-label={tr('Kerapatan tabel', 'Table density')}
+                    className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0D1422] p-0.5"
+                  >
+                    {(['comfortable', 'compact'] as const).map((mode) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={() => setDensity(mode)}
+                        aria-pressed={density === mode}
+                        className={cn(
+                          'px-2 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer',
+                          density === mode
+                            ? 'bg-[#0B1B3A] text-white dark:bg-blue-600 dark:text-white'
+                            : 'text-slate-600 dark:text-slate-400 hover:text-[#0B1B3A] dark:hover:text-white'
+                        )}
+                      >
+                        {mode === 'comfortable'
+                          ? tr('Nyaman', 'Comfort')
+                          : tr('Padat', 'Compact')}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Preview Role Simulator (only in preview mode) */}
+                {authMode === 'preview' && (
+                  <div className="space-y-1.5 pt-2 border-t border-slate-100 dark:border-[#1F293B]">
+                    <label
+                      htmlFor="sidebar-role-switch"
+                      className="flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-300"
+                    >
+                      <UserCheck className="h-3.5 w-3.5 text-[#1B5E99] dark:text-blue-400" />
+                      {tr('Simulasi Role Preview', 'Preview Role Simulation')}
+                    </label>
+                    <NativeSelect
+                      id="sidebar-role-switch"
+                      value={user.role}
+                      onChange={(e) => onSwitchPreviewRole(e.target.value as UserRole)}
+                      className="min-h-[36px] text-xs"
+                    >
+                      {ALL_ROLES.map((r) => (
+                        <option key={r} value={r}>
+                          {r}
+                        </option>
+                      ))}
+                    </NativeSelect>
+                  </div>
+                )}
+
+                {/* PWA Install inside Account Menu when available */}
+                <div className="empty:hidden">
+                  <PWAInstallButton />
+                </div>
+              </div>
+
+              {/* Sign Out */}
+              <div className="p-2">
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setAccountMenuOpen(false);
+                    onLogout();
+                  }}
+                  className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors cursor-pointer"
+                >
+                  <LogOut className="h-4 w-4" />
+                  {tr('Keluar dari Sistem', 'Sign Out')}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </aside>
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Clean 3-Zone Top Header */}
-        <header className="sticky top-0 z-30 h-14 bg-white/95 backdrop-blur-md border-b border-slate-200/90 px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-3 sm:gap-6">
-          {/* Left Zone: Mobile Trigger + Contextual Module / Sub-tab Breadcrumb */}
+        {/* Ultra-clean 2-Zone Top Header */}
+        <header className="sticky top-0 z-30 h-14 bg-white/95 dark:bg-[#0D1320]/90 backdrop-blur-md border-b border-slate-200/85 dark:border-[#1F293B] px-3 sm:px-5 lg:px-6 flex items-center justify-between gap-3 sm:gap-6">
+          {/* Left Zone: Mobile Trigger + Page Title / Breadcrumb */}
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label={tr('Buka menu navigasi', 'Open navigation menu')}
-              className="lg:hidden min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg border border-slate-200 text-[#0B1B3A] hover:bg-[#F4F7FB] cursor-pointer shrink-0"
+              className="lg:hidden min-h-[38px] min-w-[38px] inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 text-[#0B1B3A] dark:text-slate-100 hover:bg-[#F4F7FB] dark:hover:bg-white/10 cursor-pointer shrink-0"
             >
               <Menu className="h-5 w-5" />
             </button>
             <div className="flex items-center gap-1.5 text-sm min-w-0">
-              <h1 className="text-sm sm:text-[15px] font-bold text-[#0B1B3A] truncate">
+              <h1 className="text-[15px] sm:text-base font-bold text-[#0B1B3A] dark:text-slate-100 truncate tracking-tight">
                 {activeTitle}
               </h1>
               {activeSubTabLabel && (
                 <>
-                  <ChevronRight className="h-3.5 w-3.5 text-slate-400 shrink-0 hidden sm:inline" aria-hidden="true" />
-                  <span className="text-xs sm:text-sm font-medium text-slate-500 truncate hidden sm:inline">
+                  <ChevronRight
+                    className="h-3.5 w-3.5 text-slate-400 dark:text-slate-600 shrink-0 hidden sm:inline"
+                    aria-hidden="true"
+                  />
+                  <span className="text-xs sm:text-sm font-medium text-slate-500 dark:text-slate-400 truncate hidden sm:inline">
                     {activeSubTabLabel}
                   </span>
                 </>
@@ -437,22 +723,22 @@ export function AppShell({
             </div>
           </div>
 
-          {/* Right Zone: Search Command + Quick Create + Notifications + Unified Account Menu */}
+          {/* Right Zone: Search Command + Quick Create + Theme Toggle + Notifications */}
           <div className="flex items-center gap-2 shrink-0">
             {/* Global Quick Search Command Bar */}
             <button
               type="button"
               onClick={() => setGlobalSearchOpen(true)}
               aria-label={tr('Pencarian cepat global (Ctrl+K)', 'Global quick search (Ctrl+K)')}
-              className="inline-flex items-center justify-between gap-3 min-h-[36px] px-2.5 sm:px-3 md:w-56 lg:w-64 rounded-lg border border-slate-200 bg-[#F4F7FB]/80 hover:bg-white hover:border-slate-300 text-xs text-slate-500 hover:text-[#0B1B3A] transition-colors cursor-pointer"
+              className="inline-flex items-center justify-between gap-3 min-h-[36px] px-2.5 sm:px-3 md:w-52 lg:w-60 rounded-lg border border-slate-200 dark:border-slate-700/80 bg-[#F4F7FB]/80 dark:bg-[#141C2B] hover:bg-white dark:hover:bg-[#1A2438] hover:border-slate-300 dark:hover:border-slate-600 text-xs text-slate-500 dark:text-slate-400 hover:text-[#0B1B3A] dark:hover:text-slate-100 transition-colors cursor-pointer"
             >
               <span className="inline-flex items-center gap-2 min-w-0">
-                <Search className="h-3.5 w-3.5 text-[#1B5E99] shrink-0" />
+                <Search className="h-3.5 w-3.5 text-[#1B5E99] dark:text-blue-400 shrink-0" />
                 <span className="hidden md:inline truncate">
-                  {tr('Cari PO, SO, SKU, Partner...', 'Search PO, SO, SKU...')}
+                  {tr('Cari PO, SO, SKU...', 'Search PO, SO, SKU...')}
                 </span>
               </span>
-              <kbd className="hidden lg:inline-flex items-center px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-mono font-semibold text-slate-500 shrink-0">
+              <kbd className="hidden lg:inline-flex items-center px-1.5 py-0.5 rounded bg-white dark:bg-[#0B0F17] border border-slate-200 dark:border-slate-700 text-[10px] font-mono font-semibold text-slate-500 dark:text-slate-400 shrink-0">
                 Ctrl+K
               </kbd>
             </button>
@@ -483,9 +769,9 @@ export function AppShell({
                   <div
                     role="menu"
                     aria-label={tr('Menu buat cepat', 'Quick create menu')}
-                    className="absolute right-0 mt-2 w-64 rounded-xl border border-slate-200 bg-white shadow-xl z-50 py-1.5"
+                    className="absolute right-0 mt-2 w-64 rounded-xl border border-slate-200 dark:border-[#1F293B] bg-white dark:bg-[#111827] shadow-xl z-50 py-1.5"
                   >
-                    <div className="px-3 py-1.5 text-[11px] font-semibold text-slate-400 border-b border-slate-100">
+                    <div className="px-3 py-1.5 text-xs font-semibold text-slate-400 border-b border-slate-100 dark:border-[#1F293B]">
                       {tr('Buat Dokumen Cepat', 'Quick Create')}
                     </div>
                     {quickCreateActions.map((act) => (
@@ -498,14 +784,14 @@ export function AppShell({
                           onSelectModule(act.targetModule);
                           triggerQuickCreate(act.kind);
                         }}
-                        className="w-full px-3 py-2 text-left hover:bg-[#F4F7FB] transition-colors flex items-start gap-2.5 cursor-pointer"
+                        className="w-full px-3 py-2 text-left hover:bg-[#F4F7FB] dark:hover:bg-[#172033] transition-colors flex items-start gap-2.5 cursor-pointer"
                       >
-                        <Plus className="h-4 w-4 text-[#1B5E99] shrink-0 mt-0.5" />
+                        <Plus className="h-4 w-4 text-[#1B5E99] dark:text-blue-400 shrink-0 mt-0.5" />
                         <div className="min-w-0">
-                          <div className="text-xs font-semibold text-[#0B1B3A]">
+                          <div className="text-xs font-semibold text-[#0B1B3A] dark:text-slate-100">
                             {lang === 'en' ? act.labelEn : act.labelId}
                           </div>
-                          <div className="text-[11px] text-slate-500 truncate">
+                          <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
                             {lang === 'en' ? act.descriptionEn : act.descriptionId}
                           </div>
                         </div>
@@ -515,6 +801,31 @@ export function AppShell({
                 )}
               </div>
             )}
+
+            {/* Instant 1-Click Theme Toggle */}
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              onClick={toggleTheme}
+              aria-label={
+                theme === 'dark'
+                  ? tr('Aktifkan mode terang', 'Switch to light mode')
+                  : tr('Aktifkan mode gelap', 'Switch to dark mode')
+              }
+              title={
+                theme === 'dark'
+                  ? tr('Mode Terang', 'Light Mode')
+                  : tr('Mode Gelap', 'Dark Mode')
+              }
+              className="h-9 w-9"
+            >
+              {theme === 'dark' ? (
+                <Sun className="h-4 w-4 text-[#D9AA32]" />
+              ) : (
+                <Moon className="h-4 w-4 text-[#0B1B3A]" />
+              )}
+            </Button>
 
             {/* Notification Popover Button */}
             <div className="relative" ref={notifRef}>
@@ -534,7 +845,7 @@ export function AppShell({
                 }}
                 className="relative h-9 w-9"
               >
-                <Bell className="h-4 w-4 text-[#0B1B3A]" />
+                <Bell className="h-4 w-4 text-[#0B1B3A] dark:text-slate-200" />
                 {unreadCount > 0 && (
                   <span className="absolute -top-1 -right-1 h-4 min-w-[16px] px-1 rounded-full bg-[#D9AA32] text-[#0B1B3A] text-[10px] font-bold flex items-center justify-center tabular-nums">
                     {unreadCount}
@@ -543,9 +854,9 @@ export function AppShell({
               </Button>
 
               {notifOpen && (
-                <div className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-15 sm:top-auto sm:mt-2 sm:w-96 rounded-xl border border-slate-200 bg-white shadow-xl z-50">
-                  <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2">
-                    <span className="text-sm font-semibold text-[#0B1B3A]">
+                <div className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-15 sm:top-auto sm:mt-2 sm:w-96 rounded-xl border border-slate-200 dark:border-[#1F293B] bg-white dark:bg-[#111827] shadow-xl z-50 overflow-hidden">
+                  <div className="px-4 py-3 border-b border-slate-100 dark:border-[#1F293B] flex items-center justify-between gap-2">
+                    <span className="text-sm font-semibold text-[#0B1B3A] dark:text-slate-100">
                       {tr('Notifikasi Operasional', 'Operational Notifications')}
                     </span>
                     <div className="flex items-center gap-1.5">
@@ -555,7 +866,7 @@ export function AppShell({
                           onClick={() => {
                             unreadVisibleNotifications.forEach((n) => onMarkNotifRead(n.id));
                           }}
-                          className="text-[11px] font-medium text-[#1B5E99] hover:underline px-1.5 py-1 cursor-pointer"
+                          className="text-xs font-medium text-[#1B5E99] dark:text-blue-400 hover:underline px-1.5 py-1 cursor-pointer"
                         >
                           {tr('Baca Semua', 'Read All')}
                         </button>
@@ -563,15 +874,15 @@ export function AppShell({
                       <button
                         type="button"
                         onClick={() => setNotifOpen(false)}
-                        className="text-xs font-medium text-slate-500 hover:text-[#0B1B3A] px-2 py-1 cursor-pointer"
+                        className="text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-[#0B1B3A] dark:hover:text-white px-2 py-1 cursor-pointer"
                       >
                         {tr('Tutup', 'Close')}
                       </button>
                     </div>
                   </div>
-                  <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
+                  <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-[#1F293B]">
                     {visibleNotifications.length === 0 ? (
-                      <p className="p-4 text-xs text-slate-500">
+                      <p className="p-4 text-xs text-slate-500 dark:text-slate-400">
                         {tr('Tidak ada notifikasi.', 'No notifications.')}
                       </p>
                     ) : (
@@ -582,21 +893,23 @@ export function AppShell({
                             key={n.id}
                             className={cn(
                               'p-3.5 space-y-1',
-                              !isRead ? 'bg-[#EBF3FA]/50' : 'bg-white'
+                              !isRead
+                                ? 'bg-[#EBF3FA]/50 dark:bg-blue-500/10'
+                                : 'bg-white dark:bg-[#111827]'
                             )}
                           >
                             <div className="flex items-start justify-between gap-2">
-                              <span className="text-xs font-semibold text-[#0B1B3A]">
+                              <span className="text-xs font-semibold text-[#0B1B3A] dark:text-slate-100">
                                 {n.title}
                               </span>
                               <span
                                 className={cn(
-                                  'text-[11px] font-medium shrink-0',
+                                  'text-xs font-medium shrink-0',
                                   n.severity === 'critical'
-                                    ? 'text-red-700'
+                                    ? 'text-red-700 dark:text-red-400'
                                     : n.severity === 'warning'
-                                    ? 'text-[#8F670D]'
-                                    : 'text-[#1B5E99]'
+                                    ? 'text-[#8F670D] dark:text-amber-400'
+                                    : 'text-[#1B5E99] dark:text-blue-400'
                                 )}
                               >
                                 {n.severity === 'critical'
@@ -606,7 +919,7 @@ export function AppShell({
                                   : 'Info'}
                               </span>
                             </div>
-                            <p className="text-xs text-slate-600">{n.message}</p>
+                            <p className="text-xs text-slate-600 dark:text-slate-400">{n.message}</p>
                             <div className="flex items-center gap-3 pt-1">
                               {n.linkModule && canAccessModule(user.role, n.linkModule) && (
                                 <button
@@ -616,7 +929,7 @@ export function AppShell({
                                     onMarkNotifRead(n.id);
                                     setNotifOpen(false);
                                   }}
-                                  className="text-xs font-semibold text-[#1B5E99] hover:underline cursor-pointer"
+                                  className="text-xs font-semibold text-[#1B5E99] dark:text-blue-400 hover:underline cursor-pointer"
                                 >
                                   {tr('Buka Modul', 'Open Module')}
                                 </button>
@@ -625,7 +938,7 @@ export function AppShell({
                                 <button
                                   type="button"
                                   onClick={() => onMarkNotifRead(n.id)}
-                                  className="text-xs text-slate-500 hover:text-[#0B1B3A] cursor-pointer"
+                                  className="text-xs text-slate-500 dark:text-slate-400 hover:text-[#0B1B3A] dark:hover:text-white cursor-pointer"
                                 >
                                   {tr('Tandai Dibaca', 'Mark as Read')}
                                 </button>
@@ -635,179 +948,6 @@ export function AppShell({
                         );
                       })
                     )}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Unified Account & Workspace Preferences Dropdown */}
-            <div className="relative pl-2 border-l border-slate-200" ref={accountMenuRef}>
-              <button
-                type="button"
-                aria-expanded={accountMenuOpen}
-                aria-haspopup="menu"
-                aria-label={tr('Menu akun & preferensi', 'Account & preferences menu')}
-                onClick={() => {
-                  setAccountMenuOpen((prev) => !prev);
-                  setNotifOpen(false);
-                  setQuickCreateOpen(false);
-                }}
-                className="inline-flex items-center gap-2 min-h-[36px] px-1.5 sm:px-2 py-1 rounded-lg hover:bg-[#F4F7FB] transition-colors cursor-pointer"
-              >
-                {user.photoURL && !user.photoURL.startsWith('/src/assets/') && !avatarFailed ? (
-                  <img
-                    src={user.photoURL}
-                    alt={user.displayName}
-                    referrerPolicy="no-referrer"
-                    onError={() => setAvatarFailed(true)}
-                    className="h-8 w-8 rounded-lg object-cover border border-slate-200"
-                  />
-                ) : (
-                  <div
-                    aria-hidden="true"
-                    className="h-8 w-8 rounded-lg bg-[#0B1B3A] text-[#D9AA32] border border-[#1B5E99]/40 flex items-center justify-center text-xs font-bold shrink-0"
-                  >
-                    {initials || 'DH'}
-                  </div>
-                )}
-                <div className="hidden md:block text-left leading-tight">
-                  <div className="text-xs font-semibold text-[#0B1B3A] max-w-[120px] truncate">
-                    {user.displayName}
-                  </div>
-                  <div className="text-[11px] text-[#1B5E99] font-medium truncate">
-                    {user.role}
-                  </div>
-                </div>
-                <ChevronDown className="h-3.5 w-3.5 text-slate-400 hidden sm:inline shrink-0" />
-              </button>
-
-              {accountMenuOpen && (
-                <div
-                  role="menu"
-                  aria-label={tr('Preferensi akun', 'Account preferences')}
-                  className="absolute right-0 mt-2 w-72 rounded-xl border border-slate-200 bg-white shadow-xl z-50 overflow-hidden"
-                >
-                  {/* User Identity Header */}
-                  <div className="px-4 py-3 bg-[#F4F7FB]/80 border-b border-slate-100">
-                    <div className="text-xs font-bold text-[#0B1B3A] truncate">
-                      {user.displayName}
-                    </div>
-                    <div className="text-[11px] text-slate-500 truncate">{user.email}</div>
-                    <div className="mt-1 text-[11px] font-semibold text-[#1B5E99]">
-                      {user.role}
-                      {user.department ? ` · ${user.department}` : ''}
-                    </div>
-                  </div>
-
-                  {/* Workspace Preferences */}
-                  <div className="p-3 space-y-3 border-b border-slate-100">
-                    {/* Bilingual Language Toggle */}
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700">
-                        <Globe className="h-3.5 w-3.5 text-slate-400" />
-                        {tr('Bahasa', 'Language')}
-                      </span>
-                      <div
-                        role="group"
-                        aria-label={tr('Pilih bahasa aplikasi', 'Select application language')}
-                        className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5"
-                      >
-                        {(['id', 'en'] as const).map((code) => (
-                          <button
-                            key={code}
-                            type="button"
-                            onClick={() => setLang(code)}
-                            aria-pressed={lang === code}
-                            className={cn(
-                              'px-2.5 py-1 text-[11px] font-bold rounded-md transition-colors cursor-pointer',
-                              lang === code
-                                ? 'bg-[#0B1B3A] text-white'
-                                : 'text-slate-600 hover:text-[#0B1B3A]'
-                            )}
-                          >
-                            {code.toUpperCase()}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Table Density Switch */}
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700">
-                        <Rows3 className="h-3.5 w-3.5 text-slate-400" />
-                        {tr('Kerapatan Tabel', 'Table Density')}
-                      </span>
-                      <div
-                        role="group"
-                        aria-label={tr('Kerapatan tabel', 'Table density')}
-                        className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5"
-                      >
-                        {(['comfortable', 'compact'] as const).map((mode) => (
-                          <button
-                            key={mode}
-                            type="button"
-                            onClick={() => setDensity(mode)}
-                            aria-pressed={density === mode}
-                            className={cn(
-                              'px-2 py-1 text-[11px] font-semibold rounded-md transition-colors cursor-pointer',
-                              density === mode
-                                ? 'bg-[#0B1B3A] text-white'
-                                : 'text-slate-600 hover:text-[#0B1B3A]'
-                            )}
-                          >
-                            {mode === 'comfortable'
-                              ? tr('Nyaman', 'Comfort')
-                              : tr('Padat', 'Compact')}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Preview Role Simulator (only in preview mode) */}
-                    {authMode === 'preview' && (
-                      <div className="space-y-1.5 pt-1 border-t border-slate-100">
-                        <label
-                          htmlFor="header-role-switch"
-                          className="flex items-center gap-1.5 text-xs font-medium text-slate-700"
-                        >
-                          <UserCheck className="h-3.5 w-3.5 text-[#1B5E99]" />
-                          {tr('Simulasi Role Preview', 'Preview Role Simulation')}
-                        </label>
-                        <NativeSelect
-                          id="header-role-switch"
-                          value={user.role}
-                          onChange={(e) => onSwitchPreviewRole(e.target.value as UserRole)}
-                          className="min-h-[36px] text-xs"
-                        >
-                          {ALL_ROLES.map((r) => (
-                            <option key={r} value={r}>
-                              {r}
-                            </option>
-                          ))}
-                        </NativeSelect>
-                      </div>
-                    )}
-
-                    {/* PWA Install inside Account Menu when available */}
-                    <div className="empty:hidden">
-                      <PWAInstallButton />
-                    </div>
-                  </div>
-
-                  {/* Sign Out */}
-                  <div className="p-2">
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setAccountMenuOpen(false);
-                        onLogout();
-                      }}
-                      className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-red-700 hover:bg-red-50 transition-colors cursor-pointer"
-                    >
-                      <LogOut className="h-4 w-4" />
-                      {tr('Keluar dari Sistem', 'Sign Out')}
-                    </button>
                   </div>
                 </div>
               )}
@@ -830,7 +970,7 @@ export function AppShell({
       {showMobileBottomNav && (
         <nav
           aria-label={tr('Navigasi cepat mobile', 'Mobile quick navigation')}
-          className="fixed bottom-0 left-0 right-0 z-30 lg:hidden bg-white/95 backdrop-blur-md border-t border-slate-200/90 shadow-[0_-2px_10px_rgba(11,27,58,0.06)] pb-[env(safe-area-inset-bottom)]"
+          className="fixed bottom-0 left-0 right-0 z-30 lg:hidden bg-white/95 dark:bg-[#0D1320]/95 backdrop-blur-md border-t border-slate-200/90 dark:border-[#1F293B] shadow-[0_-2px_10px_rgba(11,27,58,0.06)] pb-[env(safe-area-inset-bottom)]"
         >
           <div className="grid grid-cols-5 items-center h-14">
             {accessibleMobileTabs.map((modId) => {
@@ -846,7 +986,9 @@ export function AppShell({
                   onClick={() => onSelectModule(modId)}
                   className={cn(
                     'flex flex-col items-center justify-center h-full px-1 transition-colors cursor-pointer relative',
-                    isActive ? 'text-[#1B5E99]' : 'text-slate-500 hover:text-[#0B1B3A]'
+                    isActive
+                      ? 'text-[#1B5E99] dark:text-blue-400'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-[#0B1B3A] dark:hover:text-white'
                   )}
                 >
                   {isActive && (
@@ -856,7 +998,12 @@ export function AppShell({
                     />
                   )}
                   <div className="relative">
-                    <Icon className={cn('h-5 w-5', isActive && 'text-[#1B5E99]')} />
+                    <Icon
+                      className={cn(
+                        'h-5 w-5',
+                        isActive && 'text-[#1B5E99] dark:text-blue-400'
+                      )}
+                    />
                     {badge && (
                       <span
                         className={cn(
@@ -872,7 +1019,7 @@ export function AppShell({
                       </span>
                     )}
                   </div>
-                  <span className="text-[10px] font-semibold tracking-tight mt-0.5 truncate max-w-full">
+                  <span className="text-[11px] font-semibold tracking-tight mt-0.5 truncate max-w-full">
                     {shortLabel}
                   </span>
                 </button>
@@ -883,7 +1030,9 @@ export function AppShell({
               onClick={() => setMobileMenuOpen(true)}
               className={cn(
                 'flex flex-col items-center justify-center h-full px-1 transition-colors cursor-pointer relative',
-                isMoreModuleActive ? 'text-[#1B5E99]' : 'text-slate-500 hover:text-[#0B1B3A]'
+                isMoreModuleActive
+                  ? 'text-[#1B5E99] dark:text-blue-400'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-[#0B1B3A] dark:hover:text-white'
               )}
             >
               {isMoreModuleActive && (
@@ -893,7 +1042,7 @@ export function AppShell({
                 />
               )}
               <LayoutGrid className="h-5 w-5" />
-              <span className="text-[10px] font-semibold tracking-tight mt-0.5">
+              <span className="text-[11px] font-semibold tracking-tight mt-0.5">
                 {tr('Lainnya', 'More')}
               </span>
             </button>

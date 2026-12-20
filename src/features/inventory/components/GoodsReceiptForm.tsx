@@ -52,11 +52,11 @@ export function GoodsReceiptForm({
       </CardHeader>
       <CardContent className="space-y-4">
         {!canReceive ? (
-          <p className="text-sm text-amber-700">
+          <p className="text-sm text-amber-700 dark:text-amber-400">
             Hanya role Warehouse atau Direktur yang dapat memproses Goods Receipt.
           </p>
         ) : receivablePos.length === 0 ? (
-          <p className="text-sm text-slate-500">
+          <p className="text-sm text-slate-500 dark:text-slate-400">
             Tidak ada Purchase Order berstatus Approved/Ordered/Partially Received saat ini.
           </p>
         ) : (
@@ -80,7 +80,7 @@ export function GoodsReceiptForm({
                 </NativeSelect>
               </div>
               <Button type="button" variant="outline" size="sm" onClick={onOpenScannerGr}>
-                <QrCode className="h-3.5 w-3.5 text-[#1B5E99]" />
+                <QrCode className="h-3.5 w-3.5 text-[#1B5E99] dark:text-sky-400" />
                 Scan SKU Penerimaan
               </Button>
             </div>
@@ -96,36 +96,36 @@ export function GoodsReceiptForm({
                     return (
                       <div
                         key={`m_gr_${lineKey}_${it.productId}`}
-                        className="rounded-lg border border-slate-200 bg-white p-3 space-y-2 text-xs"
+                        className="rounded-lg border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#111827] p-3 space-y-2 text-xs"
                       >
-                        <div className="font-semibold text-[#0B1B3A] flex flex-wrap items-center gap-1.5">
+                        <div className="font-semibold text-[#0B1B3A] dark:text-slate-100 flex flex-wrap items-center gap-1.5">
                           <span>
                             {it.sku} — {it.productName}
                           </span>
                           {isSvc && (
-                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[#EBF3FA] text-[#154C7E]">
+                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[#EBF3FA] dark:bg-sky-500/15 text-[#154C7E] dark:text-sky-300">
                               Service / Non-Stok
                             </span>
                           )}
                         </div>
-                        <div className="grid grid-cols-3 gap-2 rounded bg-[#F4F7FB] p-2 text-[11px]">
+                        <div className="grid grid-cols-3 gap-2 rounded bg-[#F4F7FB] dark:bg-white/[0.04] p-2 text-[11px]">
                           <div>
-                            <span className="text-slate-500 block">Dipesan</span>
+                            <span className="text-slate-500 dark:text-slate-400 block">Dipesan</span>
                             <span className="font-mono font-semibold">{it.qty}</span>
                           </div>
                           <div>
-                            <span className="text-slate-500 block">Diterima</span>
-                            <span className="font-mono font-semibold text-[#1B5E99]">
+                            <span className="text-slate-500 dark:text-slate-400 block">Diterima</span>
+                            <span className="font-mono font-semibold text-[#1B5E99] dark:text-sky-400">
                               {it.fulfilledQty}
                             </span>
                           </div>
                           <div className="text-right">
-                            <span className="text-slate-500 block">Sisa</span>
+                            <span className="text-slate-500 dark:text-slate-400 block">Sisa</span>
                             <span className="font-mono font-semibold">{rem}</span>
                           </div>
                         </div>
                         <div className="space-y-1">
-                          <Label className="text-[11px] text-slate-600">Qty Terima</Label>
+                          <Label className="text-[11px] text-slate-600 dark:text-slate-400">Qty Terima</Label>
                           <Input
                             type="text"
                             inputMode="numeric"
@@ -148,9 +148,9 @@ export function GoodsReceiptForm({
                 </div>
 
                 {/* Desktop GR Table */}
-                <div className="hidden md:block border border-slate-200 rounded-lg overflow-x-auto">
+                <div className="hidden md:block border border-slate-200 dark:border-white/[0.08] rounded-lg overflow-x-auto">
                   <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-50 border-b border-slate-200">
+                    <thead className="bg-slate-50 dark:bg-white/[0.03] border-b border-slate-200 dark:border-white/[0.08]">
                       <tr>
                         <th className="py-2.5 px-3">Item</th>
                         <th className="py-2.5 px-3 text-right">Dipesan</th>
@@ -159,7 +159,7 @@ export function GoodsReceiptForm({
                         <th className="py-2.5 px-3 text-right">Qty Terima</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
                       {activeGrPo.items.map((it, idx) => {
                         const lineKey = `line_${idx}`;
                         const rem = Math.max(0, it.qty - it.fulfilledQty);
@@ -172,7 +172,7 @@ export function GoodsReceiptForm({
                                   {it.sku} — {it.productName}
                                 </span>
                                 {isSvc && (
-                                  <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[#EBF3FA] text-[#154C7E]">
+                                  <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[#EBF3FA] dark:bg-sky-500/15 text-[#154C7E] dark:text-sky-300">
                                     Non-Stok
                                   </span>
                                 )}

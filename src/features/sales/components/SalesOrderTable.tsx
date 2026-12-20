@@ -193,12 +193,12 @@ export function SalesOrderTable({
     <>
       <div
         data-testid="sales-table-toolbar"
-        className="bg-white border border-slate-200 rounded-xl p-3 sm:p-4 flex flex-col xl:flex-row xl:items-center justify-between gap-3"
+        className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-white/[0.08] rounded-xl p-3 sm:p-4 flex flex-col xl:flex-row xl:items-center justify-between gap-3"
       >
         <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-0">
           {onSoSearchChange && (
             <div className="relative w-full sm:w-60 xl:w-64">
-              <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="h-4 w-4 text-slate-400 dark:text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <Input
                 aria-label={tr(
                   'Cari Sales Order (No. SO, customer, invoice, gudang)',
@@ -217,7 +217,7 @@ export function SalesOrderTable({
                   type="button"
                   aria-label={tr('Hapus pencarian Sales Order', 'Clear Sales Order search')}
                   onClick={() => onSoSearchChange('')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 cursor-pointer"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
@@ -231,7 +231,7 @@ export function SalesOrderTable({
                 aria-label={tr('Filter status Sales Order', 'Filter Sales Order status')}
                 value={soStatusFilter}
                 onChange={(e) => onSoStatusFilterChange(e.target.value)}
-                className="h-9 min-h-[36px] md:min-h-[36px] text-xs font-medium bg-[#F8FAFC]"
+                className="h-9 min-h-[36px] md:min-h-[36px] text-xs font-medium bg-[#F8FAFC] dark:bg-white/[0.03]"
               >
                 {SO_STATUS_FILTER_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -258,7 +258,7 @@ export function SalesOrderTable({
 
       {filteredSos.length > 0 && (
         <div className="flex items-center justify-between gap-2 md:hidden px-1">
-          <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+          <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
             <SelectCheckbox
               checked={soSelection.allVisibleSelected}
               indeterminate={soSelection.someVisibleSelected}
@@ -328,7 +328,7 @@ export function SalesOrderTable({
             return (
               <Card
                 key={`m_so_${so.id}`}
-                className={soSelection.isSelected(so.id) ? 'border-[#1B5E99] bg-[#F4F8FC]' : ''}
+                className={soSelection.isSelected(so.id) ? 'border-[#1B5E99] bg-[#F4F8FC] dark:bg-white/[0.04]' : ''}
               >
                 <CardContent className="p-4 space-y-3 text-xs">
                   <div className="flex items-start justify-between gap-2">
@@ -340,10 +340,10 @@ export function SalesOrderTable({
                         className="mt-0.5"
                       />
                       <div className="min-w-0">
-                        <div className="font-mono font-bold text-[#0B1B3A] text-sm">
+                        <div className="font-mono font-bold text-[#0B1B3A] dark:text-slate-100 text-sm">
                           {so.soNumber}
                         </div>
-                        <div className="text-[11px] text-slate-500">
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
                           {so.invoiceNumber
                             ? `Inv: ${so.invoiceNumber}`
                             : `${so.items.length} item`}{' '}
@@ -355,13 +355,13 @@ export function SalesOrderTable({
                   </div>
 
                   <div className="space-y-1">
-                    <div className="font-semibold text-[#0B1B3A]">{so.customerName}</div>
-                    <div className="text-[11px] text-slate-500">Gudang: {so.warehouseName}</div>
+                    <div className="font-semibold text-[#0B1B3A] dark:text-slate-100">{so.customerName}</div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400">Gudang: {so.warehouseName}</div>
                   </div>
 
-                  <div className="flex items-center justify-between rounded-lg bg-[#F4F7FB] px-3 py-2.5">
-                    <span className="text-[11px] text-slate-500">Total Order</span>
-                    <span className="font-mono tabular-nums font-bold text-[#0B1B3A] text-sm">
+                  <div className="flex items-center justify-between rounded-lg bg-[#F4F7FB] dark:bg-white/[0.04] px-3 py-2.5">
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400">Total Order</span>
+                    <span className="font-mono tabular-nums font-bold text-[#0B1B3A] dark:text-slate-100 text-sm">
                       {formatCurrency(so.totalAmount, so.currency)}
                     </span>
                   </div>
@@ -389,7 +389,7 @@ export function SalesOrderTable({
                     )}
                   </div>
 
-                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
+                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100 dark:border-white/[0.06]">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <Button
                         type="button"
@@ -410,7 +410,7 @@ export function SalesOrderTable({
                           aria-label={`Duplikat SO ${so.soNumber}`}
                           onClick={() => onCloneDraft('so', so.id)}
                         >
-                          <Copy className="h-3.5 w-3.5 text-[#1B5E99]" />
+                          <Copy className="h-3.5 w-3.5 text-[#1B5E99] dark:text-sky-400" />
                           Duplikat
                         </Button>
                       )}
@@ -428,7 +428,7 @@ export function SalesOrderTable({
                           );
                         }}
                       >
-                        <Printer className="h-3.5 w-3.5 text-[#0B1B3A]" />
+                        <Printer className="h-3.5 w-3.5 text-[#0B1B3A] dark:text-slate-100" />
                         Preview SO
                       </Button>
                       <Button
@@ -456,7 +456,7 @@ export function SalesOrderTable({
                         size="sm"
                         aria-label={`Hapus SO ${so.soNumber}`}
                         onClick={() => onRequestDeleteSo(so)}
-                        className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                        className="text-red-600 dark:text-rose-400 hover:text-red-700 dark:hover:text-rose-300 hover:bg-red-50 dark:hover:bg-rose-500/15"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                         Hapus
@@ -487,7 +487,7 @@ export function SalesOrderTable({
       <Card className="hidden md:block">
         <div className="max-h-[500px] overflow-auto erp-table-scroll">
           <table className="w-full text-left text-xs">
-            <thead className="sticky top-0 z-10 bg-slate-50 text-slate-600 border-b border-slate-200">
+            <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-white/[0.03] text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-white/[0.08]">
               <tr>
                 <th className="py-3 pl-4 pr-2 w-10">
                   <SelectCheckbox
@@ -497,16 +497,16 @@ export function SalesOrderTable({
                     ariaLabel="Pilih semua Sales Order"
                   />
                 </th>
-                <th className="py-3 px-4 font-semibold">Nomor SO</th>
-                <th className="py-3 px-3 font-semibold">Customer</th>
-                <th className="py-3 px-3 font-semibold">Gudang Pengirim</th>
-                <th className="py-3 px-3 font-semibold">Jatuh Tempo</th>
-                <th className="py-3 px-3 font-semibold text-right">Total</th>
-                <th className="py-3 px-3 font-semibold">Status</th>
-                <th className="py-3 px-4 font-semibold text-right sticky-action-col">Aksi</th>
+                <th className="py-3 px-4 font-semibold whitespace-nowrap">Nomor SO</th>
+                <th className="py-3 px-3 font-semibold whitespace-nowrap">Customer</th>
+                <th className="py-3 px-3 font-semibold whitespace-nowrap">Gudang Pengirim</th>
+                <th className="py-3 px-3 font-semibold whitespace-nowrap">Jatuh Tempo</th>
+                <th className="py-3 px-3 font-semibold text-right whitespace-nowrap">Total</th>
+                <th className="py-3 px-3 font-semibold whitespace-nowrap">Status</th>
+                <th className="py-3 px-4 font-semibold text-right sticky-action-col whitespace-nowrap">Aksi</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
               {pagedSos.items.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="p-4">
@@ -518,7 +518,7 @@ export function SalesOrderTable({
                   <tr
                     key={so.id}
                     className={
-                      soSelection.isSelected(so.id) ? 'bg-[#F0F6FC]' : 'hover:bg-slate-50/70'
+                      soSelection.isSelected(so.id) ? 'bg-[#F0F6FC] dark:bg-sky-500/10' : 'hover:bg-slate-50/70 dark:hover:bg-white/[0.04]'
                     }
                   >
                     <td className="py-3 pl-4 pr-2">
@@ -528,23 +528,23 @@ export function SalesOrderTable({
                         ariaLabel={`Pilih SO ${so.soNumber}`}
                       />
                     </td>
-                    <td className="py-3 px-4">
-                      <div className="font-mono font-semibold text-slate-900">{so.soNumber}</div>
-                      <div className="text-[11px] text-slate-500">
+                    <td className="py-3 px-4 whitespace-nowrap min-w-[140px]">
+                      <div className="font-mono font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">{so.soNumber}</div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
                         {so.invoiceNumber
                           ? `Invoice: ${so.invoiceNumber}`
                           : `${so.items.length} item`}
                       </div>
                     </td>
-                    <td className="py-3 px-3 font-medium text-slate-800">{so.customerName}</td>
-                    <td className="py-3 px-3 text-slate-600">{so.warehouseName}</td>
-                    <td className="py-3 px-3 font-mono tabular-nums text-slate-600">
+                    <td className="py-3 px-3 font-medium text-slate-800 dark:text-slate-200 min-w-[165px]">{so.customerName}</td>
+                    <td className="py-3 px-3 text-slate-600 dark:text-slate-400 min-w-[130px]">{so.warehouseName}</td>
+                    <td className="py-3 px-3 font-mono tabular-nums text-slate-600 dark:text-slate-400 whitespace-nowrap">
                       {so.dueDate || '-'}
                     </td>
-                    <td className="py-3 px-3 text-right font-mono tabular-nums font-semibold">
+                    <td className="py-3 px-3 text-right font-mono tabular-nums font-semibold whitespace-nowrap">
                       {formatCurrency(so.totalAmount, so.currency)}
                     </td>
-                    <td className="py-3 px-3">
+                    <td className="py-3 px-3 whitespace-nowrap">
                       <StatusLabel status={so.status} tone={getSoTone(so.status)} />
                     </td>
                     <td className="py-3 px-4 text-right space-x-1 whitespace-nowrap sticky-action-col">
@@ -567,7 +567,7 @@ export function SalesOrderTable({
                           aria-label={`Duplikat SO ${so.soNumber}`}
                           onClick={() => onCloneDraft('so', so.id)}
                         >
-                          <Copy className="h-3.5 w-3.5 text-[#1B5E99]" />
+                          <Copy className="h-3.5 w-3.5 text-[#1B5E99] dark:text-sky-400" />
                           Duplikat
                         </Button>
                       )}
@@ -585,7 +585,7 @@ export function SalesOrderTable({
                           );
                         }}
                       >
-                        <Printer className="h-3.5 w-3.5 text-[#0B1B3A]" />
+                        <Printer className="h-3.5 w-3.5 text-[#0B1B3A] dark:text-slate-100" />
                         SO
                       </Button>
                       <Button
@@ -632,7 +632,7 @@ export function SalesOrderTable({
                           size="sm"
                           aria-label={`Hapus SO ${so.soNumber}`}
                           onClick={() => onRequestDeleteSo(so)}
-                          className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                          className="text-red-600 dark:text-rose-400 hover:text-red-700 dark:hover:text-rose-300 hover:bg-red-50 dark:hover:bg-rose-500/15"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </Button>

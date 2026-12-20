@@ -89,28 +89,28 @@ export function MasterRefsTabSection({
       {/* Row 1: Single Unified Product Category Hierarchy (L1 -> L2 -> L3) + Master Brands */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6">
         <Card className="lg:col-span-7">
-          <div className="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+          <div className="p-4 border-b border-slate-100 dark:border-white/[0.06] flex flex-wrap items-center justify-between gap-2">
             <div>
-              <span className="font-semibold text-sm text-[#0B1B3A] flex items-center gap-2">
-                <Layers className="h-4 w-4 text-[#1B5E99]" />
+              <span className="font-semibold text-sm text-[#0B1B3A] dark:text-slate-100 flex items-center gap-2">
+                <Layers className="h-4 w-4 text-[#1B5E99] dark:text-sky-400" />
                 Kategori Barang (Level 1 → Sub-Kategori L2 → Sub-Sub L3)
               </span>
-              <p className="text-[11px] text-slate-500 mt-0.5">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                 Satu pusat pengkategorian barang untuk Form Produk Master Data, E-Katalog Admin, dan Filter Katalog Publik.
               </p>
             </div>
-            <span className="text-xs font-mono text-slate-500">
+            <span className="text-xs font-mono text-slate-500 dark:text-slate-400">
               {catalogCategories.length} kategori
             </span>
           </div>
           <CardContent className="space-y-4">
             {canWrite && missingLegacyCats.length > 0 && (
-              <div className="rounded-xl border border-[#1B5E99]/30 bg-[#EBF3FA] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="rounded-xl border border-[#1B5E99]/30 dark:border-sky-400/35 bg-[#EBF3FA] dark:bg-sky-500/15 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="space-y-0.5 min-w-0">
-                  <div className="text-xs font-bold text-[#0B1B3A]">
+                  <div className="text-xs font-bold text-[#0B1B3A] dark:text-slate-100">
                     Ditemukan {missingLegacyCats.length} Kategori Barang Sebelumnya
                   </div>
-                  <p className="text-[11px] text-slate-700 truncate">
+                  <p className="text-[11px] text-slate-700 dark:text-slate-300 truncate">
                     {missingLegacyCats
                       .slice(0, 4)
                       .map((c) => c.name)
@@ -139,7 +139,7 @@ export function MasterRefsTabSection({
 
             {canWrite && (
               <form
-                className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 space-y-3"
+                className="rounded-xl border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-white/[0.03] p-3.5 space-y-3"
                 onSubmit={async (e) => {
                   e.preventDefault();
                   if (!hName.trim() || hSaving) return;
@@ -175,7 +175,7 @@ export function MasterRefsTabSection({
                 }}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-[#0B1B3A]">
+                  <span className="text-xs font-bold text-[#0B1B3A] dark:text-slate-100">
                     {hEditingId ? 'Edit Kategori' : 'Tambah Kategori / Sub-Kategori'}
                   </span>
                   {hEditingId ? (
@@ -186,19 +186,19 @@ export function MasterRefsTabSection({
                         setHName('');
                         setHDesc('');
                       }}
-                      className="text-xs font-semibold text-slate-500 hover:text-[#0B1B3A] cursor-pointer"
+                      className="text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-[#0B1B3A] dark:hover:text-white cursor-pointer"
                     >
                       Batal Edit
                     </button>
                   ) : (
-                    <span className="text-[11px] text-slate-500">
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400">
                       Tip: Klik <strong>+ Sub</strong> pada daftar di bawah untuk langsung tambah sub-kategori
                     </span>
                   )}
                 </div>
 
                 {/* Segmented Level Selector */}
-                <div className="grid grid-cols-3 gap-1.5 rounded-lg border border-slate-200 bg-white p-1">
+                <div className="grid grid-cols-3 gap-1.5 rounded-lg border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#111827] p-1">
                   {(
                     [
                       { lvl: 1 as const, label: 'Level 1 · Utama' },
@@ -228,8 +228,8 @@ export function MasterRefsTabSection({
                       }}
                       className={`py-1.5 px-2 rounded-md text-xs font-semibold transition cursor-pointer disabled:opacity-60 ${
                         hLevel === opt.lvl
-                          ? 'bg-[#0B1B3A] text-white shadow-sm'
-                          : 'text-slate-600 hover:bg-slate-50 hover:text-[#0B1B3A]'
+                          ? 'bg-[#0B1B3A] dark:bg-sky-500 text-white shadow-sm'
+                          : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-white/[0.05] hover:text-[#0B1B3A] dark:hover:text-white'
                       }`}
                     >
                       {opt.label}
@@ -240,7 +240,7 @@ export function MasterRefsTabSection({
                 {hLevel >= 2 && (
                   <div className={`grid grid-cols-1 ${hLevel === 3 ? 'sm:grid-cols-2' : ''} gap-2.5`}>
                     <div>
-                      <Label className="text-[11px] text-slate-600">Induk Kategori Utama (Level 1)</Label>
+                      <Label className="text-[11px] text-slate-600 dark:text-slate-400">Induk Kategori Utama (Level 1)</Label>
                       <NativeSelect
                         aria-label="Induk Level 1"
                         value={hParentL1Id}
@@ -251,7 +251,7 @@ export function MasterRefsTabSection({
                             getCategoriesByLevel(catalogCategories, 2, l1)[0]?.id || '';
                           setHParentL2Id(nextL2);
                         }}
-                        className="mt-1 bg-white"
+                        className="mt-1 bg-white dark:bg-[#111827]"
                       >
                         <option value="">-- Pilih Kategori Level 1 --</option>
                         {l1Categories.map((c) => (
@@ -263,12 +263,12 @@ export function MasterRefsTabSection({
                     </div>
                     {hLevel === 3 && (
                       <div>
-                        <Label className="text-[11px] text-slate-600">Induk Sub-Kategori (Level 2)</Label>
+                        <Label className="text-[11px] text-slate-600 dark:text-slate-400">Induk Sub-Kategori (Level 2)</Label>
                         <NativeSelect
                           aria-label="Induk Level 2"
                           value={hParentL2Id}
                           onChange={(e) => setHParentL2Id(e.target.value)}
-                          className="mt-1 bg-white"
+                          className="mt-1 bg-white dark:bg-[#111827]"
                         >
                           <option value="">-- Pilih Sub-Kategori Level 2 --</option>
                           {getCategoriesByLevel(catalogCategories, 2, hParentL1Id).map((c) => (
@@ -294,14 +294,14 @@ export function MasterRefsTabSection({
                     }
                     value={hName}
                     onChange={(e) => setHName(e.target.value)}
-                    className="sm:col-span-5 bg-white"
+                    className="sm:col-span-5 bg-white dark:bg-[#111827]"
                     required
                   />
                   <Input
                     placeholder="Deskripsi singkat (opsional)"
                     value={hDesc}
                     onChange={(e) => setHDesc(e.target.value)}
-                    className="sm:col-span-5 bg-white"
+                    className="sm:col-span-5 bg-white dark:bg-[#111827]"
                   />
                   <Button
                     type="submit"
@@ -315,22 +315,22 @@ export function MasterRefsTabSection({
               </form>
             )}
 
-            <div className="border border-slate-200 rounded-lg max-h-96 overflow-y-auto divide-y divide-slate-100">
+            <div className="border border-slate-200 dark:border-white/[0.08] rounded-lg max-h-96 overflow-y-auto divide-y divide-slate-100 dark:divide-white/[0.06]">
               {l1Categories.length === 0 ? (
-                <div className="px-3 py-6 text-center text-xs text-slate-500">
+                <div className="px-3 py-6 text-center text-xs text-slate-500 dark:text-slate-400">
                   Belum ada kategori barang. Tambahkan Kategori Level 1 di atas.
                 </div>
               ) : (
                 l1Categories.map((l1) => {
                   const l2List = getCategoriesByLevel(catalogCategories, 2, l1.id);
                   return (
-                    <div key={l1.id} className="bg-white">
-                      <div className="px-3 py-2 flex items-center justify-between gap-2 bg-slate-50/70">
+                    <div key={l1.id} className="bg-white dark:bg-[#111827]">
+                      <div className="px-3 py-2 flex items-center justify-between gap-2 bg-slate-50/70 dark:bg-white/[0.03]">
                         <div className="min-w-0 flex items-center gap-2">
                           <span className="px-1.5 py-0.5 rounded bg-[#0B1B3A] text-white text-[10px] font-bold">
                             L1
                           </span>
-                          <span className="text-xs font-bold text-[#0B1B3A] truncate">
+                          <span className="text-xs font-bold text-[#0B1B3A] dark:text-slate-100 truncate">
                             {l1.name}
                           </span>
                         </div>
@@ -347,7 +347,7 @@ export function MasterRefsTabSection({
                                 setHDesc('');
                                 window.setTimeout(() => hierarchyNameInputRef.current?.focus(), 0);
                               }}
-                              className="px-2 py-1 rounded text-[11px] font-semibold text-[#1B5E99] hover:bg-[#EBF3FA] cursor-pointer"
+                              className="px-2 py-1 rounded text-[11px] font-semibold text-[#1B5E99] dark:text-sky-400 hover:bg-[#EBF3FA] dark:hover:bg-sky-500/20 cursor-pointer"
                               aria-label={`Tambah sub-kategori di bawah ${l1.name}`}
                             >
                               + Sub
@@ -381,7 +381,7 @@ export function MasterRefsTabSection({
                                   },
                                 })
                               }
-                              className="text-red-600 hover:bg-red-50"
+                              className="text-red-600 dark:text-rose-400 hover:bg-red-50 dark:hover:bg-rose-500/15"
                               aria-label={`Hapus ${l1.name}`}
                             >
                               <Trash2 className="h-3.5 w-3.5" />
@@ -392,13 +392,13 @@ export function MasterRefsTabSection({
                       {l2List.map((l2) => {
                         const l3List = getCategoriesByLevel(catalogCategories, 3, l2.id);
                         return (
-                          <div key={l2.id} className="border-t border-slate-100">
+                          <div key={l2.id} className="border-t border-slate-100 dark:border-white/[0.06]">
                             <div className="pl-7 pr-3 py-1.5 flex items-center justify-between gap-2">
                               <div className="min-w-0 flex items-center gap-2">
-                                <span className="px-1.5 py-0.5 rounded bg-[#1B5E99]/15 text-[#1B5E99] text-[10px] font-bold">
+                                <span className="px-1.5 py-0.5 rounded bg-[#1B5E99]/15 text-[#1B5E99] dark:text-sky-400 text-[10px] font-bold">
                                   L2
                                 </span>
-                                <span className="text-xs font-medium text-slate-800 truncate">
+                                <span className="text-xs font-medium text-slate-800 dark:text-slate-200 truncate">
                                   {l2.name}
                                 </span>
                               </div>
@@ -415,7 +415,7 @@ export function MasterRefsTabSection({
                                       setHDesc('');
                                       window.setTimeout(() => hierarchyNameInputRef.current?.focus(), 0);
                                     }}
-                                    className="px-2 py-0.5 rounded text-[11px] font-semibold text-[#1B5E99] hover:bg-[#EBF3FA] cursor-pointer"
+                                    className="px-2 py-0.5 rounded text-[11px] font-semibold text-[#1B5E99] dark:text-sky-400 hover:bg-[#EBF3FA] dark:hover:bg-sky-500/20 cursor-pointer"
                                     aria-label={`Tambah sub-sub-kategori di bawah ${l2.name}`}
                                   >
                                     + Sub
@@ -450,7 +450,7 @@ export function MasterRefsTabSection({
                                         },
                                       })
                                     }
-                                    className="text-red-600 hover:bg-red-50"
+                                    className="text-red-600 dark:text-rose-400 hover:bg-red-50 dark:hover:bg-rose-500/15"
                                     aria-label={`Hapus ${l2.name}`}
                                   >
                                     <Trash2 className="h-3 w-3" />
@@ -464,10 +464,10 @@ export function MasterRefsTabSection({
                                 className="pl-14 pr-3 py-1.5 border-t border-slate-50 flex items-center justify-between gap-2 text-xs"
                               >
                                 <div className="min-w-0 flex items-center gap-2">
-                                  <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold">
+                                  <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-white/[0.06] text-slate-600 dark:text-slate-400 text-[10px] font-semibold">
                                     L3
                                   </span>
-                                  <span className="text-slate-700 truncate">{l3.name}</span>
+                                  <span className="text-slate-700 dark:text-slate-300 truncate">{l3.name}</span>
                                 </div>
                                 {canWrite && (
                                   <div className="flex items-center gap-1 shrink-0">
@@ -502,7 +502,7 @@ export function MasterRefsTabSection({
                                           },
                                         })
                                       }
-                                      className="text-red-600 hover:bg-red-50"
+                                      className="text-red-600 dark:text-rose-400 hover:bg-red-50 dark:hover:bg-rose-500/15"
                                       aria-label={`Hapus ${l3.name}`}
                                     >
                                       <Trash2 className="h-3 w-3" />
@@ -524,13 +524,13 @@ export function MasterRefsTabSection({
 
         {/* Master Brand / Merek Card */}
         <Card className="lg:col-span-5">
-          <div className="p-4 border-b border-slate-100 flex items-center justify-between gap-2">
+          <div className="p-4 border-b border-slate-100 dark:border-white/[0.06] flex items-center justify-between gap-2">
             <div>
-              <span className="font-semibold text-sm text-[#0B1B3A] flex items-center gap-2">
-                <Tag className="h-4 w-4 text-[#1B5E99]" />
+              <span className="font-semibold text-sm text-[#0B1B3A] dark:text-slate-100 flex items-center gap-2">
+                <Tag className="h-4 w-4 text-[#1B5E99] dark:text-sky-400" />
                 Master Brand / Merek ({effectiveBrands.length})
               </span>
-              <p className="text-[11px] text-slate-500 mt-0.5">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                 Dipakai di form Produk Master Data, E-Katalog &amp; Filter Katalog Publik.
               </p>
             </div>
@@ -538,7 +538,7 @@ export function MasterRefsTabSection({
           <CardContent className="space-y-4">
             {canWrite && (
               <form
-                className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3.5"
+                className="space-y-2 rounded-xl border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-white/[0.03] p-3.5"
                 onSubmit={async (e) => {
                   e.preventDefault();
                   if (!newBrandName.trim() || savingBrand) return;
@@ -563,14 +563,14 @@ export function MasterRefsTabSection({
                     placeholder="Nama Brand (ex: Schneider Electric)"
                     value={newBrandName}
                     onChange={(e) => setNewBrandName(e.target.value)}
-                    className="bg-white"
+                    className="bg-white dark:bg-[#111827]"
                     required
                   />
                   <Input
                     placeholder="Keterangan singkat (opsional)"
                     value={newBrandDesc}
                     onChange={(e) => setNewBrandDesc(e.target.value)}
-                    className="bg-white"
+                    className="bg-white dark:bg-[#111827]"
                   />
                 </div>
                 <Button
@@ -585,9 +585,9 @@ export function MasterRefsTabSection({
               </form>
             )}
 
-            <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg max-h-96 overflow-y-auto">
+            <div className="divide-y divide-slate-100 dark:divide-white/[0.06] border border-slate-200 dark:border-white/[0.08] rounded-lg max-h-96 overflow-y-auto">
               {effectiveBrands.length === 0 ? (
-                <div className="px-3 py-6 text-center text-xs text-slate-500">
+                <div className="px-3 py-6 text-center text-xs text-slate-500 dark:text-slate-400">
                   Belum ada brand terdaftar.
                 </div>
               ) : (
@@ -605,13 +605,13 @@ export function MasterRefsTabSection({
                   return (
                     <div
                       key={b.id}
-                      className="px-3 py-2.5 text-xs flex items-center justify-between gap-2 bg-white"
+                      className="px-3 py-2.5 text-xs flex items-center justify-between gap-2 bg-white dark:bg-[#111827]"
                     >
                       <div className="min-w-0">
-                        <div className="font-semibold text-[#0B1B3A] truncate">
+                        <div className="font-semibold text-[#0B1B3A] dark:text-slate-100 truncate">
                           {b.name}
                         </div>
-                        <div className="text-[11px] text-slate-500 truncate">
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
                           {b.description || `${usageCount} produk terkait`}
                         </div>
                       </div>
@@ -631,7 +631,7 @@ export function MasterRefsTabSection({
                               },
                             })
                           }
-                          className="text-red-600 hover:bg-red-50 shrink-0"
+                          className="text-red-600 dark:text-rose-400 hover:bg-red-50 dark:hover:bg-rose-500/15 shrink-0"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </Button>
@@ -648,11 +648,11 @@ export function MasterRefsTabSection({
       {/* Row 2: Supplier Categories & Units of Measure */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6">
         <Card>
-          <div className="p-4 border-b border-slate-100 flex items-center justify-between gap-2">
-            <span className="font-semibold text-sm text-[#0B1B3A]">
+          <div className="p-4 border-b border-slate-100 dark:border-white/[0.06] flex items-center justify-between gap-2">
+            <span className="font-semibold text-sm text-[#0B1B3A] dark:text-slate-100">
               Kategori Supplier ({supplierCategories.length})
             </span>
-            <span className="text-[11px] text-slate-500">Dropdown Registrasi Vendor</span>
+            <span className="text-[11px] text-slate-500 dark:text-slate-400">Dropdown Registrasi Vendor</span>
           </div>
           <CardContent className="space-y-4">
             {canManageSupplierCats && (
@@ -692,7 +692,7 @@ export function MasterRefsTabSection({
                 </Button>
               </form>
             )}
-            <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg max-h-72 overflow-y-auto">
+            <div className="divide-y divide-slate-100 dark:divide-white/[0.06] border border-slate-200 dark:border-white/[0.08] rounded-lg max-h-72 overflow-y-auto">
               {supplierCategories.map((cat) => {
                 const isEditing = editingSupCat?.original === cat;
                 const usageCount = suppliers.filter(
@@ -750,9 +750,9 @@ export function MasterRefsTabSection({
                     ) : (
                       <>
                         <div className="min-w-0">
-                          <span className="font-medium text-slate-900">{cat}</span>
+                          <span className="font-medium text-slate-900 dark:text-slate-100">{cat}</span>
                           {usageCount > 0 && (
-                            <span className="ml-2 text-[10px] font-mono text-slate-500">
+                            <span className="ml-2 text-[10px] font-mono text-slate-500 dark:text-slate-400">
                               ({usageCount} vendor)
                             </span>
                           )}
@@ -789,7 +789,7 @@ export function MasterRefsTabSection({
                                   },
                                 })
                               }
-                              className="text-red-600 hover:text-red-700 hover:bg-red-50 disabled:opacity-40"
+                              className="text-red-600 dark:text-rose-400 hover:text-red-700 dark:hover:text-rose-300 hover:bg-red-50 dark:hover:bg-rose-500/15 disabled:opacity-40"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </Button>
@@ -805,7 +805,7 @@ export function MasterRefsTabSection({
         </Card>
 
         <Card>
-          <div className="p-4 border-b border-slate-100 font-semibold text-sm text-[#0B1B3A]">
+          <div className="p-4 border-b border-slate-100 dark:border-white/[0.06] font-semibold text-sm text-[#0B1B3A] dark:text-slate-100">
             Unit of Measure / Satuan ({uoms.length})
           </div>
           <CardContent className="space-y-4">
@@ -836,17 +836,17 @@ export function MasterRefsTabSection({
                 </Button>
               </form>
             )}
-            <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg max-h-72 overflow-y-auto">
+            <div className="divide-y divide-slate-100 dark:divide-white/[0.06] border border-slate-200 dark:border-white/[0.08] rounded-lg max-h-72 overflow-y-auto">
               {uoms.length === 0 ? (
-                <div className="px-3 py-6 text-center text-xs text-slate-500">
+                <div className="px-3 py-6 text-center text-xs text-slate-500 dark:text-slate-400">
                   Belum ada satuan UoM.
                 </div>
               ) : (
                 uoms.map((u) => (
                   <div key={u.id} className="px-3 py-2.5 text-xs flex items-center justify-between gap-2">
-                    <span className="font-mono font-semibold text-slate-900">{u.code}</span>
+                    <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">{u.code}</span>
                     <div className="flex items-center gap-2">
-                      <span className="text-slate-600">{u.name}</span>
+                      <span className="text-slate-600 dark:text-slate-400">{u.name}</span>
                       {canDeleteMaster && (
                         <Button
                           type="button"
@@ -863,7 +863,7 @@ export function MasterRefsTabSection({
                               },
                             })
                           }
-                          className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                          className="text-red-600 dark:text-rose-400 hover:text-red-700 dark:hover:text-rose-300 hover:bg-red-50 dark:hover:bg-rose-500/15"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </Button>

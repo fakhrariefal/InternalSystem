@@ -811,10 +811,10 @@ export function InventoryView({ erp }: { erp: ErpController }) {
   return (
     <div className="space-y-5">
       <div>
-        <h2 className="text-lg sm:text-xl font-bold text-[#0B1B3A]">
+        <h2 className="text-lg sm:text-xl font-bold text-[#0B1B3A] dark:text-slate-100">
           {tr('Inventory & Gudang', 'Inventory & Warehouse')}
         </h2>
-        <p className="text-xs sm:text-sm text-slate-600">
+        <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
           {tr(
             'Pemantauan stok multi-gudang real-time, penerimaan PO, pengeluaran, mutasi antar gudang, dan stock opname.',
             'Real-time multi-warehouse stock monitoring, PO receiving, goods issue, inter-warehouse transfer, and stock opname.'
@@ -1085,7 +1085,7 @@ export function InventoryView({ erp }: { erp: ErpController }) {
             <DialogDescription>{confirmDelete?.description}</DialogDescription>
           </DialogHeader>
           {confirmDelete && (
-            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs font-medium text-slate-800">
+            <div className="rounded-lg border border-slate-200 dark:border-white/[0.08] bg-slate-50 dark:bg-white/[0.03] p-3 text-xs font-medium text-slate-800 dark:text-slate-200">
               {confirmDelete.detail}
             </div>
           )}

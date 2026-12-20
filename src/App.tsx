@@ -222,6 +222,11 @@ function DomestiqHubApp() {
   return <AuthenticatedErpApp onOpenPublicPreview={() => undefined} />;
 }
 
+function ThemedToaster() {
+  const { theme } = useUiPreferences();
+  return <Toaster position="top-right" richColors theme={theme} />;
+}
+
 export default function App() {
   return (
     <ErrorBoundary>
@@ -229,7 +234,7 @@ export default function App() {
         <UiPreferencesProvider>
           <PrintDocumentProvider>
             <DomestiqHubApp />
-            <Toaster position="top-right" richColors />
+            <ThemedToaster />
           </PrintDocumentProvider>
         </UiPreferencesProvider>
       </LanguageProvider>
