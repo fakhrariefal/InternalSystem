@@ -18,6 +18,12 @@ import {
   DashboardTopContributionsCard,
   type RankingDimension,
 } from '../features/dashboard/components/DashboardTopContributionsCard';
+import { ExecutivePresentationDeck } from '../features/dashboard/components/ExecutivePresentationDeck';
+import {
+  buildCustomer360Summaries,
+  computeCrmPipelineSummary,
+  DEFAULT_DORMANT_DAYS,
+} from '../features/crm/utils/crmHelpers';
 import { DashboardTrendChartCard } from '../features/dashboard/components/DashboardTrendChartCard';
 import {
   buildDashboardActivityFeed,
@@ -705,6 +711,112 @@ export function DashboardView({ erp }: { erp: ErpController }) {
           />
         </TabsContent>
       </Tabs>
+
+      {/* Full-Screen Investor & Shareholder Presentation Slide Deck */}
+      {(() => {
+        const crmSummary = computeCrmPipelineSummary(
+          state.crmLeads || [],
+          state.crmActivities || []
+        );
+        const dormantBuyerCount = buildCustomer360Summaries({
+          customers: state.customers,
+          salesOrders: state.salesOrders,
+          salesQuotations: state.salesQuotations || [],
+          invoices: state.invoices,
+          leads: state.crmLeads || [],
+          activities: state.crmActivities || [],
+          exchangeRateUsdIdr: rate,
+          dormantDays: DEFAULT_DORMANT_DAYS,
+        }).filter((c) => c.isDormant).length;
+        const arCurrentIdr = arAging['Belum Jatuh Tempo'] || 0;
+        const arOverdueIdr = Object.entries(arAging)
+          .filter(([k]) => k !== 'Belum Jatuh Tempo')
+          .reduce((s, [, v]) => s + (Number(v) || 0), 0);
+        const apCurrentIdr = apAging['Belum Jatuh Tempo'] || 0;
+        const apOverdueIdr = Object.entries(apAging)
+          .filter(([k]) => k !== 'Belum Jatuh Tempo')
+          .reduce((s, [, v]) => s + (Number(v) || 0), 0);
+
+        return (
+          <ExecutivePresentationDeck
+            open={meetingMode}
+            onClose={() => setMeetingMode(false)}
+            onPrintBriefing={handleOpenBriefingPreview}
+            lang={lang}
+            companyName={state.settings.companyName || 'PT Domestiq Hub Indonesia'}
+            tagline={state.settings.tagline}
+            presenterName={currentUser?.displayName}
+            presenterRole={currentUser?.role}
+            periodLabel={periodLabel}
+            exchangeRate={rate}
+            revenueIdr={incomeStatement.totalRevenueIdr}
+            cogsIdr={incomeStatement.totalCogsIdr}
+            grossProfitIdr={incomeStatement.grossProfitIdr}
+            expensesIdr={incomeStatement.totalExpensesIdr}
+            netIncomeIdr={incomeStatement.netIncomeIdr}
+            cashAndBankIdr={cashAndBankIdr}
+            totalArIdr={totalArIdr}
+            totalApIdr={totalApIdr}
+            totalStockValueIdr={totalStockValueIdr}
+            totalAssetsIdr={balanceSheet.totalAssetsIdr}
+            totalLiabilitiesIdr={balanceSheet.totalLiabilitiesIdr}
+            totalEquityIdr={balanceSheet.totalEquityIdr}
+            isBalanced={balanceSheet.isBalanced}
+            pnlSeries={chartMonths.map((m) => ({
+              displayLabel: m.displayLabel,
+              revenueIdr: m.revenueIdr,
+              grossProfitIdr: m.grossProfitIdr,
+              netIncomeIdr: m.netIncomeIdr,
+            }))}
+            tradeSeries={sixMonthSeries.map((m) => ({
+              label: m.monthLabel,
+              poTotalIdr: m.pembelianIdr,
+              soTotalIdr: m.penjualanIdr,
+            }))}
+            kpiTrends={{
+              rev: kpiTrends.rev,
+              gp: kpiTrends.gp,
+              ni: kpiTrends.ni,
+            }}
+            topCustomers={contributions.topCustomers.map((c) => ({
+              label: c.name,
+              valueIdr: c.amountIdr,
+              sharePercent: c.sharePercent,
+            }))}
+            topProducts={contributions.stockByCategory.map((p) => ({
+              label: p.name,
+              valueIdr: p.amountIdr,
+              sharePercent: p.sharePercent,
+            }))}
+            topSuppliers={contributions.topSuppliers.map((s) => ({
+              label: s.name,
+              valueIdr: s.amountIdr,
+              sharePercent: s.sharePercent,
+            }))}
+            productCount={state.products.length}
+            warehouseCount={state.warehouses.length}
+            customerCount={state.customers.length}
+            outstandingSoCount={outstandingSos.length}
+            outstandingSoValueIdr={outstandingSoValueIdr}
+            outstandingPoCount={outstandingPos.length}
+            outstandingPoValueIdr={outstandingPoValueIdr}
+            arCurrentIdr={arCurrentIdr}
+            arOverdueIdr={arOverdueIdr}
+            apCurrentIdr={apCurrentIdr}
+            apOverdueIdr={apOverdueIdr}
+            overdueInvoicesCount={overdueInvoices.length}
+            overdueInvoicesTotalIdr={overdueInvoicesTotalIdr}
+            lowStockCount={lowStockProducts.length}
+            outOfStockCount={outOfStockCount}
+            pendingApprovalCount={pendingApprovalItems.totalCount}
+            dormantBuyerCount={dormantBuyerCount}
+            crmOpenPipelineIdr={crmSummary.openPipelineValueIdr}
+            crmWeightedPipelineIdr={crmSummary.weightedPipelineValueIdr}
+            crmActiveDealsCount={crmSummary.openCount}
+            crmWinRatePct={crmSummary.winRatePercent}
+          />
+        );
+      })()}
     </div>
   );
 }
