@@ -37,6 +37,12 @@ import type {
   Category,
   ChartAccount,
   CompanySettings,
+  CrmActivity,
+  CrmActivityType,
+  CrmLead,
+  CrmLeadItem,
+  CrmLeadSource,
+  CrmLeadStage,
   CurrencyCode,
   Customer,
   DeliveryOrder,
@@ -104,7 +110,9 @@ export type ErpTableName =
   | 'audit_logs'
   | 'notifications'
   | 'catalog_categories'
-  | 'catalog_items';
+  | 'catalog_items'
+  | 'crm_leads'
+  | 'crm_activities';
 
 export type LogicalCollectionKey =
   | 'users'
@@ -116,6 +124,8 @@ export type LogicalCollectionKey =
   | 'products'
   | 'catalogCategories'
   | 'catalogItems'
+  | 'crmLeads'
+  | 'crmActivities'
   | 'purchaseOrders'
   | 'salesOrders'
   | 'salesQuotations'
@@ -142,6 +152,8 @@ const COLLECTION_TO_TABLE: Record<LogicalCollectionKey, ErpTableName> = {
   products: 'products',
   catalogCategories: 'catalog_categories',
   catalogItems: 'catalog_items',
+  crmLeads: 'crm_leads',
+  crmActivities: 'crm_activities',
   purchaseOrders: 'purchase_orders',
   salesOrders: 'sales_orders',
   salesQuotations: 'sales_quotations',
@@ -1360,6 +1372,58 @@ function mapCatalogItemRow(row: Record<string, unknown>): CatalogItem {
   };
 }
 
+function mapCrmLeadRow(row: Record<string, unknown>): CrmLead {
+  return {
+    id: str(row.id),
+    companyId: str(row.company_id) || undefined,
+    leadCode: str(row.lead_code),
+    companyName: str(row.company_name),
+    contactName: str(row.contact_name),
+    ...(row.phone ? { phone: str(row.phone) } : {}),
+    ...(row.email ? { email: str(row.email) } : {}),
+    source: (str(row.source, 'WHATSAPP') as CrmLeadSource),
+    stage: (str(row.stage, 'NEW') as CrmLeadStage),
+    estimatedValueIdr: num(row.estimated_value_idr, 0),
+    probabilityPercent: num(row.probability_percent, 15),
+    ...(row.expected_close_date ? { expectedCloseDate: str(row.expected_close_date) } : {}),
+    ...(row.next_follow_up_date ? { nextFollowUpDate: str(row.next_follow_up_date) } : {}),
+    ownerId: row.owner_id ? str(row.owner_id) : null,
+    ...(row.owner_name ? { ownerName: str(row.owner_name) } : {}),
+    customerId: row.customer_id ? str(row.customer_id) : null,
+    convertedQuotationId: row.converted_quotation_id ? str(row.converted_quotation_id) : null,
+    ...(row.converted_quotation_number ? { convertedQuotationNumber: str(row.converted_quotation_number) } : {}),
+    convertedSoId: row.converted_so_id ? str(row.converted_so_id) : null,
+    ...(row.converted_so_number ? { convertedSoNumber: str(row.converted_so_number) } : {}),
+    ...(row.lost_reason ? { lostReason: str(row.lost_reason) } : {}),
+    ...(row.external_ref_code ? { externalRefCode: str(row.external_ref_code) } : {}),
+    items: Array.isArray(row.items) ? (row.items as CrmLeadItem[]) : [],
+    ...(row.notes ? { notes: str(row.notes) } : {}),
+    createdBy: row.created_by ? str(row.created_by) : null,
+    ...(row.created_by_name ? { createdByName: str(row.created_by_name) } : {}),
+    createdAt: iso(row.created_at),
+    updatedAt: iso(row.updated_at),
+  };
+}
+
+function mapCrmActivityRow(row: Record<string, unknown>): CrmActivity {
+  return {
+    id: str(row.id),
+    companyId: str(row.company_id) || undefined,
+    leadId: row.lead_id ? str(row.lead_id) : null,
+    customerId: row.customer_id ? str(row.customer_id) : null,
+    activityType: (str(row.activity_type, 'NOTE') as CrmActivityType),
+    summary: str(row.summary),
+    ...(row.outcome ? { outcome: str(row.outcome) } : {}),
+    ...(row.follow_up_date ? { followUpDate: str(row.follow_up_date) } : {}),
+    completed: row.completed === true,
+    ...(row.completed_at ? { completedAt: iso(row.completed_at) } : {}),
+    createdBy: row.created_by ? str(row.created_by) : null,
+    ...(row.created_by_name ? { createdByName: str(row.created_by_name) } : {}),
+    createdAt: iso(row.created_at),
+    updatedAt: iso(row.updated_at),
+  };
+}
+
 // ============================================================================
 // Domain Model -> PostgreSQL Snake-Case Row Serializers
 // ============================================================================
@@ -1544,6 +1608,21 @@ const CAMEL_TO_SNAKE_FIELD: Record<string, string> = {
   primarySupplierId: 'primary_supplier_id',
   leadTimeDays: 'lead_time_days',
   stockPolicy: 'stock_policy',
+  leadCode: 'lead_code',
+  estimatedValueIdr: 'estimated_value_idr',
+  probabilityPercent: 'probability_percent',
+  expectedCloseDate: 'expected_close_date',
+  nextFollowUpDate: 'next_follow_up_date',
+  ownerId: 'owner_id',
+  ownerName: 'owner_name',
+  convertedQuotationId: 'converted_quotation_id',
+  convertedQuotationNumber: 'converted_quotation_number',
+  lostReason: 'lost_reason',
+  externalRefCode: 'external_ref_code',
+  leadId: 'lead_id',
+  activityType: 'activity_type',
+  followUpDate: 'follow_up_date',
+  completedAt: 'completed_at',
 };
 
 const NULLABLE_UUID_COLUMNS = new Set([
@@ -1576,6 +1655,9 @@ const NULLABLE_UUID_COLUMNS = new Set([
   'reference_order_id',
   'counterparty_id',
   'reference_id',
+  'owner_id',
+  'lead_id',
+  'converted_quotation_id',
 ]);
 
 export const TABLE_ALLOWED_COLUMNS: Record<ErpTableName, ReadonlySet<string>> = {
@@ -1725,6 +1807,18 @@ export const TABLE_ALLOWED_COLUMNS: Record<ErpTableName, ReadonlySet<string>> = 
     'name', 'sku', 'description', 'description_html', 'highlights', 'unit_label',
     'price_display', 'image_url', 'gallery_images', 'variants', 'is_featured',
     'published', 'sort_order', 'created_by', 'created_at', 'updated_at',
+  ]),
+  crm_leads: new Set([
+    'id', 'company_id', 'lead_code', 'company_name', 'contact_name', 'phone', 'email',
+    'source', 'stage', 'estimated_value_idr', 'probability_percent', 'expected_close_date',
+    'next_follow_up_date', 'owner_id', 'owner_name', 'customer_id', 'converted_quotation_id',
+    'converted_quotation_number', 'converted_so_id', 'converted_so_number', 'lost_reason',
+    'external_ref_code', 'items', 'notes', 'created_by', 'created_by_name', 'created_at', 'updated_at',
+  ]),
+  crm_activities: new Set([
+    'id', 'company_id', 'lead_id', 'customer_id', 'activity_type', 'summary', 'outcome',
+    'follow_up_date', 'completed', 'completed_at', 'created_by', 'created_by_name',
+    'created_at', 'updated_at',
   ]),
 };
 
@@ -1909,6 +2003,8 @@ export async function fetchAllErpData(
     notifsRes,
     catalogCatsRes,
     catalogItemsRes,
+    crmLeadsRes,
+    crmActivitiesRes,
     sapPeriodsRes,
     glDetRes,
     grpoRes,
@@ -1944,6 +2040,8 @@ export async function fetchAllErpData(
     supabase.from('notifications').select('*').eq('company_id', companyId).order('created_at', { ascending: false }).limit(200),
     supabase.from('catalog_categories').select('*').eq('company_id', companyId).order('sort_order', { ascending: true }),
     supabase.from('catalog_items').select('*').eq('company_id', companyId).order('sort_order', { ascending: true }).limit(txLimit * 2),
+    supabase.from('crm_leads').select('*').eq('company_id', companyId).order('created_at', { ascending: false }).limit(txLimit),
+    supabase.from('crm_activities').select('*').eq('company_id', companyId).order('created_at', { ascending: false }).limit(txLimit * 2),
     supabase.from('accounting_periods').select('*').eq('company_id', companyId).order('start_date', { ascending: false }),
     supabase.from('gl_account_determinations').select('*').eq('company_id', companyId).maybeSingle(),
     supabase.from('goods_receipts').select('*').eq('company_id', companyId).order('created_at', { ascending: false }).limit(txLimit),
@@ -1981,6 +2079,12 @@ export async function fetchAllErpData(
   }
   if (catalogItemsRes.error && !isTableMissingError(catalogItemsRes.error)) {
     throwIfError(catalogItemsRes.error, 'catalog_items');
+  }
+  if (crmLeadsRes.error && !isTableMissingError(crmLeadsRes.error)) {
+    throwIfError(crmLeadsRes.error, 'crm_leads');
+  }
+  if (crmActivitiesRes.error && !isTableMissingError(crmActivitiesRes.error)) {
+    throwIfError(crmActivitiesRes.error, 'crm_activities');
   }
   if (sapPeriodsRes.error && !isTableMissingError(sapPeriodsRes.error)) {
     throwIfError(sapPeriodsRes.error, 'accounting_periods');
@@ -2132,6 +2236,8 @@ export async function fetchAllErpData(
     products: (productsRes.data || []).map((r) => mapProductRow(r as Record<string, unknown>)),
     catalogCategories: (catalogCatsRes.data || []).map((r) => mapCatalogCategoryRow(r as Record<string, unknown>)),
     catalogItems: (catalogItemsRes.data || []).map((r) => mapCatalogItemRow(r as Record<string, unknown>)),
+    crmLeads: crmLeadsRes.error ? [] : (crmLeadsRes.data || []).map((r) => mapCrmLeadRow(r as Record<string, unknown>)),
+    crmActivities: crmActivitiesRes.error ? [] : (crmActivitiesRes.data || []).map((r) => mapCrmActivityRow(r as Record<string, unknown>)),
     purchaseOrders: (posRes.data || []).map((r) => mapPoRow(r as Record<string, unknown>, logsByPo)),
     salesQuotations: (quotationsRes.data || []).map((r) => mapQuotationRow(r as Record<string, unknown>)),
     salesOrders: (sosRes.data || []).map((r) => mapSoRow(r as Record<string, unknown>)),
@@ -2455,6 +2561,28 @@ export async function refreshErpTables(
       })()
     );
   }
+  if (tableSet.has('crm_leads')) {
+    tasks.push(
+      (async () => {
+        const res = await supabase.from('crm_leads').select('*').eq('company_id', companyId).order('created_at', { ascending: false });
+        if (res.error && !isTableMissingError(res.error)) throwIfError(res.error, 'crm_leads');
+        if (!res.error) {
+          partial.crmLeads = (res.data || []).map((r) => mapCrmLeadRow(r as Record<string, unknown>));
+        }
+      })()
+    );
+  }
+  if (tableSet.has('crm_activities')) {
+    tasks.push(
+      (async () => {
+        const res = await supabase.from('crm_activities').select('*').eq('company_id', companyId).order('created_at', { ascending: false });
+        if (res.error && !isTableMissingError(res.error)) throwIfError(res.error, 'crm_activities');
+        if (!res.error) {
+          partial.crmActivities = (res.data || []).map((r) => mapCrmActivityRow(r as Record<string, unknown>));
+        }
+      })()
+    );
+  }
 
   await Promise.all(tasks);
   return partial;
@@ -2602,7 +2730,7 @@ export function subscribeErpCollections(
   };
 }
 
-function isTableMissingError(error: { code?: string; message: string } | null): boolean {
+export function isTableMissingError(error: { code?: string; message: string } | null): boolean {
   if (!error) return false;
   return (
     error.code === '42P01' ||
@@ -3582,6 +3710,8 @@ export async function resetTotalDatabaseInSupabase(
   }
 
   const tablesToClear: ErpTableName[] = [
+    'crm_activities',
+    'crm_leads',
     'catalog_items',
     'catalog_categories',
     'purchase_order_logs',
@@ -3610,7 +3740,13 @@ export async function resetTotalDatabaseInSupabase(
 
   for (const tbl of tablesToClear) {
     const { error } = await supabase.from(tbl).delete().eq('company_id', companyId);
-    if ((tbl === 'catalog_items' || tbl === 'catalog_categories') && isTableMissingError(error)) {
+    if (
+      (tbl === 'catalog_items' ||
+        tbl === 'catalog_categories' ||
+        tbl === 'crm_leads' ||
+        tbl === 'crm_activities') &&
+      isTableMissingError(error)
+    ) {
       continue;
     }
     throwIfError(error, `${tbl}.reset`);
@@ -3736,6 +3872,12 @@ export async function seedInitialDataToSupabase(
     await upsertBatch('catalog_items', seed.catalogItems as unknown as Array<Record<string, unknown>>);
   } catch (err) {
     console.warn('[Seed catalog warning]', err);
+  }
+  try {
+    await upsertBatch('crm_leads', (seed.crmLeads || []) as unknown as Array<Record<string, unknown>>);
+    await upsertBatch('crm_activities', (seed.crmActivities || []) as unknown as Array<Record<string, unknown>>);
+  } catch (err) {
+    console.warn('[Seed CRM warning]', err);
   }
   try {
     for (const rule of seed.approvalRules) {
@@ -4477,6 +4619,102 @@ export async function createMrpDraftPurchaseOrdersRpc(params: {
     createdPoNumbers: [],
   };
 }
+
+export const PREVIEW_PUBLIC_RFQ_QUEUE_KEY = 'domestiq_preview_public_rfq_leads_v1';
+
+export interface PublicRfqLeadPayload {
+  companyId?: string;
+  refCode: string;
+  companyName: string;
+  contactName: string;
+  phone: string;
+  email: string;
+  notes?: string;
+  items: CrmLeadItem[];
+}
+
+function enqueuePreviewPublicRfqLead(payload: PublicRfqLeadPayload): CrmLead {
+  const now = new Date().toISOString();
+  const lead: CrmLead = {
+    id: makeUuid(),
+    companyId: payload.companyId,
+    leadCode: payload.refCode || `CRM-${now.slice(0, 4)}-${String(Date.now()).slice(-4)}`,
+    companyName: payload.companyName,
+    contactName: payload.contactName,
+    phone: payload.phone,
+    email: payload.email,
+    source: 'CATALOG_RFQ',
+    stage: 'NEW',
+    estimatedValueIdr: 0,
+    probabilityPercent: 15,
+    nextFollowUpDate: now.slice(0, 10),
+    externalRefCode: payload.refCode,
+    items: payload.items,
+    notes: payload.notes || '',
+    createdByName: 'E-Katalog Publik',
+    createdAt: now,
+    updatedAt: now,
+  };
+  try {
+    const raw = window.localStorage?.getItem(PREVIEW_PUBLIC_RFQ_QUEUE_KEY);
+    const list: CrmLead[] = raw ? JSON.parse(raw) : [];
+    window.localStorage?.setItem(
+      PREVIEW_PUBLIC_RFQ_QUEUE_KEY,
+      JSON.stringify([lead, ...(Array.isArray(list) ? list : [])].slice(0, 50))
+    );
+  } catch {
+    // ignore storage errors
+  }
+  return lead;
+}
+
+export function loadPreviewPublicRfqLeads(): CrmLead[] {
+  try {
+    const raw = window.localStorage?.getItem(PREVIEW_PUBLIC_RFQ_QUEUE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as CrmLead[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function submitPublicCatalogRfqLead(
+  payload: PublicRfqLeadPayload,
+  options?: { previewOnly?: boolean }
+): Promise<{ savedRemote: boolean; leadCode?: string }> {
+  if (options?.previewOnly) {
+    const localLead = enqueuePreviewPublicRfqLead(payload);
+    emitErpTableMutation(['crm_leads']);
+    return { savedRemote: false, leadCode: localLead.leadCode };
+  }
+
+  try {
+    const rpcRes = await supabase.rpc('submit_public_catalog_rfq_lead', {
+      p_company_id: toNullableUuid(payload.companyId),
+      p_ref_code: payload.refCode,
+      p_company_name: payload.companyName,
+      p_contact_name: payload.contactName,
+      p_phone: payload.phone,
+      p_email: payload.email,
+      p_notes: payload.notes || '',
+      p_items: payload.items,
+    });
+    if (!rpcRes.error && rpcRes.data && typeof rpcRes.data === 'object') {
+      const resObj = rpcRes.data as Record<string, unknown>;
+      if (resObj.ok === true) {
+        return { savedRemote: true, leadCode: str(resObj.leadCode) || undefined };
+      }
+    }
+  } catch {
+    // Non-blocking fallback so public buyer WA/Email RFQ always works cleanly
+  }
+
+  const localLead = enqueuePreviewPublicRfqLead(payload);
+  emitErpTableMutation(['crm_leads']);
+  return { savedRemote: false, leadCode: localLead.leadCode };
+}
+
 
 
 

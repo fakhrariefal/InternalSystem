@@ -30,6 +30,7 @@ import {
   deleteSupabaseMixedEntries,
   enrichFieldAuditLogInSupabase,
   ensureAuthenticatedUserProfile,
+  loadPreviewPublicRfqLeads,
   makeUuid,
   markSeedCompletedInSupabase,
   requestPasswordReset,
@@ -38,6 +39,7 @@ import {
   type LogicalCollectionKey,
 } from '../services/supabaseService';
 import type { AuthMode, DomainControllerDeps } from './domains/controllerTypes';
+import { useCrmController } from './domains/useCrmController';
 import { useFinanceController } from './domains/useFinanceController';
 import { useInventoryController } from './domains/useInventoryController';
 import { useMasterDataController } from './domains/useMasterDataController';
@@ -62,6 +64,7 @@ export function useErpController() {
         saved &&
         [
           'dashboard',
+          'crm',
           'master',
           'catalog',
           'purchasing',
@@ -193,14 +196,29 @@ export function useErpController() {
         window.localStorage?.getItem('domestiq_preview_catalog_customized') === '1'
           ? loadPublicCatalogCache()
           : null;
+      const queuedRfqs = loadPreviewPublicRfqLeads();
+      const baseLeads = seed.crmLeads || [];
+      const mergedLeads =
+        queuedRfqs.length > 0
+          ? [
+              ...queuedRfqs.filter(
+                (q) => !baseLeads.some((b) => b.externalRefCode && b.externalRefCode === q.externalRefCode)
+              ),
+              ...baseLeads,
+            ]
+          : baseLeads;
       setState(
         cachedPublic
           ? {
               ...seed,
               catalogCategories: cachedPublic.categories,
               catalogItems: cachedPublic.items,
+              crmLeads: mergedLeads,
             }
-          : seed
+          : {
+              ...seed,
+              crmLeads: mergedLeads,
+            }
       );
       setCurrentUser(seed.users[0]);
       setAuthMode('preview');
@@ -864,6 +882,7 @@ export function useErpController() {
     ]
   );
 
+  const crmCtrl = useCrmController(deps);
   const masterDataCtrl = useMasterDataController(deps);
   const procurementCtrl = useProcurementController(deps);
   const inventoryCtrl = useInventoryController(deps);
@@ -889,6 +908,7 @@ export function useErpController() {
     enterPreviewMode,
     switchPreviewRole,
     logout,
+    ...crmCtrl,
     ...masterDataCtrl,
     ...procurementCtrl,
     ...inventoryCtrl,

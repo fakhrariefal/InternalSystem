@@ -20,6 +20,9 @@ import { canAccessModule } from './models/rbac';
 const DashboardView = React.lazy(() =>
   import('./views/DashboardView').then((m) => ({ default: m.DashboardView }))
 );
+const CrmView = React.lazy(() =>
+  import('./views/CrmView').then((m) => ({ default: m.CrmView }))
+);
 const MasterDataView = React.lazy(() =>
   import('./views/MasterDataView').then((m) => ({ default: m.MasterDataView }))
 );
@@ -134,6 +137,34 @@ function AuthenticatedErpApp({
             updatedAt: new Date().toISOString(),
           }}
           onExitPreview={() => setInternalPublicPreview(false)}
+          onRfqCaptured={(record) => {
+            erp.capturePreviewRfqLead({
+              refCode: record.refCode,
+              companyName: record.companyName,
+              contactName: record.name,
+              phone: record.whatsapp,
+              email: record.email,
+              notes: record.notes,
+              items: [
+                ...record.items.map((it) => ({
+                  id: it.id,
+                  sku: it.sku,
+                  name: it.name,
+                  brand: it.brand,
+                  unitLabel: it.unitLabel,
+                  qty: it.qty,
+                  variantLabel: it.variantLabel,
+                })),
+                ...record.customItems.map((c) => ({
+                  id: c.id,
+                  name: c.name,
+                  unitLabel: c.unitLabel,
+                  qty: c.qty,
+                  isCustom: true,
+                })),
+              ],
+            });
+          }}
         />
       </Suspense>
     );
@@ -155,6 +186,7 @@ function AuthenticatedErpApp({
       >
         <Suspense fallback={<ModuleSkeletonLoader />}>
           {effectiveModule === 'dashboard' && <DashboardView erp={erp} />}
+          {effectiveModule === 'crm' && <CrmView erp={erp} />}
           {effectiveModule === 'master' && <MasterDataView erp={erp} />}
           {effectiveModule === 'catalog' && (
             <CatalogView

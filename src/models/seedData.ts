@@ -1,4 +1,5 @@
 import { createInitialCatalogSeed } from './catalogSeedData';
+import { createInitialCrmSeed } from './crmSeedData';
 import {
   getDefaultPurchaseOrderTerms,
   getDefaultQuotationOpeningText,
@@ -3191,6 +3192,7 @@ function getSeedProductThumbnail(sku: string, cat: string): string {
   ];
 
   const { catalogCategories, catalogItems } = createInitialCatalogSeed(now);
+  const { crmLeads, crmActivities } = createInitialCrmSeed();
 
   return {
     users,
@@ -3202,6 +3204,8 @@ function getSeedProductThumbnail(sku: string, cat: string): string {
     products,
     catalogCategories,
     catalogItems,
+    crmLeads,
+    crmActivities,
     purchaseOrders,
     salesOrders,
     salesQuotations,
@@ -3239,6 +3243,8 @@ export function createEmptyErpState(): ErpState {
     products: [],
     catalogCategories: [],
     catalogItems: [],
+    crmLeads: [],
+    crmActivities: [],
     purchaseOrders: [],
     salesOrders: [],
     salesQuotations: [],

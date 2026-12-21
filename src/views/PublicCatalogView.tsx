@@ -62,8 +62,11 @@ import {
   type PublicCatalogSnapshot,
 } from '../models/catalogModel';
 import type { PdfHeaderStyle } from '../models/pdfHelpers';
-import type { CatalogItem } from '../models/types';
-import { fetchPublicCatalogSnapshot } from '../services/supabaseService';
+import type { CatalogItem, CrmLeadItem } from '../models/types';
+import {
+  fetchPublicCatalogSnapshot,
+  submitPublicCatalogRfqLead,
+} from '../services/supabaseService';
 import {
   exportCatalogBrochurePdf,
   type CatalogPdfLayoutMode,
@@ -73,6 +76,7 @@ interface PublicCatalogViewProps {
   initialSnapshot?: PublicCatalogSnapshot | null;
   isInternalPreview?: boolean;
   onExitPreview?: () => void;
+  onRfqCaptured?: (record: QuoteSubmissionRecord, leadCode?: string) => void;
 }
 
 const PILLAR_ICONS = [PackageCheck, ShieldCheck, Truck] as const;
@@ -84,6 +88,7 @@ export function PublicCatalogView({
   initialSnapshot = null,
   isInternalPreview = false,
   onExitPreview,
+  onRfqCaptured,
 }: PublicCatalogViewProps) {
   const [snapshot, setSnapshot] = useState<PublicCatalogSnapshot | null>(initialSnapshot);
   const [loading, setLoading] = useState(!initialSnapshot);
@@ -615,8 +620,48 @@ export function PublicCatalogView({
       customItems: [...customItems],
     };
     setSubmittedQuote(record);
+
+    const crmItems: CrmLeadItem[] = [
+      ...selectedRows.map(({ item, entry }) => ({
+        id: item.id,
+        productId: item.sourceProductId,
+        sku: item.sku,
+        name: item.name,
+        brand: item.brand,
+        unitLabel: item.unitLabel,
+        qty: entry.qty,
+        variantLabel: entry.variantLabel,
+      })),
+      ...customItems.map((c) => ({
+        id: c.id,
+        name: c.name,
+        unitLabel: c.unitLabel,
+        qty: c.qty,
+        isCustom: true,
+      })),
+    ];
+
+    void submitPublicCatalogRfqLead(
+      {
+        companyId:
+          snapshot?.company.id && snapshot.company.id !== 'company'
+            ? snapshot.company.id
+            : undefined,
+        refCode: record.refCode,
+        companyName: cleanCompany,
+        contactName: cleanName,
+        phone: cleanWhatsapp,
+        email: cleanEmail,
+        notes: cleanNotes,
+        items: crmItems,
+      },
+      { previewOnly: isInternalPreview }
+    ).then((res) => {
+      onRfqCaptured?.(record, res.leadCode);
+    });
+
     toast.success(
-      `Permintaan penawaran (${record.items.length + record.customItems.length} barang) berhasil disiapkan.`
+      `Permintaan penawaran (${record.items.length + record.customItems.length} barang) berhasil disiapkan & diteruskan ke Inbox CRM.`
     );
   };
 

@@ -9,6 +9,8 @@ import type {
   CatalogItem,
   Category,
   ChartAccount,
+  CrmActivity,
+  CrmLead,
   Customer,
   DeliveryOrder,
   ErpState,
@@ -101,6 +103,8 @@ export function remapSeedStateForCompany(
   for (const p of seed.products) registerId('product', p.id);
   for (const cc of seed.catalogCategories || []) registerId('catalog_category', cc.id);
   for (const ci of seed.catalogItems || []) registerId('catalog_item', ci.id);
+  for (const lead of seed.crmLeads || []) registerId('crm_lead', lead.id);
+  for (const act of seed.crmActivities || []) registerId('crm_activity', act.id);
   for (const a of seed.chartOfAccounts) registerId('coa', a.id);
   for (const q of seed.salesQuotations) registerId('quotation', q.id);
   for (const po of seed.purchaseOrders) {
@@ -451,6 +455,28 @@ export function remapSeedStateForCompany(
     };
   });
 
+  const crmLeads: CrmLead[] = (seed.crmLeads || []).map((lead) => ({
+    ...lead,
+    id: idMap.get(lead.id)!,
+    ownerId: safeActorId,
+    customerId: resolveOptionalId(lead.customerId) || null,
+    convertedQuotationId: resolveOptionalId(lead.convertedQuotationId) || null,
+    convertedSoId: resolveOptionalId(lead.convertedSoId) || null,
+    items: (lead.items || []).map((item) => ({
+      ...item,
+      productId: resolveOptionalId(item.productId) || item.productId,
+    })),
+    createdBy: safeActorId,
+  }));
+
+  const crmActivities: CrmActivity[] = (seed.crmActivities || []).map((act) => ({
+    ...act,
+    id: idMap.get(act.id)!,
+    leadId: resolveOptionalId(act.leadId) || null,
+    customerId: resolveOptionalId(act.customerId) || null,
+    createdBy: safeActorId,
+  }));
+
   return {
     ...seed,
     warehouses,
@@ -461,6 +487,8 @@ export function remapSeedStateForCompany(
     products,
     catalogCategories,
     catalogItems,
+    crmLeads,
+    crmActivities,
     chartOfAccounts,
     salesQuotations,
     purchaseOrders,

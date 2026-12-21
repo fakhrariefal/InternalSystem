@@ -11,6 +11,7 @@ import {
   ClipboardList,
   Database,
   Globe,
+  Handshake,
   LayoutDashboard,
   LayoutGrid,
   LogOut,
@@ -65,6 +66,7 @@ interface AppShellProps {
 
 const MODULE_ICONS: Record<AppModule, React.ComponentType<{ className?: string }>> = {
   dashboard: LayoutDashboard,
+  crm: Handshake,
   master: Database,
   catalog: BookOpen,
   purchasing: ShoppingCart,

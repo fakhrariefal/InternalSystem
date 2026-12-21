@@ -21,6 +21,7 @@ export type PermissionAction =
   | 'period:close'
   | 'budget:write'
   | 'catalog:write'
+  | 'crm:write'
   | 'reports:export'
   | 'system:settings'
   | 'approval:review'
@@ -101,6 +102,7 @@ const ROLE_PERMISSIONS: Record<UserRole, Set<PermissionAction>> = {
     'period:close',
     'budget:write',
     'catalog:write',
+    'crm:write',
     'reports:export',
     'system:settings',
     'approval:review',
@@ -122,6 +124,7 @@ const ROLE_PERMISSIONS: Record<UserRole, Set<PermissionAction>> = {
     'period:close',
     'budget:write',
     'catalog:write',
+    'crm:write',
     'reports:export',
     'system:settings',
     'approval:review',
@@ -154,6 +157,7 @@ const ROLE_PERMISSIONS: Record<UserRole, Set<PermissionAction>> = {
     'quotation:write',
     'return:write',
     'catalog:write',
+    'crm:write',
     'reports:export',
     'audit:view',
   ]),
@@ -174,6 +178,7 @@ const OPERATIONAL_ROLES: UserRole[] = ALL_ROLES.filter((r) => r !== 'Angel Inves
 
 export const MODULE_ACCESS: Record<AppModule, UserRole[]> = {
   dashboard: ALL_ROLES,
+  crm: OPERATIONAL_ROLES,
   master: OPERATIONAL_ROLES,
   catalog: OPERATIONAL_ROLES,
   purchasing: OPERATIONAL_ROLES,

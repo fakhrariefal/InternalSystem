@@ -22,7 +22,7 @@ export const NAV_GROUPS: NavGroupDefinition[] = [
     id: 'operations',
     labelId: 'Operasional & Rantai Pasok',
     labelEn: 'Operations & Supply Chain',
-    modules: ['sales', 'purchasing', 'mrp', 'inventory'],
+    modules: ['crm', 'sales', 'purchasing', 'mrp', 'inventory'],
   },
   {
     id: 'catalog_master',
@@ -39,6 +39,7 @@ export const NAV_GROUPS: NavGroupDefinition[] = [
 ];
 
 export type QuickCreateKind =
+  | 'create_lead'
   | 'create_po'
   | 'create_so'
   | 'create_quotation'
@@ -56,6 +57,17 @@ export interface QuickCreateActionItem {
 
 export function getQuickCreateActions(role: UserRole | string | undefined): QuickCreateActionItem[] {
   const actions: QuickCreateActionItem[] = [];
+
+  if (canAccessModule(role, 'crm') && hasPermission(role, 'crm:write')) {
+    actions.push({
+      kind: 'create_lead',
+      targetModule: 'crm',
+      labelId: 'Tambah Prospek / Deal',
+      labelEn: 'New Lead / Deal',
+      descriptionId: 'Catat peluang penjualan baru ke pipeline CRM',
+      descriptionEn: 'Add a new sales opportunity to CRM pipeline',
+    });
+  }
 
   if (canAccessModule(role, 'sales') && hasPermission(role, 'so:create')) {
     actions.push({
@@ -121,7 +133,7 @@ export function getMobilePrimaryTabsForRole(role: UserRole | string | undefined)
       candidates = ['dashboard', 'purchasing', 'inventory', 'mrp'];
       break;
     case 'Sales':
-      candidates = ['dashboard', 'sales', 'catalog', 'inventory'];
+      candidates = ['dashboard', 'crm', 'sales', 'catalog'];
       break;
     case 'Finance':
       candidates = ['dashboard', 'accounting', 'reports', 'purchasing'];
@@ -148,10 +160,32 @@ export interface ModuleBadgeInfo {
 }
 
 export function getModuleBadges(
-  state: Pick<ErpState, 'purchaseOrders' | 'salesOrders' | 'products' | 'approvalRequests'>,
+  state: Pick<
+    ErpState,
+    'purchaseOrders' | 'salesOrders' | 'products' | 'approvalRequests' | 'crmLeads' | 'crmActivities'
+  >,
   role: UserRole | string | undefined
 ): Partial<Record<AppModule, ModuleBadgeInfo>> {
   const badges: Partial<Record<AppModule, ModuleBadgeInfo>> = {};
+
+  if (canAccessModule(role, 'crm')) {
+    const todayKey = new Date().toISOString().slice(0, 10);
+    const newRfqCount = (state.crmLeads || []).filter(
+      (lead) => lead.source === 'CATALOG_RFQ' && lead.stage === 'NEW'
+    ).length;
+    const dueFollowUpCount = (state.crmActivities || []).filter(
+      (act) => !act.completed && act.followUpDate && act.followUpDate.slice(0, 10) <= todayKey
+    ).length;
+    const totalAttention = newRfqCount + dueFollowUpCount;
+    if (totalAttention > 0) {
+      badges.crm = {
+        count: totalAttention,
+        tone: dueFollowUpCount > 0 ? 'warning' : 'info',
+        tooltipId: `${newRfqCount} RFQ baru & ${dueFollowUpCount} follow-up jatuh tempo`,
+        tooltipEn: `${newRfqCount} new RFQs & ${dueFollowUpCount} due follow-ups`,
+      };
+    }
+  }
 
   if (canAccessModule(role, 'purchasing')) {
     const pendingPoCount = state.purchaseOrders.filter((po) => po.status === 'Submitted').length;
@@ -236,6 +270,13 @@ const SUB_TAB_LABELS: Partial<Record<AppModule, Record<string, { id: string; en:
     opname: { id: 'Stock Opname', en: 'Stock Opname' },
     batches: { id: 'Serial, Batch & Expired', en: 'Serial, Batch & Expiry' },
     movements: { id: 'Riwayat Mutasi', en: 'Movements' },
+  },
+  crm: {
+    pipeline: { id: 'Pipeline & Deal', en: 'Pipeline & Deals' },
+    inbox: { id: 'RFQ Inbox', en: 'RFQ Inbox' },
+    followups: { id: 'Jadwal Follow-Up', en: 'Follow-Up Queue' },
+    customers: { id: 'Customer 360°', en: 'Customer 360°' },
+    analytics: { id: 'Analitik Win/Loss', en: 'Win/Loss Analytics' },
   },
   sales: {
     orders: { id: 'Daftar SO', en: 'Sales Orders' },

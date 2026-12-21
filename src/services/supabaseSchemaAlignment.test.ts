@@ -34,13 +34,13 @@ function parseSchemaTables(sql: string): Record<string, string[]> {
   return tables;
 }
 
-test('TABLE_ALLOWED_COLUMNS matches all 26 ERP tables and every SQL column in supabase/schema.sql', () => {
+test('TABLE_ALLOWED_COLUMNS matches all 28 ERP tables and every SQL column in supabase/schema.sql', () => {
   const schemaPath = path.resolve(process.cwd(), 'supabase/schema.sql');
   const sql = fs.readFileSync(schemaPath, 'utf8');
   const parsedTables = parseSchemaTables(sql);
 
   const erpTables = Object.keys(TABLE_ALLOWED_COLUMNS) as ErpTableName[];
-  assert.equal(erpTables.length, 26, 'Expected 26 tables in TABLE_ALLOWED_COLUMNS');
+  assert.equal(erpTables.length, 28, 'Expected 28 tables in TABLE_ALLOWED_COLUMNS');
 
   for (const table of erpTables) {
     const sqlCols = parsedTables[table];
@@ -324,6 +324,56 @@ test('serializePayload maps Master Product and E-Catalog hierarchy, brand, rich 
     companyId
   );
   assert.equal(Array.isArray(compRow.catalog_brands), true);
+});
+
+test('serializePayload maps crm_leads and crm_activities fields accurately', () => {
+  const companyId = '11111111-1111-4111-8111-111111111111';
+  const leadId = '22222222-2222-4222-8222-222222222222';
+
+  const leadRow = serializePayload(
+    'crm_leads',
+    {
+      id: leadId,
+      leadCode: 'CRM-2026-0099',
+      companyName: 'PT Prospek Jaya',
+      contactName: 'Fajar',
+      source: 'CATALOG_RFQ',
+      stage: 'NEW',
+      estimatedValueIdr: 55000000,
+      probabilityPercent: 15,
+      nextFollowUpDate: '2026-12-22',
+      ownerId: '',
+      ownerName: 'Rina',
+      customerId: '',
+      externalRefCode: 'RFQ-20261220-001',
+      items: [{ id: 'i1', name: 'Helm Safety', qty: 10 }],
+    },
+    companyId
+  );
+  assert.equal(leadRow.company_id, companyId);
+  assert.equal(leadRow.lead_code, 'CRM-2026-0099');
+  assert.equal(leadRow.estimated_value_idr, 55000000);
+  assert.equal(leadRow.owner_id, null);
+  assert.equal(leadRow.customer_id, null);
+  assert.equal(leadRow.external_ref_code, 'RFQ-20261220-001');
+
+  const actRow = serializePayload(
+    'crm_activities',
+    {
+      id: '33333333-3333-4333-8333-333333333333',
+      leadId,
+      customerId: '',
+      activityType: 'WHATSAPP',
+      summary: 'Kirim katalog PDF',
+      followUpDate: '2026-12-23',
+      completed: false,
+    },
+    companyId
+  );
+  assert.equal(actRow.lead_id, leadId);
+  assert.equal(actRow.customer_id, null);
+  assert.equal(actRow.activity_type, 'WHATSAPP');
+  assert.equal(actRow.follow_up_date, '2026-12-23');
 });
 
 

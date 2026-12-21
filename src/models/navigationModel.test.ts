@@ -9,10 +9,10 @@ import {
   NAV_GROUPS,
 } from './navigationModel';
 
-test('NAV_GROUPS covers all 10 ERP modules uniquely in logical work sections', () => {
+test('NAV_GROUPS covers all 11 ERP modules uniquely in logical work sections', () => {
   const allModules = NAV_GROUPS.flatMap((g) => g.modules);
-  assert.equal(allModules.length, 10);
-  assert.equal(new Set(allModules).size, 10);
+  assert.equal(allModules.length, 11);
+  assert.equal(new Set(allModules).size, 11);
   assert.deepEqual(
     NAV_GROUPS.map((g) => g.id),
     ['overview', 'operations', 'catalog_master', 'finance_governance']
@@ -44,6 +44,7 @@ test('getMobilePrimaryTabsForRole adapts bottom bar tabs to operational roles', 
 test('getQuickCreateActions filters actions by RBAC permissions', () => {
   const directorKinds = getQuickCreateActions('Direktur').map((a) => a.kind);
   assert.deepEqual(directorKinds, [
+    'create_lead',
     'create_so',
     'create_quotation',
     'create_po',

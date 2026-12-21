@@ -95,6 +95,7 @@ export type LandedCostCreditAccountType = 'AP' | 'CASH_BANK' | 'GRNI';
 
 export type AppModule =
   | 'dashboard'
+  | 'crm'
   | 'master'
   | 'catalog'
   | 'purchasing'
@@ -1262,6 +1263,86 @@ export interface ApprovalRequest {
   updatedAt: string;
 }
 
+export type CrmLeadStage =
+  | 'NEW'
+  | 'QUALIFIED'
+  | 'PROPOSAL'
+  | 'NEGOTIATION'
+  | 'WON'
+  | 'LOST';
+
+export type CrmLeadSource =
+  | 'CATALOG_RFQ'
+  | 'WHATSAPP'
+  | 'EMAIL'
+  | 'REFERRAL'
+  | 'OUTBOUND'
+  | 'WEBSITE'
+  | 'OTHER';
+
+export type CrmActivityType = 'NOTE' | 'CALL' | 'WHATSAPP' | 'EMAIL' | 'MEETING' | 'STAGE_CHANGE';
+
+export interface CrmLeadItem {
+  id: string;
+  productId?: string;
+  sku?: string;
+  name: string;
+  brand?: string;
+  unitLabel?: string;
+  qty: number;
+  estimatedUnitPrice?: number;
+  variantLabel?: string;
+  isCustom?: boolean;
+}
+
+export interface CrmLead {
+  id: string;
+  companyId?: string;
+  leadCode: string;
+  companyName: string;
+  contactName: string;
+  phone?: string;
+  email?: string;
+  source: CrmLeadSource;
+  stage: CrmLeadStage;
+  estimatedValueIdr: number;
+  probabilityPercent: number;
+  expectedCloseDate?: string;
+  nextFollowUpDate?: string;
+  ownerId?: string | null;
+  ownerName?: string;
+  customerId?: string | null;
+  convertedQuotationId?: string | null;
+  convertedQuotationNumber?: string;
+  convertedSoId?: string | null;
+  convertedSoNumber?: string;
+  lostReason?: string;
+  externalRefCode?: string;
+  items: CrmLeadItem[];
+  notes?: string;
+  createdBy?: string | null;
+  createdByName?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CrmActivity {
+  id: string;
+  companyId?: string;
+  leadId?: string | null;
+  customerId?: string | null;
+  activityType: CrmActivityType;
+  summary: string;
+  outcome?: string;
+  followUpDate?: string;
+  completed: boolean;
+  completedAt?: string;
+  createdBy?: string | null;
+  createdByName?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface ErpState {
   users: UserProfile[];
   suppliers: Supplier[];
@@ -1272,6 +1353,8 @@ export interface ErpState {
   products: Product[];
   catalogCategories: CatalogCategory[];
   catalogItems: CatalogItem[];
+  crmLeads?: CrmLead[];
+  crmActivities?: CrmActivity[];
   purchaseOrders: PurchaseOrder[];
   salesOrders: SalesOrder[];
   salesQuotations: SalesQuotation[];

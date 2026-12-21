@@ -1469,5 +1469,107 @@ $$;
 REVOKE ALL ON FUNCTION public.get_public_catalog(UUID) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.get_public_catalog(UUID) TO anon, authenticated;
 
+-- ============================================================================
+-- CRM PIPELINE, FOLLOW-UP ACTIVITIES & PUBLIC E-CATALOG RFQ INBOX
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS public.crm_leads (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  company_id UUID NOT NULL REFERENCES public.companies(id) ON DELETE CASCADE,
+  lead_code TEXT NOT NULL,
+  company_name TEXT NOT NULL,
+  contact_name TEXT NOT NULL,
+  phone TEXT DEFAULT '',
+  email TEXT DEFAULT '',
+  source TEXT NOT NULL DEFAULT 'WHATSAPP',
+  stage TEXT NOT NULL DEFAULT 'NEW',
+  estimated_value_idr NUMERIC(18, 2) NOT NULL DEFAULT 0,
+  probability_percent NUMERIC(5, 2) NOT NULL DEFAULT 15,
+  expected_close_date TEXT DEFAULT '',
+  next_follow_up_date TEXT DEFAULT '',
+  owner_id UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+  owner_name TEXT DEFAULT '',
+  customer_id UUID REFERENCES public.customers(id) ON DELETE SET NULL,
+  converted_quotation_id UUID REFERENCES public.sales_quotations(id) ON DELETE SET NULL,
+  converted_quotation_number TEXT DEFAULT '',
+  converted_so_id UUID REFERENCES public.sales_orders(id) ON DELETE SET NULL,
+  converted_so_number TEXT DEFAULT '',
+  lost_reason TEXT DEFAULT '',
+  external_ref_code TEXT DEFAULT '',
+  items JSONB NOT NULL DEFAULT '[]'::jsonb,
+  notes TEXT DEFAULT '',
+  created_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+  created_by_name TEXT DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.crm_activities (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  company_id UUID NOT NULL REFERENCES public.companies(id) ON DELETE CASCADE,
+  lead_id UUID REFERENCES public.crm_leads(id) ON DELETE CASCADE,
+  customer_id UUID REFERENCES public.customers(id) ON DELETE SET NULL,
+  activity_type TEXT NOT NULL DEFAULT 'NOTE',
+  summary TEXT NOT NULL,
+  outcome TEXT DEFAULT '',
+  follow_up_date TEXT DEFAULT '',
+  completed BOOLEAN NOT NULL DEFAULT FALSE,
+  completed_at TIMESTAMPTZ,
+  created_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+  created_by_name TEXT DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_crm_leads_company_stage
+  ON public.crm_leads (company_id, stage, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_crm_leads_company_source
+  ON public.crm_leads (company_id, source, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_crm_leads_followup
+  ON public.crm_leads (company_id, next_follow_up_date);
+
+CREATE INDEX IF NOT EXISTS idx_crm_activities_company_lead
+  ON public.crm_activities (company_id, lead_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_crm_activities_company_followup
+  ON public.crm_activities (company_id, completed, follow_up_date);
+
+ALTER TABLE public.crm_leads ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.crm_activities ENABLE ROW LEVEL SECURITY;
+
+DO $$
+DECLARE
+  tbl TEXT;
+  crm_tables TEXT[] := ARRAY['crm_leads', 'crm_activities'];
+BEGIN
+  FOREACH tbl IN ARRAY crm_tables LOOP
+    EXECUTE format('DROP POLICY IF EXISTS %I ON public.%I;', tbl || '_select_tenant', tbl);
+    EXECUTE format(
+      'CREATE POLICY %I ON public.%I FOR SELECT TO authenticated USING (company_id = public.current_company_id());',
+      tbl || '_select_tenant', tbl
+    );
+
+    EXECUTE format('DROP POLICY IF EXISTS %I ON public.%I;', tbl || '_insert_tenant', tbl);
+    EXECUTE format(
+      'CREATE POLICY %I ON public.%I FOR INSERT TO authenticated WITH CHECK (company_id = public.current_company_id() AND public.current_user_role() IN (''Direktur'', ''Manager'', ''Sales''));',
+      tbl || '_insert_tenant', tbl
+    );
+
+    EXECUTE format('DROP POLICY IF EXISTS %I ON public.%I;', tbl || '_update_tenant', tbl);
+    EXECUTE format(
+      'CREATE POLICY %I ON public.%I FOR UPDATE TO authenticated USING (company_id = public.current_company_id() AND public.current_user_role() IN (''Direktur'', ''Manager'', ''Sales'')) WITH CHECK (company_id = public.current_company_id() AND public.current_user_role() IN (''Direktur'', ''Manager'', ''Sales''));',
+      tbl || '_update_tenant', tbl
+    );
+
+    EXECUTE format('DROP POLICY IF EXISTS %I ON public.%I;', tbl || '_delete_director', tbl);
+    EXECUTE format(
+      'CREATE POLICY %I ON public.%I FOR DELETE TO authenticated USING (company_id = public.current_company_id() AND public.current_user_role() IN (''Direktur'', ''Manager'', ''Sales''));',
+      tbl || '_delete_director', tbl
+    );
+  END LOOP;
+END $$;
+
 -- Segarkan schema cache PostgREST agar tabel langsung terbaca tanpa delay
 NOTIFY pgrst, 'reload schema';
