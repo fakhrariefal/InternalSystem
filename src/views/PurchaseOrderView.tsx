@@ -1,8 +1,9 @@
-import { Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { FileSpreadsheet, Plus, RotateCcw, ShoppingCart, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { usePrintDocument } from '../components/PrintableDocumentModal';
-import { Button, Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/primitives';
+import { ModuleTabBar } from '../components/SubMenuNav';
+import { Button, Tabs, TabsContent } from '../components/ui/primitives';
 import type { ErpController } from '../controllers/useErpController';
 import { PurchaseConfirmDialogs } from '../features/purchasing/components/PurchaseConfirmDialogs';
 import { PurchaseOrderDetailDrawer } from '../features/purchasing/components/PurchaseOrderDetailDrawer';
@@ -51,7 +52,7 @@ import { exportTableToCsv } from '../services/exportService';
 export function PurchaseOrderView({ erp }: { erp: ErpController }) {
   const { state, currentUser, authMode } = erp;
   const companyId = currentUser?.companyId || state.settings.id || '';
-  const { tr } = useI18n();
+  const { lang, tr } = useI18n();
   const { openPrintPreview } = usePrintDocument();
   const canCreate = hasPermission(currentUser?.role, 'po:create');
   const canApprove = hasPermission(currentUser?.role, 'po:approve');
@@ -587,18 +588,45 @@ export function PurchaseOrderView({ erp }: { erp: ErpController }) {
         </div>
       </div>
 
-      <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList>
-          <TabsTrigger value="orders">
-            {tr('Daftar PO', 'Purchase Orders')} ({state.purchaseOrders.length})
-          </TabsTrigger>
-          <TabsTrigger value="rfq">
-            {tr('Vendor RFQ & Perbandingan', 'Vendor RFQ & Matrix')} ({state.vendorRfqs.length})
-          </TabsTrigger>
-          <TabsTrigger value="returns">
-            {tr('Retur Pembelian', 'Purchase Returns')} ({purchaseReturns.length})
-          </TabsTrigger>
-        </TabsList>
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
+        {(() => {
+          const pendingPoCount = state.purchaseOrders.filter(
+            (po) => po.status === 'Submitted'
+          ).length;
+          return (
+            <ModuleTabBar
+              lang={lang}
+              activeValue={activeTab}
+              onSelect={setActiveTab}
+              items={[
+                {
+                  value: 'orders',
+                  label: tr('Purchase Order', 'Purchase Orders'),
+                  icon: ShoppingCart,
+                  badge:
+                    pendingPoCount > 0
+                      ? {
+                          count: pendingPoCount,
+                          tone: 'warning',
+                          tooltipId: `${pendingPoCount} PO menunggu approval`,
+                          tooltipEn: `${pendingPoCount} PO awaiting approval`,
+                        }
+                      : null,
+                },
+                {
+                  value: 'rfq',
+                  label: tr('Vendor RFQ', 'Vendor RFQ'),
+                  icon: FileSpreadsheet,
+                },
+                {
+                  value: 'returns',
+                  label: tr('Retur', 'Returns'),
+                  icon: RotateCcw,
+                },
+              ]}
+            />
+          );
+        })()}
 
         <TabsContent value="orders" className="space-y-4">
           <PurchaseOrderTable

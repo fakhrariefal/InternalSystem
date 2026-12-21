@@ -1,7 +1,15 @@
+import {
+  ArrowDownUp,
+  ArrowLeftRight,
+  Boxes,
+  History,
+  ScrollText,
+} from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { BarcodeScannerModal } from '../components/BarcodeScannerModal';
 import { usePrintDocument } from '../components/PrintableDocumentModal';
+import { ModuleTabBar, SegmentedSubToggle } from '../components/SubMenuNav';
 import {
   Button,
   Dialog,
@@ -11,9 +19,8 @@ import {
   DialogTitle,
   Tabs,
   TabsContent,
-  TabsList,
-  TabsTrigger,
 } from '../components/ui/primitives';
+import { resolvePrimarySubTab } from '../models/navigationModel';
 import type { ErpController } from '../controllers/useErpController';
 import { GoodsIssueForm } from '../features/inventory/components/GoodsIssueForm';
 import { GoodsReceiptForm } from '../features/inventory/components/GoodsReceiptForm';
@@ -72,7 +79,7 @@ import { exportTableToCsv, exportTableToExcel } from '../services/exportService'
 export function InventoryView({ erp }: { erp: ErpController }) {
   const { state, currentUser, authMode } = erp;
   const companyId = currentUser?.companyId || state.settings.id || '';
-  const { tr } = useI18n();
+  const { lang, tr } = useI18n();
   const { openPrintPreview } = usePrintDocument();
   const canInventory = hasPermission(currentUser?.role, 'inventory:write');
   const canReceive = hasPermission(currentUser?.role, 'po:receive');
@@ -822,25 +829,143 @@ export function InventoryView({ erp }: { erp: ErpController }) {
         </p>
       </div>
 
-      <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList>
-          <TabsTrigger value="stock">{tr('Stok Real-Time', 'Real-Time Stock')}</TabsTrigger>
-          <TabsTrigger value="valuation">{tr('Kartu Stok & HPP', 'Stock Card & COGS')}</TabsTrigger>
-          <TabsTrigger value="landed-cost">
-            Landed Cost ({(state.landedCosts || []).length})
-          </TabsTrigger>
-          <TabsTrigger value="gr">Goods Receipt (PO)</TabsTrigger>
-          <TabsTrigger value="gi">Goods Issue</TabsTrigger>
-          <TabsTrigger value="transfer">{tr('Transfer Gudang', 'Warehouse Transfer')}</TabsTrigger>
-          <TabsTrigger value="opname">Stock Opname</TabsTrigger>
-          <TabsTrigger value="batches">
-            {tr('Serial, Batch & Expired', 'Serial, Batch & Expiry')} (
-            {state.inventoryBatches.length})
-          </TabsTrigger>
-          <TabsTrigger value="movements">
-            {tr('Riwayat', 'Movements')} ({state.stockMovements.length})
-          </TabsTrigger>
-        </TabsList>
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
+        {(() => {
+          const primaryTab = resolvePrimarySubTab('inventory', activeTab) || 'stock';
+          const lowStockCount = state.products.filter(
+            (p) => p.active !== false && isLowStockProduct(p)
+          ).length;
+          const outOfStockCount = state.products.filter(
+            (p) => p.active !== false && isLowStockProduct(p) && getTotalProductStock(p) <= 0
+          ).length;
+          const batchAlertTotal = batchAlerts.expired.length + batchAlerts.expiringSoon.length;
+          const totalStockAlerts = lowStockCount + batchAlertTotal;
+
+          return (
+            <>
+              <ModuleTabBar
+                lang={lang}
+                activeValue={primaryTab}
+                onSelect={(val) => {
+                  if (val === 'io') setActiveTab('gr');
+                  else if (val === 'ops') setActiveTab('transfer');
+                  else setActiveTab(val);
+                }}
+                items={[
+                  {
+                    value: 'stock',
+                    label: tr('Stok', 'Stock'),
+                    icon: Boxes,
+                    badge:
+                      totalStockAlerts > 0
+                        ? {
+                            count: totalStockAlerts,
+                            tone:
+                              outOfStockCount > 0 || batchAlerts.expired.length > 0
+                                ? 'danger'
+                                : 'warning',
+                            tooltipId: `${lowStockCount} stok kritis/habis · ${batchAlertTotal} alert batch`,
+                            tooltipEn: `${lowStockCount} low/out-of-stock · ${batchAlertTotal} batch alerts`,
+                          }
+                        : null,
+                  },
+                  {
+                    value: 'io',
+                    label: tr('Masuk / Keluar', 'In / Out'),
+                    icon: ArrowDownUp,
+                  },
+                  {
+                    value: 'ops',
+                    label: tr('Transfer & Opname', 'Transfer & Opname'),
+                    icon: ArrowLeftRight,
+                  },
+                  {
+                    value: 'valuation',
+                    label: tr('Kartu Stok & HPP', 'Stock Card & COGS'),
+                    icon: ScrollText,
+                  },
+                  {
+                    value: 'movements',
+                    label: tr('Riwayat', 'History'),
+                    icon: History,
+                  },
+                ]}
+              />
+
+              {primaryTab === 'stock' && (
+                <SegmentedSubToggle
+                  lang={lang}
+                  value={activeTab === 'batches' ? 'batches' : 'stock'}
+                  onChange={setActiveTab}
+                  options={[
+                    {
+                      value: 'stock',
+                      label: tr('Stok Real-Time', 'Real-Time Stock'),
+                      badge:
+                        lowStockCount > 0
+                          ? {
+                              count: lowStockCount,
+                              tone: outOfStockCount > 0 ? 'danger' : 'warning',
+                              tooltipId: `${lowStockCount} SKU stok kritis/habis`,
+                              tooltipEn: `${lowStockCount} low/out-of-stock SKUs`,
+                            }
+                          : null,
+                    },
+                    {
+                      value: 'batches',
+                      label: tr('Batch & Expired', 'Batch & Expiry'),
+                      badge:
+                        batchAlertTotal > 0
+                          ? {
+                              count: batchAlertTotal,
+                              tone: batchAlerts.expired.length > 0 ? 'danger' : 'warning',
+                              tooltipId: `${batchAlerts.expired.length} kadaluarsa · ${batchAlerts.expiringSoon.length} segera expired`,
+                              tooltipEn: `${batchAlerts.expired.length} expired · ${batchAlerts.expiringSoon.length} expiring soon`,
+                            }
+                          : null,
+                    },
+                  ]}
+                />
+              )}
+
+              {primaryTab === 'io' && (
+                <SegmentedSubToggle
+                  lang={lang}
+                  value={activeTab === 'gi' ? 'gi' : 'gr'}
+                  onChange={setActiveTab}
+                  options={[
+                    { value: 'gr', label: tr('Goods Receipt (PO)', 'Goods Receipt (PO)') },
+                    { value: 'gi', label: tr('Goods Issue', 'Goods Issue') },
+                  ]}
+                />
+              )}
+
+              {primaryTab === 'ops' && (
+                <SegmentedSubToggle
+                  lang={lang}
+                  value={activeTab === 'opname' ? 'opname' : 'transfer'}
+                  onChange={setActiveTab}
+                  options={[
+                    { value: 'transfer', label: tr('Transfer Gudang', 'Warehouse Transfer') },
+                    { value: 'opname', label: tr('Stock Opname', 'Stock Opname') },
+                  ]}
+                />
+              )}
+
+              {primaryTab === 'valuation' && (
+                <SegmentedSubToggle
+                  lang={lang}
+                  value={activeTab === 'landed-cost' ? 'landed-cost' : 'valuation'}
+                  onChange={setActiveTab}
+                  options={[
+                    { value: 'valuation', label: tr('Kartu Stok & HPP', 'Stock Card & COGS') },
+                    { value: 'landed-cost', label: tr('Landed Cost', 'Landed Cost') },
+                  ]}
+                />
+              )}
+            </>
+          );
+        })()}
 
         <TabsContent value="stock">
           <RealTimeStockTable

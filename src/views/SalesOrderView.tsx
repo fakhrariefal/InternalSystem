@@ -1,8 +1,9 @@
-import { Plus, Trash2 } from 'lucide-react';
+import { ClipboardList, FileCheck2, FileText, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { usePrintDocument } from '../components/PrintableDocumentModal';
-import { Button, Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/primitives';
+import { ModuleTabBar } from '../components/SubMenuNav';
+import { Button, Tabs, TabsContent } from '../components/ui/primitives';
 import type { ErpController } from '../controllers/useErpController';
 import { SalesConfirmDialogs } from '../features/sales/components/SalesConfirmDialogs';
 import { SalesContractTab } from '../features/sales/components/SalesContractTab';
@@ -61,7 +62,7 @@ import { exportTableToCsv } from '../services/exportService';
 export function SalesOrderView({ erp }: { erp: ErpController }) {
   const { state, currentUser, authMode } = erp;
   const companyId = currentUser?.companyId || state.settings.id || '';
-  const { tr } = useI18n();
+  const { lang, tr } = useI18n();
   const { openPrintPreview } = usePrintDocument();
   const canCreate = hasPermission(currentUser?.role, 'so:create');
   const canDeliver = hasPermission(currentUser?.role, 'so:deliver') || canCreate;
@@ -848,15 +849,60 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
         </div>
       </div>
 
-      <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList>
-          <TabsTrigger value="orders">Daftar SO ({state.salesOrders.length})</TabsTrigger>
-          <TabsTrigger value="quotations">
-            Penawaran / Quotation ({state.salesQuotations.length})
-          </TabsTrigger>
-          <TabsTrigger value="contracts">Harga Kontrak Buyer</TabsTrigger>
-          <TabsTrigger value="returns">Retur Penjualan ({salesReturns.length})</TabsTrigger>
-        </TabsList>
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
+        {(() => {
+          const draftSoCount = state.salesOrders.filter((so) => so.status === 'Draft').length;
+          const openQuotesCount = state.salesQuotations.filter(
+            (q) => q.status === 'Draft' || q.status === 'Sent'
+          ).length;
+          return (
+            <ModuleTabBar
+              lang={lang}
+              activeValue={activeTab}
+              onSelect={setActiveTab}
+              items={[
+                {
+                  value: 'orders',
+                  label: tr('Sales Order', 'Sales Orders'),
+                  icon: ClipboardList,
+                  badge:
+                    draftSoCount > 0
+                      ? {
+                          count: draftSoCount,
+                          tone: 'info',
+                          tooltipId: `${draftSoCount} SO masih Draft`,
+                          tooltipEn: `${draftSoCount} draft SO`,
+                        }
+                      : null,
+                },
+                {
+                  value: 'quotations',
+                  label: tr('Quotation', 'Quotations'),
+                  icon: FileText,
+                  badge:
+                    openQuotesCount > 0
+                      ? {
+                          count: openQuotesCount,
+                          tone: 'info',
+                          tooltipId: `${openQuotesCount} Quotation menunggu respon`,
+                          tooltipEn: `${openQuotesCount} open quotations`,
+                        }
+                      : null,
+                },
+                {
+                  value: 'contracts',
+                  label: tr('Harga Kontrak', 'Contract Pricing'),
+                  icon: FileCheck2,
+                },
+                {
+                  value: 'returns',
+                  label: tr('Retur', 'Returns'),
+                  icon: RotateCcw,
+                },
+              ]}
+            />
+          );
+        })()}
 
         <TabsContent value="orders" className="space-y-4">
           <SalesOrderTable

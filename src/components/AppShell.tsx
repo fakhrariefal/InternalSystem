@@ -36,7 +36,9 @@ import {
   getMobilePrimaryTabsForRole,
   getQuickCreateActions,
   getSubTabLabel,
+  MODULE_SUB_MENUS,
   NAV_GROUPS,
+  resolvePrimarySubTab,
   type ModuleBadgeInfo,
 } from '../models/navigationModel';
 import { ALL_ROLES, canAccessModule } from '../models/rbac';
@@ -48,6 +50,7 @@ import type {
   UserRole,
 } from '../models/types';
 import { OfflineIndicator, PWAInstallButton } from './PWAInstallControl';
+import { NavBadge } from './SubMenuNav';
 import { Button, NativeSelect } from './ui/primitives';
 
 interface AppShellProps {
@@ -56,7 +59,9 @@ interface AppShellProps {
   settings: CompanySettings;
   activeModule: AppModule;
   onSelectModule: (mod: AppModule) => void;
+  onSelectSubTab?: (mod: AppModule, tabKey: string) => void;
   badges?: Partial<Record<AppModule, ModuleBadgeInfo>>;
+  subTabBadges?: Partial<Record<AppModule, Record<string, ModuleBadgeInfo>>>;
   notifications: AppNotification[];
   onMarkNotifRead: (id: string) => void;
   onSwitchPreviewRole: (role: UserRole) => void;
@@ -84,7 +89,9 @@ export function AppShell({
   settings,
   activeModule,
   onSelectModule,
+  onSelectSubTab,
   badges = {},
+  subTabBadges = {},
   notifications,
   onMarkNotifRead,
   onSwitchPreviewRole,
@@ -110,6 +117,13 @@ export function AppShell({
   const [quickCreateOpen, setQuickCreateOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [avatarFailed, setAvatarFailed] = useState(false);
+  const [expandedNavModules, setExpandedNavModules] = useState<Partial<Record<AppModule, boolean>>>(
+    () => ({ [activeModule]: true })
+  );
+
+  useEffect(() => {
+    setExpandedNavModules((prev) => ({ ...prev, [activeModule]: true }));
+  }, [activeModule]);
 
   const notifRef = useRef<HTMLDivElement | null>(null);
   const quickCreateRef = useRef<HTMLDivElement | null>(null);
@@ -169,7 +183,8 @@ export function AppShell({
 
   const activeLabels = MODULE_LABELS[activeModule];
   const activeTitle = lang === 'en' ? activeLabels.en : activeLabels.id;
-  const activeSubTabLabel = getSubTabLabel(activeModule, moduleTabs[activeModule], lang);
+  const resolvedPrimaryTab = resolvePrimarySubTab(activeModule, moduleTabs[activeModule]);
+  const activeSubTabLabel = getSubTabLabel(activeModule, moduleTabs[activeModule] || resolvedPrimaryTab, lang);
   const isMoreModuleActive = !accessibleMobileTabs.includes(activeModule);
 
   const initials = (user.displayName || user.email || 'DH')
@@ -203,7 +218,7 @@ export function AppShell({
         aria-label={tr('Navigasi utama', 'Primary navigation')}
         className={cn(
           'fixed lg:sticky top-0 left-0 z-50 h-dvh bg-[#0B1B3A] dark:bg-[#080C14] text-slate-100 flex flex-col justify-between transition-all duration-200 shrink-0 border-r border-white/10 dark:border-slate-800/80',
-          collapsed ? 'w-[76px]' : 'w-72 lg:w-[248px]',
+          collapsed ? 'w-[76px]' : 'w-72 lg:w-[264px]',
           mobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         )}
       >
@@ -287,77 +302,167 @@ export function AppShell({
                 const isActive = activeModule === modId;
                 const label = lang === 'en' ? MODULE_LABELS[modId].en : MODULE_LABELS[modId].id;
                 const badge = badges[modId];
+                const subItems = MODULE_SUB_MENUS[modId] || [];
+                const hasSubItems = subItems.length > 1;
+                const isExpanded = Boolean(!collapsed && hasSubItems && expandedNavModules[modId]);
+                const modSubBadges = subTabBadges[modId] || {};
+                const activePrimarySub = isActive
+                  ? resolvePrimarySubTab(modId, moduleTabs[modId])
+                  : undefined;
                 return (
-                  <button
-                    key={modId}
-                    type="button"
-                    onClick={() => {
-                      onSelectModule(modId);
-                      setMobileMenuOpen(false);
-                    }}
-                    title={
-                      collapsed
-                        ? badge
-                          ? `${label} (${lang === 'en' ? badge.tooltipEn : badge.tooltipId})`
-                          : label
-                        : badge
-                        ? lang === 'en'
-                          ? badge.tooltipEn
-                          : badge.tooltipId
-                        : undefined
-                    }
-                    aria-current={isActive ? 'page' : undefined}
-                    className={cn(
-                      'relative w-full flex items-center gap-2.5 px-2.5 min-h-[42px] lg:min-h-[38px] py-1.5 rounded-lg text-[13px] font-medium transition-colors whitespace-nowrap cursor-pointer',
-                      collapsed && 'justify-center px-0',
-                      isActive
-                        ? 'bg-[#1B5E99] text-white dark:bg-[#1A263A] dark:text-white dark:ring-1 dark:ring-blue-500/35'
-                        : 'text-slate-300/90 hover:bg-white/8 hover:text-white'
-                    )}
-                  >
-                    <Icon
+                  <div key={modId} className="space-y-0.5">
+                    <div
                       className={cn(
-                        'h-4 w-4 shrink-0',
-                        isActive ? 'text-[#FDF7E3] dark:text-blue-400' : 'text-slate-400'
+                        'flex items-center rounded-lg transition-colors',
+                        isActive
+                          ? 'bg-[#1B5E99] text-white dark:bg-[#1A263A] dark:text-white dark:ring-1 dark:ring-blue-500/35'
+                          : 'text-slate-300/90 hover:bg-white/8 hover:text-white'
                       )}
-                    />
-                    {!collapsed && (
-                      <>
-                        <span className="truncate flex-1 text-left">{label}</span>
-                        {badge && (
-                          <span
-                            className={cn(
-                              'px-1.5 py-0.5 rounded text-xs font-semibold tabular-nums leading-none shrink-0',
-                              badge.tone === 'danger'
-                                ? 'bg-red-500/90 text-white'
-                                : badge.tone === 'warning'
-                                ? 'bg-[#D9AA32] text-[#0B1B3A]'
-                                : isActive
-                                ? 'bg-white/20 text-white'
-                                : 'bg-white/10 text-slate-200'
-                            )}
-                          >
-                            {badge.count > 99 ? '99+' : badge.count}
-                          </span>
-                        )}
-                      </>
-                    )}
-                    {collapsed && badge && (
-                      <span
-                        aria-label={`${badge.count}`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onSelectModule(modId);
+                          if (hasSubItems) {
+                            setExpandedNavModules((prev) => ({ ...prev, [modId]: true }));
+                          }
+                          if (!hasSubItems) {
+                            setMobileMenuOpen(false);
+                          }
+                        }}
+                        title={
+                          collapsed
+                            ? badge
+                              ? `${label} (${lang === 'en' ? badge.tooltipEn : badge.tooltipId})`
+                              : label
+                            : badge
+                            ? lang === 'en'
+                              ? badge.tooltipEn
+                              : badge.tooltipId
+                            : undefined
+                        }
+                        aria-current={isActive ? 'page' : undefined}
                         className={cn(
-                          'absolute top-1.5 right-1.5 min-w-[16px] h-4 px-1 rounded-full text-[10px] font-bold tabular-nums flex items-center justify-center',
-                          badge.tone === 'danger'
-                            ? 'bg-red-500 text-white'
-                            : badge.tone === 'warning'
-                            ? 'bg-[#D9AA32] text-[#0B1B3A]'
-                            : 'bg-blue-500 text-white'
+                          'relative flex-1 min-w-0 flex items-center gap-2 pl-2.5 pr-1.5 min-h-[42px] lg:min-h-[38px] py-1.5 rounded-lg text-[13px] font-medium transition-colors whitespace-nowrap cursor-pointer',
+                          collapsed && 'justify-center px-0'
                         )}
                       >
-                        {badge.count > 9 ? '9+' : badge.count}
-                      </span>
+                        <Icon
+                          className={cn(
+                            'h-4 w-4 shrink-0',
+                            isActive ? 'text-[#FDF7E3] dark:text-blue-400' : 'text-slate-400'
+                          )}
+                        />
+                        {!collapsed && (
+                          <>
+                            <span className="truncate flex-1 text-left">{label}</span>
+                            {badge && (
+                              <NavBadge
+                                count={badge.count}
+                                tone={badge.tone}
+                                tooltip={lang === 'en' ? badge.tooltipEn : badge.tooltipId}
+                                onDark
+                                compact
+                              />
+                            )}
+                          </>
+                        )}
+                        {collapsed && badge && (
+                          <NavBadge
+                            count={badge.count}
+                            tone={badge.tone}
+                            tooltip={lang === 'en' ? badge.tooltipEn : badge.tooltipId}
+                            onDark
+                            compact
+                            className="absolute top-1 right-1 text-[9.5px] min-w-[16px] h-4 px-1"
+                          />
+                        )}
+                      </button>
+                      {!collapsed && hasSubItems && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setExpandedNavModules((prev) => ({
+                              ...prev,
+                              [modId]: !prev[modId],
+                            }));
+                          }}
+                          aria-expanded={isExpanded}
+                          aria-label={
+                            isExpanded
+                              ? `${tr('Tutup sub-menu', 'Collapse submenu')} ${label}`
+                              : `${tr('Buka sub-menu', 'Expand submenu')} ${label}`
+                          }
+                          className={cn(
+                            'h-9 w-6 mr-1 inline-flex items-center justify-center rounded-md transition-colors shrink-0 cursor-pointer',
+                            isActive
+                              ? 'text-white/80 hover:bg-white/15 hover:text-white'
+                              : 'text-slate-400 hover:bg-white/10 hover:text-white'
+                          )}
+                        >
+                          <ChevronDown
+                            className={cn(
+                              'h-3.5 w-3.5 transition-transform duration-150',
+                              !isExpanded && '-rotate-90'
+                            )}
+                          />
+                        </button>
+                      )}
+                    </div>
+
+                    {isExpanded && (
+                      <div className="ml-4 pl-2.5 border-l border-white/12 space-y-0.5 py-0.5">
+                        {subItems.map((sub) => {
+                          const subActive = isActive && activePrimarySub === sub.key;
+                          const subBadge = modSubBadges[sub.key];
+                          return (
+                            <button
+                              key={sub.key}
+                              type="button"
+                              onClick={() => {
+                                const target = sub.defaultTargetTab || sub.key;
+                                if (onSelectSubTab) {
+                                  onSelectSubTab(modId, target);
+                                } else {
+                                  onSelectModule(modId);
+                                }
+                                setMobileMenuOpen(false);
+                              }}
+                              aria-current={subActive ? 'location' : undefined}
+                              className={cn(
+                                'w-full flex items-center justify-between gap-2 px-2.5 min-h-[34px] lg:min-h-[30px] rounded-md text-xs transition-colors cursor-pointer text-left',
+                                subActive
+                                  ? 'bg-white/12 text-white font-semibold'
+                                  : 'text-slate-300/80 hover:bg-white/6 hover:text-white font-medium'
+                              )}
+                            >
+                              <span className="inline-flex items-center gap-2 min-w-0">
+                                <span
+                                  className={cn(
+                                    'h-1.5 w-1.5 rounded-full shrink-0',
+                                    subActive ? 'bg-[#D9AA32] dark:bg-blue-400' : 'bg-slate-500/70'
+                                  )}
+                                />
+                                <span className="truncate">
+                                  {lang === 'en' ? sub.labelEn : sub.labelId}
+                                </span>
+                              </span>
+                              {subBadge && (
+                                <NavBadge
+                                  count={subBadge.count}
+                                  tone={subBadge.tone}
+                                  tooltip={lang === 'en' ? subBadge.tooltipEn : subBadge.tooltipId}
+                                  onDark
+                                  compact
+                                />
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
                     )}
-                  </button>
+                  </div>
                 );
               })}
             </div>

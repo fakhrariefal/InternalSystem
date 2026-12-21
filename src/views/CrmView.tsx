@@ -1,6 +1,7 @@
-import { Plus } from 'lucide-react';
+import { BarChart3, Clock, Inbox, Kanban, Plus, Users } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
-import { Button, Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/primitives';
+import { ModuleTabBar } from '../components/SubMenuNav';
+import { Button, Tabs, TabsContent } from '../components/ui/primitives';
 import type { ErpController } from '../controllers/useErpController';
 import { CrmAnalyticsTab } from '../features/crm/components/CrmAnalyticsTab';
 import { CrmCustomer360Tab } from '../features/crm/components/CrmCustomer360Tab';
@@ -29,7 +30,7 @@ function formatCompactIdr(val: number): string {
 
 export function CrmView({ erp }: { erp: ErpController }) {
   const { state, currentUser } = erp;
-  const { tr } = useI18n();
+  const { lang, tr } = useI18n();
   const {
     getModuleTab,
     setModuleTab,
@@ -240,40 +241,65 @@ export function CrmView({ erp }: { erp: ErpController }) {
 
       {/* Tabs */}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-        <div className="overflow-x-auto -mx-1 px-1">
-          <TabsList className="inline-flex min-w-max flex-nowrap">
-            <TabsTrigger value="pipeline" className="whitespace-nowrap">
-              {tr('Pipeline & Deal', 'Pipeline & Deals')}
-            </TabsTrigger>
-            <TabsTrigger value="inbox" className="whitespace-nowrap">
-              {tr('RFQ Inbox', 'RFQ Inbox')}
-              {summary.newRfqInboxCount > 0 && (
-                <span className="ml-1.5 rounded bg-[#1B5E99] dark:bg-blue-500 px-1.5 py-0.5 text-[10px] font-bold text-white tabular-nums leading-none">
-                  {summary.newRfqInboxCount}
-                </span>
-              )}
-            </TabsTrigger>
-            <TabsTrigger value="followups" className="whitespace-nowrap">
-              {tr('Follow-Up', 'Follow-Up')}
-              {summary.totalDueFollowUps > 0 && (
-                <span className="ml-1.5 rounded bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold text-white tabular-nums leading-none">
-                  {summary.totalDueFollowUps}
-                </span>
-              )}
-            </TabsTrigger>
-            <TabsTrigger value="customers" className="whitespace-nowrap">
-              {tr('Customer 360°', 'Customer 360°')}
-              {dormantCount > 0 && (
-                <span className="ml-1.5 rounded bg-slate-200 dark:bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 dark:text-slate-200 tabular-nums leading-none">
-                  {dormantCount}
-                </span>
-              )}
-            </TabsTrigger>
-            <TabsTrigger value="analytics" className="whitespace-nowrap">
-              {tr('Analitik Win/Loss', 'Win/Loss Analytics')}
-            </TabsTrigger>
-          </TabsList>
-        </div>
+        <ModuleTabBar
+          lang={lang}
+          activeValue={activeTab}
+          onSelect={setActiveTab}
+          items={[
+            {
+              value: 'pipeline',
+              label: tr('Pipeline', 'Pipeline'),
+              icon: Kanban,
+            },
+            {
+              value: 'inbox',
+              label: tr('RFQ Inbox', 'RFQ Inbox'),
+              icon: Inbox,
+              badge:
+                summary.newRfqInboxCount > 0
+                  ? {
+                      count: summary.newRfqInboxCount,
+                      tone: 'info',
+                      tooltipId: `${summary.newRfqInboxCount} RFQ baru menunggu kualifikasi`,
+                      tooltipEn: `${summary.newRfqInboxCount} new RFQs waiting triage`,
+                    }
+                  : null,
+            },
+            {
+              value: 'followups',
+              label: tr('Follow-Up', 'Follow-Up'),
+              icon: Clock,
+              badge:
+                summary.totalDueFollowUps > 0
+                  ? {
+                      count: summary.totalDueFollowUps,
+                      tone: summary.overdueFollowUps > 0 ? 'danger' : 'warning',
+                      tooltipId: `${summary.overdueFollowUps} terlambat · ${summary.dueTodayFollowUps} hari ini`,
+                      tooltipEn: `${summary.overdueFollowUps} overdue · ${summary.dueTodayFollowUps} due today`,
+                    }
+                  : null,
+            },
+            {
+              value: 'customers',
+              label: tr('Customer 360°', 'Customer 360°'),
+              icon: Users,
+              badge:
+                dormantCount > 0
+                  ? {
+                      count: dormantCount,
+                      tone: 'neutral',
+                      tooltipId: `${dormantCount} pelanggan tidak aktif > ${DEFAULT_DORMANT_DAYS} hari`,
+                      tooltipEn: `${dormantCount} dormant buyers > ${DEFAULT_DORMANT_DAYS} days`,
+                    }
+                  : null,
+            },
+            {
+              value: 'analytics',
+              label: tr('Analitik', 'Analytics'),
+              icon: BarChart3,
+            },
+          ]}
+        />
 
         <TabsContent value="pipeline">
           <CrmPipelineBoard

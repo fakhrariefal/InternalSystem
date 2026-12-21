@@ -1,14 +1,13 @@
-import { Database, MonitorPlay, Printer } from 'lucide-react';
+import { AlertTriangle, Database, LayoutDashboard, MonitorPlay, Printer } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { usePrintDocument } from '../components/PrintableDocumentModal';
+import { ModuleTabBar } from '../components/SubMenuNav';
 import {
   Button,
   Card,
   CardContent,
   Tabs,
   TabsContent,
-  TabsList,
-  TabsTrigger,
 } from '../components/ui/primitives';
 import type { ErpController } from '../controllers/useErpController';
 import { DashboardActivityFeedCard } from '../features/dashboard/components/DashboardActivityFeedCard';
@@ -562,17 +561,34 @@ export function DashboardView({ erp }: { erp: ErpController }) {
           </Card>
         )}
 
-      {/* 2 Clean Executive Tabs: Ringkasan (Cockpit) & Detail Keuangan & Perhatian */}
+      {/* 2 Clean Executive Tabs: Ringkasan (Cockpit) & Perlu Perhatian */}
       <Tabs value={dashboardTab} onValueChange={setDashboardTab}>
-        <TabsList>
-          <TabsTrigger value="overview">
-            {tr('Ringkasan', 'Overview')}
-          </TabsTrigger>
-          <TabsTrigger value="details">
-            {tr('Detail Keuangan & Perhatian', 'Finance & Attention')}
-            {totalAttentionCount > 0 ? ` (${totalAttentionCount})` : ''}
-          </TabsTrigger>
-        </TabsList>
+        <ModuleTabBar
+          lang={lang}
+          activeValue={dashboardTab}
+          onSelect={setDashboardTab}
+          items={[
+            {
+              value: 'overview',
+              label: tr('Ringkasan', 'Overview'),
+              icon: LayoutDashboard,
+            },
+            {
+              value: 'details',
+              label: tr('Perlu Perhatian', 'Attention'),
+              icon: AlertTriangle,
+              badge:
+                totalAttentionCount > 0
+                  ? {
+                      count: totalAttentionCount,
+                      tone: 'warning',
+                      tooltipId: `${totalAttentionCount} item memerlukan perhatian`,
+                      tooltipEn: `${totalAttentionCount} items need attention`,
+                    }
+                  : null,
+            },
+          ]}
+        />
 
         <TabsContent value="overview" className="space-y-4 sm:space-y-5 mt-4">
           {/* Row 1: 4 Sleek KPI Cards with Full-Width Sparklines */}

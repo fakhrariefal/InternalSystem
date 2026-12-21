@@ -1,5 +1,6 @@
 import {
   AlertTriangle,
+  Bell,
   Check,
   CheckCheck,
   CheckCircle2,
@@ -18,6 +19,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
+import { ModuleTabBar } from '../components/SubMenuNav';
 import { BulkActionBar, SelectCheckbox } from '../components/ui/BulkActions';
 import {
   DensityToggleButton,
@@ -41,8 +43,6 @@ import {
   StatusLabel,
   Tabs,
   TabsContent,
-  TabsList,
-  TabsTrigger,
   Textarea,
 } from '../components/ui/primitives';
 import type { ErpController } from '../controllers/useErpController';
@@ -262,22 +262,59 @@ export function SystemView({ erp }: { erp: ErpController }) {
         </p>
       </div>
 
-      <Tabs value={activeSystemTab} onValueChange={setActiveSystemTab}>
-        <TabsList>
-          <TabsTrigger value="approvals">
-            {tr('Approval Center', 'Approval Center')} ({pendingApprovalsCount})
-          </TabsTrigger>
-          <TabsTrigger value="audit">
-            {tr('Audit Log', 'Audit Log')} ({state.auditLogs.length})
-          </TabsTrigger>
-          <TabsTrigger value="notifications">
-            {tr('Notifikasi & Follow-Up', 'Notifications & Follow-Up')} (
-            {state.notifications.length + reminderDrafts.length})
-          </TabsTrigger>
-          <TabsTrigger value="company">
-            {tr('Pengaturan Perusahaan', 'Company Settings')}
-          </TabsTrigger>
-        </TabsList>
+      <Tabs value={activeSystemTab} onValueChange={setActiveSystemTab} className="space-y-4">
+        {(() => {
+          const unreadNotifCount = state.notifications.filter(
+            (n) => !currentUser?.uid || !(n.readBy || []).includes(currentUser.uid)
+          ).length;
+          return (
+            <ModuleTabBar
+              lang={lang}
+              activeValue={activeSystemTab}
+              onSelect={setActiveSystemTab}
+              items={[
+                {
+                  value: 'approvals',
+                  label: tr('Approval', 'Approvals'),
+                  icon: ShieldCheck,
+                  badge:
+                    pendingApprovalsCount > 0
+                      ? {
+                          count: pendingApprovalsCount,
+                          tone: 'danger',
+                          tooltipId: `${pendingApprovalsCount} approval menunggu keputusan`,
+                          tooltipEn: `${pendingApprovalsCount} approvals pending decision`,
+                        }
+                      : null,
+                },
+                {
+                  value: 'notifications',
+                  label: tr('Notifikasi', 'Notifications'),
+                  icon: Bell,
+                  badge:
+                    unreadNotifCount > 0
+                      ? {
+                          count: unreadNotifCount,
+                          tone: 'warning',
+                          tooltipId: `${unreadNotifCount} notifikasi belum dibaca`,
+                          tooltipEn: `${unreadNotifCount} unread notifications`,
+                        }
+                      : null,
+                },
+                {
+                  value: 'audit',
+                  label: tr('Audit Log', 'Audit Log'),
+                  icon: History,
+                },
+                {
+                  value: 'company',
+                  label: tr('Pengaturan', 'Settings'),
+                  icon: Sliders,
+                },
+              ]}
+            />
+          );
+        })()}
 
         <TabsContent value="approvals" className="space-y-5">
           {/* KPI Summary Strip */}

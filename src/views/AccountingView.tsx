@@ -1,6 +1,8 @@
 import {
   AlertTriangle,
+  BarChart3,
   BookOpen,
+  CalendarClock,
   CreditCard,
   Download,
   FileSpreadsheet,
@@ -13,15 +15,15 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { usePrintDocument } from '../components/PrintableDocumentModal';
+import { ModuleTabBar, SegmentedSubToggle } from '../components/SubMenuNav';
 import {
   Button,
   Card,
   CardContent,
   StatusLabel,
   Tabs,
-  TabsList,
-  TabsTrigger,
 } from '../components/ui/primitives';
+import { computeAccountingAttention, resolvePrimarySubTab } from '../models/navigationModel';
 import type { ErpController } from '../controllers/useErpController';
 import { AccountingConfirmDialog } from '../features/accounting/components/AccountingConfirmDialog';
 import { AccountingPeriodManager } from '../features/accounting/components/AccountingPeriodManager';
@@ -129,9 +131,14 @@ export function AccountingView({ erp }: { erp: ErpController }) {
     [state.journalEntries]
   );
 
-  // Active tab state
-  const activeTab = getModuleTab('accounting', 'ledger');
+  // Active tab state (default to Hutang & Piutang for daily AP/AR visibility)
+  const activeTab = getModuleTab('accounting', 'invoices');
   const setActiveTab = (tab: string) => setModuleTab('accounting', tab);
+  const primaryTab = resolvePrimarySubTab('accounting', activeTab) || 'invoices';
+  const accountingAttention = useMemo(
+    () => computeAccountingAttention(state.invoices),
+    [state.invoices]
+  );
   const [isSyncingIntegrations, setIsSyncingIntegrations] = useState(false);
 
   const integrationAudit = useMemo(() => {
@@ -1215,19 +1222,101 @@ export function AccountingView({ erp }: { erp: ErpController }) {
         </div>
       )}
 
-      {/* Main Navigation Tabs */}
-      <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList>
-          <TabsTrigger value="ledger">{tr('Buku Besar', 'General Ledger')}</TabsTrigger>
-          <TabsTrigger value="journals">
-            {tr('Jurnal Umum', 'Journal Entries')} ({state.journalEntries.length})
-          </TabsTrigger>
-          <TabsTrigger value="statements">{tr('Neraca & Laporan', 'Financial Statements')}</TabsTrigger>
-          <TabsTrigger value="coa">{tr('Daftar Akun', 'Chart of Accounts')} ({sortedAccounts.length})</TabsTrigger>
-          <TabsTrigger value="invoices">{tr('Hutang & Piutang', 'AP & AR')} ({state.invoices.length})</TabsTrigger>
-          <TabsTrigger value="aging">{tr('Aging Report', 'Aging Report')}</TabsTrigger>
-          <TabsTrigger value="closing">{tr('Posting Periods & Tutup Buku', 'Posting Periods & Close')}</TabsTrigger>
-        </TabsList>
+      {/* Main Navigation Tabs (5 clean tabs + inner segmented toggles) */}
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
+        <ModuleTabBar
+          lang={lang}
+          activeValue={primaryTab}
+          onSelect={(val) => {
+            if (val === 'invoices') setActiveTab('invoices');
+            else if (val === 'statements') setActiveTab('statements');
+            else setActiveTab(val);
+          }}
+          items={[
+            {
+              value: 'invoices',
+              label: tr('Hutang & Piutang', 'AP & AR'),
+              icon: CreditCard,
+              badge:
+                accountingAttention.totalOpenCount > 0
+                  ? {
+                      count: accountingAttention.totalOpenCount,
+                      tone: accountingAttention.totalOverdueCount > 0 ? 'danger' : 'warning',
+                      tooltipId: `${accountingAttention.unpaidApCount} hutang & ${accountingAttention.unpaidArCount} piutang belum lunas (${accountingAttention.totalOverdueCount} terlambat)`,
+                      tooltipEn: `${accountingAttention.unpaidApCount} open AP & ${accountingAttention.unpaidArCount} open AR (${accountingAttention.totalOverdueCount} overdue)`,
+                    }
+                  : null,
+            },
+            {
+              value: 'journals',
+              label: tr('Jurnal', 'Journals'),
+              icon: BookOpen,
+            },
+            {
+              value: 'ledger',
+              label: tr('Buku Besar', 'General Ledger'),
+              icon: Scale,
+            },
+            {
+              value: 'statements',
+              label: tr('Laporan & Akun', 'Statements & CoA'),
+              icon: BarChart3,
+            },
+            {
+              value: 'closing',
+              label: tr('Tutup Buku', 'Period Close'),
+              icon: CalendarClock,
+            },
+          ]}
+        />
+
+        {primaryTab === 'invoices' && (
+          <SegmentedSubToggle
+            lang={lang}
+            value={activeTab === 'aging' ? 'aging' : 'invoices'}
+            onChange={setActiveTab}
+            options={[
+              {
+                value: 'invoices',
+                label: tr('Daftar Hutang & Piutang', 'AP & AR Invoices'),
+                badge:
+                  accountingAttention.totalOpenCount > 0
+                    ? {
+                        count: accountingAttention.totalOpenCount,
+                        tone: accountingAttention.totalOverdueCount > 0 ? 'danger' : 'warning',
+                        tooltipId: `${accountingAttention.totalOverdueCount} terlambat`,
+                        tooltipEn: `${accountingAttention.totalOverdueCount} overdue`,
+                      }
+                    : null,
+              },
+              {
+                value: 'aging',
+                label: tr('Aging Report', 'Aging Report'),
+                badge:
+                  accountingAttention.totalOverdueCount > 0
+                    ? {
+                        count: accountingAttention.totalOverdueCount,
+                        tone: 'danger',
+                        tooltipId: `${accountingAttention.totalOverdueCount} faktur lewat jatuh tempo`,
+                        tooltipEn: `${accountingAttention.totalOverdueCount} overdue invoices`,
+                      }
+                    : null,
+              },
+            ]}
+          />
+        )}
+
+        {primaryTab === 'statements' && (
+          <SegmentedSubToggle
+            lang={lang}
+            value={activeTab === 'coa' ? 'coa' : 'statements'}
+            onChange={setActiveTab}
+            options={[
+              { value: 'statements', label: tr('Neraca & Laporan', 'Financial Statements') },
+              { value: 'coa', label: tr('Daftar Akun (CoA)', 'Chart of Accounts') },
+            ]}
+          />
+        )}
 
         <GeneralLedgerSection
           sortedAccounts={sortedAccounts}

@@ -1,14 +1,22 @@
-import { Search, Trash2 } from 'lucide-react';
+import {
+  Package,
+  Search,
+  Tags,
+  Trash2,
+  Users,
+  UserCog,
+  Warehouse as WarehouseIcon,
+} from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { usePrintDocument } from '../components/PrintableDocumentModal';
+import { ModuleTabBar, SegmentedSubToggle } from '../components/SubMenuNav';
 import { DensityToggleButton } from '../components/ui/DataTableEnhancements';
 import {
   Button,
   Input,
   Tabs,
-  TabsList,
-  TabsTrigger,
 } from '../components/ui/primitives';
+import { resolvePrimarySubTab } from '../models/navigationModel';
 import type { ErpController } from '../controllers/useErpController';
 import {
   BuyerApproveLimitDialog,
@@ -56,7 +64,7 @@ import type { Customer, Product, Supplier, UserProfile, Warehouse } from '../mod
 export function MasterDataView({ erp }: { erp: ErpController }) {
   const { state, currentUser, authMode } = erp;
   const companyId = currentUser?.companyId || state.settings.id || '';
-  const { tr } = useI18n();
+  const { lang, tr } = useI18n();
   const { openPrintPreview } = usePrintDocument();
   const { openDetailDrawer, getModuleTab, setModuleTab, quickCreateIntent, clearQuickCreate } =
     useUiPreferences();
@@ -244,15 +252,41 @@ export function MasterDataView({ erp }: { erp: ErpController }) {
         </div>
       </div>
 
-      <Tabs value={masterTab} onValueChange={setMasterTab}>
-        <TabsList>
-          <TabsTrigger value="products">{tr('Produk', 'Products')} ({state.products.length})</TabsTrigger>
-          <TabsTrigger value="suppliers">{tr('Supplier', 'Suppliers')} ({state.suppliers.length})</TabsTrigger>
-          <TabsTrigger value="customers">{tr('Customer', 'Customers')} ({state.customers.length})</TabsTrigger>
-          <TabsTrigger value="warehouses">{tr('Gudang', 'Warehouses')} ({state.warehouses.length})</TabsTrigger>
-          <TabsTrigger value="refs">{tr('Kategori, Brand & Satuan', 'Categories, Brands & UoM')}</TabsTrigger>
-          <TabsTrigger value="users">{tr('User & Role', 'Users & Roles')} ({state.users.length})</TabsTrigger>
-        </TabsList>
+      <Tabs value={masterTab} onValueChange={setMasterTab} className="space-y-4">
+        {(() => {
+          const primaryTab = resolvePrimarySubTab('master', masterTab) || 'products';
+          return (
+            <>
+              <ModuleTabBar
+                lang={lang}
+                activeValue={primaryTab}
+                onSelect={(val) => {
+                  if (val === 'partners') setMasterTab('suppliers');
+                  else setMasterTab(val);
+                }}
+                items={[
+                  { value: 'products', label: tr('Produk', 'Products'), icon: Package },
+                  { value: 'partners', label: tr('Relasi', 'Partners'), icon: Users },
+                  { value: 'warehouses', label: tr('Gudang', 'Warehouses'), icon: WarehouseIcon },
+                  { value: 'refs', label: tr('Referensi', 'References'), icon: Tags },
+                  { value: 'users', label: tr('User & Role', 'Users & Roles'), icon: UserCog },
+                ]}
+              />
+
+              {primaryTab === 'partners' && (
+                <SegmentedSubToggle
+                  lang={lang}
+                  value={masterTab === 'customers' ? 'customers' : 'suppliers'}
+                  onChange={setMasterTab}
+                  options={[
+                    { value: 'suppliers', label: tr('Supplier', 'Suppliers') },
+                    { value: 'customers', label: tr('Customer', 'Customers') },
+                  ]}
+                />
+              )}
+            </>
+          );
+        })()}
 
         <ProductTable
           products={prodPagination.items}

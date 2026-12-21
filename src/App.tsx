@@ -14,7 +14,7 @@ import {
   buildPublicCompanyProfile,
   isPublicCatalogLocation,
 } from './models/catalogModel';
-import { getModuleBadges } from './models/navigationModel';
+import { getModuleBadges, getSubTabBadges } from './models/navigationModel';
 import { canAccessModule } from './models/rbac';
 
 const DashboardView = React.lazy(() =>
@@ -61,7 +61,7 @@ function AuthenticatedErpApp({
 }) {
   const erp = useErpController();
   const { tr } = useI18n();
-  const { recordModuleVisit } = useUiPreferences();
+  const { recordModuleVisit, setModuleTab } = useUiPreferences();
   const [internalPublicPreview, setInternalPublicPreview] = useState(false);
 
   const effectiveModule = erp.currentUser
@@ -83,6 +83,19 @@ function AuthenticatedErpApp({
         : {},
     [erp.currentUser, erp.state]
   );
+
+  const subTabBadges = useMemo(() => {
+    if (!erp.currentUser) return {};
+    const user = erp.currentUser;
+    const unreadNotifs = erp.state.notifications.filter((n) => {
+      const visible =
+        n.targetRoles && n.targetRoles.length > 0
+          ? n.targetRoles.includes(user.role)
+          : !n.linkModule || canAccessModule(user.role, n.linkModule);
+      return visible && !(n.readBy || []).includes(user.uid);
+    }).length;
+    return getSubTabBadges(erp.state, user.role, unreadNotifs);
+  }, [erp.currentUser, erp.state]);
 
   if (erp.authMode === 'loading') {
     return (
@@ -178,7 +191,12 @@ function AuthenticatedErpApp({
         settings={erp.state.settings}
         activeModule={effectiveModule}
         onSelectModule={erp.setActiveModule}
+        onSelectSubTab={(mod, tabKey) => {
+          setModuleTab(mod, tabKey);
+          erp.setActiveModule(mod);
+        }}
         badges={moduleBadges}
+        subTabBadges={subTabBadges}
         notifications={erp.state.notifications}
         onMarkNotifRead={erp.markNotificationRead}
         onSwitchPreviewRole={erp.switchPreviewRole}

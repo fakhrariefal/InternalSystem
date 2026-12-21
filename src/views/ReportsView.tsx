@@ -1,7 +1,16 @@
-import { Download, FileSpreadsheet, Printer } from 'lucide-react';
+import {
+  Boxes,
+  Download,
+  FileSpreadsheet,
+  Landmark,
+  Printer,
+  ShoppingBag,
+  Target,
+} from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { usePrintDocument } from '../components/PrintableDocumentModal';
+import { ModuleTabBar, SegmentedSubToggle } from '../components/SubMenuNav';
 import { BulkActionBar, SelectCheckbox } from '../components/ui/BulkActions';
 import { DensityToggleButton, TablePaginationBar } from '../components/ui/DataTableEnhancements';
 import {
@@ -12,10 +21,13 @@ import {
   CardTitle,
   NativeSelect,
   StatusLabel,
+  Tabs,
 } from '../components/ui/primitives';
 import type { ErpController } from '../controllers/useErpController';
 import { useBulkSelection } from '../hooks/useBulkSelection';
 import { useI18n } from '../lib/i18n';
+import { useUiPreferences } from '../lib/uiPreferences';
+import { resolvePrimarySubTab } from '../models/navigationModel';
 import {
   computeBudgetVsActual,
   computeIncomeStatement,
@@ -61,10 +73,25 @@ export function ReportsView({ erp }: { erp: ErpController }) {
   const { state } = erp;
   const { lang, tr } = useI18n();
   const { openPrintPreview } = usePrintDocument();
+  const { getModuleTab, setModuleTab } = useUiPreferences();
   const rate = state.settings.defaultExchangeRateUsdIdr;
   const companyIsPkp = isCompanyPkp(state.settings);
   const effectiveTaxRate = getEffectiveTaxRatePercent(state.settings);
-  const [activeReport, setActiveReport] = useState<ReportKind>('valuation');
+  const VALID_REPORTS: ReportKind[] = [
+    'sales',
+    'purchase',
+    'valuation',
+    'movement',
+    'income_statement',
+    'monthly_performance',
+    'aging',
+    'vat_reconciliation',
+    'budget_vs_actual',
+  ];
+  const rawStored = getModuleTab('reports', 'sales') as ReportKind;
+  const activeReport: ReportKind = VALID_REPORTS.includes(rawStored) ? rawStored : 'sales';
+  const setActiveReport = (next: ReportKind) => setModuleTab('reports', next);
+  const primaryReportGroup = resolvePrimarySubTab('reports', activeReport) || 'commercial';
   const [vatMonth, setVatMonth] = useState<string>('ALL');
   const [page, setPage] = useState<number>(1);
   const [pageSize, setPageSize] = useState<number>(25);
@@ -823,35 +850,83 @@ export function ReportsView({ erp }: { erp: ErpController }) {
         </div>
       </div>
 
-      {/* Report Selector (single horizontal scrollable rail) */}
-      <div className="flex flex-nowrap overflow-x-auto no-scrollbar max-w-full items-center gap-1 border border-slate-200/80 dark:border-white/[0.08] bg-[#EBF3FA]/70 dark:bg-sky-500/10 p-1 rounded-lg w-fit">
-        {(
-          [
-            ['valuation', 'Stock Valuation'],
-            ['movement', 'Inventory Movement'],
-            ['purchase', 'Purchase Report'],
-            ['sales', 'Sales Report'],
-            ['aging', 'Hutang & Piutang Aging'],
-            ['income_statement', 'Laba Rugi'],
-            ['monthly_performance', 'Performa Bulanan'],
-            ['vat_reconciliation', companyIsPkp ? 'Rekonsiliasi PPN (PKP)' : 'Rekonsiliasi PPN (Non-PKP)'],
-            ['budget_vs_actual', 'Budget vs Realisasi'],
-          ] as Array<[ReportKind, string]>
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => setActiveReport(id)}
-            className={`px-3 min-h-[38px] rounded-md text-xs font-medium whitespace-nowrap cursor-pointer transition-colors shrink-0 ${
-              activeReport === id
-                ? 'bg-[#0B1B3A] dark:bg-sky-500 text-white shadow-xs'
-                : 'text-slate-600 dark:text-slate-400 hover:text-[#0B1B3A] dark:hover:text-white'
-            }`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      {/* Unified 4-group report navigation + inner segmented selector */}
+      <Tabs
+        value={primaryReportGroup}
+        onValueChange={(group) => {
+          if (group === 'commercial') setActiveReport('sales');
+          else if (group === 'inventory') setActiveReport('valuation');
+          else if (group === 'finance') setActiveReport('income_statement');
+          else if (group === 'budget') setActiveReport('budget_vs_actual');
+        }}
+        className="space-y-3"
+      >
+        <ModuleTabBar
+          lang={lang}
+          activeValue={primaryReportGroup}
+          onSelect={(group) => {
+            if (group === 'commercial') setActiveReport('sales');
+            else if (group === 'inventory') setActiveReport('valuation');
+            else if (group === 'finance') setActiveReport('income_statement');
+            else if (group === 'budget') setActiveReport('budget_vs_actual');
+          }}
+          items={[
+            { value: 'commercial', label: tr('Penjualan & Beli', 'Sales & Purchase'), icon: ShoppingBag },
+            { value: 'inventory', label: tr('Persediaan', 'Inventory'), icon: Boxes },
+            { value: 'finance', label: tr('Keuangan & Pajak', 'Finance & Tax'), icon: Landmark },
+            { value: 'budget', label: tr('Anggaran', 'Budget'), icon: Target },
+          ]}
+        />
+
+        {primaryReportGroup === 'commercial' && (
+          <SegmentedSubToggle<ReportKind>
+            lang={lang}
+            value={activeReport === 'purchase' ? 'purchase' : 'sales'}
+            onChange={setActiveReport}
+            options={[
+              { value: 'sales', label: tr('Laporan Penjualan', 'Sales Report') },
+              { value: 'purchase', label: tr('Laporan Pembelian', 'Purchase Report') },
+            ]}
+          />
+        )}
+
+        {primaryReportGroup === 'inventory' && (
+          <SegmentedSubToggle<ReportKind>
+            lang={lang}
+            value={activeReport === 'movement' ? 'movement' : 'valuation'}
+            onChange={setActiveReport}
+            options={[
+              { value: 'valuation', label: tr('Valuasi Stok', 'Stock Valuation') },
+              { value: 'movement', label: tr('Mutasi Persediaan', 'Inventory Movement') },
+            ]}
+          />
+        )}
+
+        {primaryReportGroup === 'finance' && (
+          <SegmentedSubToggle<ReportKind>
+            lang={lang}
+            value={
+              ['income_statement', 'monthly_performance', 'aging', 'vat_reconciliation'].includes(
+                activeReport
+              )
+                ? activeReport
+                : 'income_statement'
+            }
+            onChange={setActiveReport}
+            options={[
+              { value: 'income_statement', label: tr('Laba Rugi', 'Income Statement') },
+              { value: 'monthly_performance', label: tr('Performa Bulanan', 'Monthly Performance') },
+              { value: 'aging', label: tr('Aging AP/AR', 'AP/AR Aging') },
+              {
+                value: 'vat_reconciliation',
+                label: companyIsPkp
+                  ? tr('Rekonsiliasi PPN (PKP)', 'VAT Recon (PKP)')
+                  : tr('Rekonsiliasi PPN (Non-PKP)', 'VAT Recon (Non-PKP)'),
+              },
+            ]}
+          />
+        )}
+      </Tabs>
 
       {activeReport === 'vat_reconciliation' && (
         <div className="space-y-3">
