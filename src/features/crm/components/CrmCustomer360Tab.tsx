@@ -1,5 +1,5 @@
 import { AlertTriangle, Building2, Mail, MessageCircle, Plus, Search } from 'lucide-react';
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Button, Input } from '../../../components/ui/primitives';
 import { cn } from '../../../lib/utils';
 import { formatCurrency } from '../../../models/erpShared';
@@ -188,15 +188,20 @@ export function CrmCustomer360Tab({
                   {canWrite && (
                     <Button
                       size="sm"
-                      onClick={() =>
+                      onClick={() => {
+                        const rawContact = (activeSummary.customer.contactPerson || '').trim();
+                        const safeContact =
+                          rawContact.length >= 2 && rawContact !== '-' && rawContact !== 'N/A'
+                            ? rawContact
+                            : 'PIC Purchasing';
                         onCreateLeadForCustomer(
                           activeSummary.customer.name,
-                          activeSummary.customer.contactPerson || 'PIC Purchasing',
+                          safeContact,
                           activeSummary.customer.phone || '',
                           activeSummary.customer.email || '',
                           activeSummary.customer.id
-                        )
-                      }
+                        );
+                      }}
                     >
                       <Plus className="h-3.5 w-3.5" />
                       Buat Deal

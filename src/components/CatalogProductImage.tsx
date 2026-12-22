@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Package } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { getCatalogMonogram } from '../models/catalogModel';

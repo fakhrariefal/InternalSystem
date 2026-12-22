@@ -1447,11 +1447,13 @@ const CAMEL_TO_SNAKE_FIELD: Record<string, string> = {
   createdAt: 'created_at',
   displayName: 'display_name',
   photoURL: 'photo_url',
+  photoUrl: 'photo_url',
   claimedFromUserId: 'claimed_from_user_id',
   picName: 'pic_name',
   vendorCategory: 'vendor_category',
   taxStatus: 'tax_status',
   contactPerson: 'contact_person',
+  contactName: 'contact_name',
   bankAccount: 'bank_account',
   paymentScheme: 'payment_scheme',
   paymentTermDays: 'payment_term_days',
@@ -1658,6 +1660,7 @@ const NULLABLE_UUID_COLUMNS = new Set([
   'owner_id',
   'lead_id',
   'converted_quotation_id',
+  'primary_supplier_id',
 ]);
 
 export const TABLE_ALLOWED_COLUMNS: Record<ErpTableName, ReadonlySet<string>> = {
@@ -1849,6 +1852,25 @@ export function serializePayload(
   }
   if (companyId && table !== 'companies' && allowedCols.has('company_id')) {
     row.company_id = companyId;
+  }
+  if (table === 'crm_leads') {
+    if (
+      'contact_name' in row &&
+      (row.contact_name === null ||
+        typeof row.contact_name !== 'string' ||
+        !row.contact_name.trim() ||
+        row.contact_name.trim() === '-')
+    ) {
+      row.contact_name = 'PIC Purchasing';
+    }
+    if (
+      'company_name' in row &&
+      (row.company_name === null ||
+        typeof row.company_name !== 'string' ||
+        !row.company_name.trim())
+    ) {
+      row.company_name = 'Perusahaan Pelanggan';
+    }
   }
   return row;
 }
@@ -3447,6 +3469,24 @@ export async function saveSupabaseRecord(
       }
       emitErpTableMutation('stock_movements');
       return;
+    }
+
+    if (table === 'crm_leads') {
+      if (
+        !row.contact_name ||
+        typeof row.contact_name !== 'string' ||
+        !row.contact_name.trim() ||
+        row.contact_name.trim() === '-'
+      ) {
+        row.contact_name = 'PIC Purchasing';
+      }
+      if (
+        !row.company_name ||
+        typeof row.company_name !== 'string' ||
+        !row.company_name.trim()
+      ) {
+        row.company_name = 'Perusahaan Pelanggan';
+      }
     }
 
     let { error } = await supabase.from(table).insert(row);

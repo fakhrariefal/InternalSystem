@@ -136,8 +136,14 @@ export function CrmLeadFormDialog({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (companyName.trim().length < 2 || contactName.trim().length < 2) {
-      setError('Nama perusahaan dan nama PIC wajib diisi minimal 2 karakter.');
+    const cleanCompany = companyName.trim();
+    const cleanContact =
+      contactName.trim().length >= 2 && contactName.trim() !== '-'
+        ? contactName.trim()
+        : 'PIC Purchasing';
+
+    if (cleanCompany.length < 2) {
+      setError('Nama perusahaan / prospek wajib diisi minimal 2 karakter.');
       return;
     }
     if (stage === 'LOST' && lostReason.trim().length < 3) {
@@ -157,8 +163,8 @@ export function CrmLeadFormDialog({
     const saved = await onSubmit({
       id: initialLead?.id,
       isNew: !initialLead,
-      companyName: companyName.trim(),
-      contactName: contactName.trim(),
+      companyName: cleanCompany,
+      contactName: cleanContact,
       phone: phone.trim(),
       email: email.trim(),
       source,
@@ -226,12 +232,11 @@ export function CrmLeadFormDialog({
               />
             </label>
             <label className="space-y-1 text-xs font-medium text-slate-700 dark:text-slate-300">
-              <span>Nama PIC *</span>
+              <span>Nama PIC</span>
               <Input
                 value={contactName}
                 onChange={(e) => setContactName(e.target.value)}
-                placeholder="Bpk. / Ibu ..."
-                required
+                placeholder="Bpk. / Ibu ... (opsional)"
               />
             </label>
             <label className="space-y-1 text-xs font-medium text-slate-700 dark:text-slate-300">

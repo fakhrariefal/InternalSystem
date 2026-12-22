@@ -1044,8 +1044,7 @@ test('computeBalancedIdrSplit prevents 1-IDR USD FX rounding imbalances across s
   const stockUsd = 10.12;
   const svcUsd = 5.13;
   const subtotalUsd = 15.25;
-  const taxUsd = 1.6775; // subtotal * 11%
-  const totalUsd = 16.9275;
+  const totalUsd = 16.9275; // subtotal * 1.11
 
   const res = computeBalancedIdrSplit(subtotalUsd, totalUsd, 'USD', rate, stockUsd, svcUsd);
   assert.equal(res.subtotalIdr + res.taxIdr, res.totalIdr);

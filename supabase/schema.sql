@@ -1478,7 +1478,7 @@ CREATE TABLE IF NOT EXISTS public.crm_leads (
   company_id UUID NOT NULL REFERENCES public.companies(id) ON DELETE CASCADE,
   lead_code TEXT NOT NULL,
   company_name TEXT NOT NULL,
-  contact_name TEXT NOT NULL,
+  contact_name TEXT NOT NULL DEFAULT 'PIC Purchasing',
   phone TEXT DEFAULT '',
   email TEXT DEFAULT '',
   source TEXT NOT NULL DEFAULT 'WHATSAPP',

@@ -88,9 +88,16 @@ export function useCrmController(deps: DomainControllerDeps) {
       }
 
       const companyName = sanitizeString(input.companyName, 160);
-      const contactName = sanitizeString(input.contactName, 120);
-      if (companyName.length < 2 || contactName.length < 2) {
-        toast.error('Nama perusahaan dan nama PIC wajib diisi minimal 2 karakter.');
+      let contactName = sanitizeString(input.contactName, 120);
+      if (!contactName || contactName.length < 2 || contactName === '-' || contactName === 'N/A') {
+        contactName = input.customerId
+          ? 'PIC Purchasing'
+          : companyName
+          ? `PIC ${companyName.slice(0, 40)}`
+          : 'PIC Purchasing';
+      }
+      if (companyName.length < 2) {
+        toast.error('Nama perusahaan wajib diisi minimal 2 karakter.');
         return null;
       }
 
@@ -451,6 +458,8 @@ export function useCrmController(deps: DomainControllerDeps) {
         updatedAt: now,
       };
 
+      const prevCustomers = state.customers;
+      const prevLeadsForCust = state.crmLeads || [];
       setState((prev) => ({
         ...prev,
         customers: [newCustomer, ...prev.customers],
@@ -472,6 +481,7 @@ export function useCrmController(deps: DomainControllerDeps) {
           );
         } catch (err) {
           if (!isMissingCrmTable(err)) {
+            setState((prev) => ({ ...prev, customers: prevCustomers, crmLeads: prevLeadsForCust }));
             toast.error(`Gagal menyimpan customer baru: ${err instanceof Error ? err.message : 'Kesalahan database'}`);
             return null;
           }
@@ -603,6 +613,8 @@ export function useCrmController(deps: DomainControllerDeps) {
       const nextStage: CrmLeadStage =
         lead.stage === 'NEW' || lead.stage === 'QUALIFIED' ? 'PROPOSAL' : lead.stage;
 
+      const prevQuotations = state.salesQuotations;
+      const prevLeadsForQt = state.crmLeads || [];
       setState((prev) => ({
         ...prev,
         salesQuotations: [quotation, ...prev.salesQuotations],
@@ -641,6 +653,11 @@ export function useCrmController(deps: DomainControllerDeps) {
           );
         } catch (err) {
           if (!isMissingCrmTable(err)) {
+            setState((prev) => ({
+              ...prev,
+              salesQuotations: prevQuotations,
+              crmLeads: prevLeadsForQt,
+            }));
             toast.error(`Gagal menyimpan Quotation: ${err instanceof Error ? err.message : 'Kesalahan database'}`);
             return null;
           }
@@ -728,6 +745,8 @@ export function useCrmController(deps: DomainControllerDeps) {
         updatedAt: now,
       };
 
+      const prevSalesOrders = state.salesOrders;
+      const prevLeadsForSo = state.crmLeads || [];
       setState((prev) => ({
         ...prev,
         salesOrders: [salesOrder, ...prev.salesOrders],
@@ -766,6 +785,11 @@ export function useCrmController(deps: DomainControllerDeps) {
           );
         } catch (err) {
           if (!isMissingCrmTable(err)) {
+            setState((prev) => ({
+              ...prev,
+              salesOrders: prevSalesOrders,
+              crmLeads: prevLeadsForSo,
+            }));
             toast.error(`Gagal menyimpan Sales Order: ${err instanceof Error ? err.message : 'Kesalahan database'}`);
             return null;
           }

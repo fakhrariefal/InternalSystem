@@ -1,5 +1,5 @@
 import { ArrowRight, Clock, Plus, Search, X } from 'lucide-react';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { MODULE_LABELS, useI18n } from '../lib/i18n';
 import { useUiPreferences } from '../lib/uiPreferences';
 import { cn } from '../lib/utils';

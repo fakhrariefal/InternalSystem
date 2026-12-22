@@ -1,5 +1,4 @@
 import { ArrowRight, CheckCircle2, FileText, Inbox, Mail, MessageCircle } from 'lucide-react';
-import React from 'react';
 import { Button } from '../../../components/ui/primitives';
 import { cn } from '../../../lib/utils';
 import type { CrmLead } from '../../../models/types';

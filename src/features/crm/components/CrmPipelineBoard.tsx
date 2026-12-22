@@ -5,7 +5,7 @@ import {
   MessageCircle,
   Search,
 } from 'lucide-react';
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Input, NativeSelect } from '../../../components/ui/primitives';
 import { cn } from '../../../lib/utils';
 import { formatCurrency } from '../../../models/erpShared';

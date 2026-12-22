@@ -1,6 +1,6 @@
 import { CheckCircle2, Download, Layers, Mail, MapPin, Phone, QrCode, X } from 'lucide-react';
 import QRCode from 'qrcode';
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { cn } from '../lib/utils';
 import {
   CATALOG_VALUE_PILLARS,

@@ -4,7 +4,6 @@ import {
   ArrowUpDown,
   Download,
   FileSpreadsheet,
-  Package,
   PackageSearch,
   QrCode,
   RotateCcw,

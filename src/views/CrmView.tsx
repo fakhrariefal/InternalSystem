@@ -1,5 +1,5 @@
 import { BarChart3, Clock, Inbox, Kanban, Plus, Users } from 'lucide-react';
-import React, { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ModuleTabBar } from '../components/SubMenuNav';
 import { Button, Tabs, TabsContent } from '../components/ui/primitives';
 import type { ErpController } from '../controllers/useErpController';
@@ -111,13 +111,18 @@ export function CrmView({ erp }: { erp: ErpController }) {
     email: string,
     customerId: string
   ) => {
+    const rawContact = (contactName || '').trim();
+    const safeContact =
+      rawContact.length >= 2 && rawContact !== '-' && rawContact !== 'N/A'
+        ? rawContact
+        : 'PIC Purchasing';
     void erp
       .saveCrmLead({
         isNew: true,
-        companyName,
-        contactName,
-        phone,
-        email,
+        companyName: companyName.trim(),
+        contactName: safeContact,
+        phone: (phone || '').trim(),
+        email: (email || '').trim(),
         customerId,
         source: 'WHATSAPP',
         stage: 'QUALIFIED',

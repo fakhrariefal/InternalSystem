@@ -352,10 +352,56 @@ test('serializePayload maps crm_leads and crm_activities fields accurately', () 
   );
   assert.equal(leadRow.company_id, companyId);
   assert.equal(leadRow.lead_code, 'CRM-2026-0099');
+  assert.equal(leadRow.company_name, 'PT Prospek Jaya');
+  assert.equal(leadRow.contact_name, 'Fajar');
   assert.equal(leadRow.estimated_value_idr, 55000000);
   assert.equal(leadRow.owner_id, null);
   assert.equal(leadRow.customer_id, null);
   assert.equal(leadRow.external_ref_code, 'RFQ-20261220-001');
+
+  // Test fallback when contactName is missing, empty string, or dash
+  const fallbackLeadRow = serializePayload(
+    'crm_leads',
+    {
+      id: leadId,
+      leadCode: 'CRM-2026-0100',
+      companyName: 'PT Kopkar Indonesia Epson Industry',
+      contactName: '-',
+      source: 'WHATSAPP',
+      stage: 'QUALIFIED',
+    },
+    companyId
+  );
+  assert.equal(fallbackLeadRow.contact_name, 'PIC Purchasing');
+  assert.equal(fallbackLeadRow.company_name, 'PT Kopkar Indonesia Epson Industry');
+
+  // Partial updates must NEVER inject default company_name or contact_name
+  const partialLeadUpdate = serializePayload(
+    'crm_leads',
+    {
+      stage: 'NEGOTIATION',
+      probabilityPercent: 80,
+      updatedAt: '2026-12-22T05:00:00.000Z',
+    },
+    companyId
+  );
+  assert.equal('company_name' in partialLeadUpdate, false);
+  assert.equal('contact_name' in partialLeadUpdate, false);
+  assert.equal(partialLeadUpdate.stage, 'NEGOTIATION');
+
+  // Empty string on products.primarySupplierId must serialize as null (UUID column)
+  const productRow = serializePayload(
+    'products',
+    {
+      id: '44444444-4444-4444-8444-444444444444',
+      sku: 'SKU-TEST',
+      name: 'Test Item',
+      uomCode: 'PCS',
+      primarySupplierId: '',
+    },
+    companyId
+  );
+  assert.equal(productRow.primary_supplier_id, null);
 
   const actRow = serializePayload(
     'crm_activities',

@@ -1,5 +1,5 @@
 import { CheckCircle2, ChevronLeft, ChevronRight, Plus, Send, Tag, X } from 'lucide-react';
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   formatCatalogMetaLine,
   getCategoryPathLabels,

@@ -1,5 +1,4 @@
 import { Download, Eye, FileDown, Plus, Send, ShoppingBag, Sparkles, Trash2, X } from 'lucide-react';
-import React from 'react';
 import {
   formatCatalogMetaLine,
   getTotalSelectionUnits,
