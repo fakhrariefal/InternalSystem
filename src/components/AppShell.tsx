@@ -25,6 +25,7 @@ import {
   ShoppingCart,
   Sun,
   UserCheck,
+  Users,
   X,
 } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
@@ -80,6 +81,7 @@ const MODULE_ICONS: Record<AppModule, React.ComponentType<{ className?: string }
   sales: ClipboardList,
   accounting: ReceiptText,
   reports: BarChart3,
+  hr: Users,
   system: Settings,
 };
 

@@ -13,10 +13,10 @@ import {
   resolvePrimarySubTab,
 } from './navigationModel';
 
-test('NAV_GROUPS covers all 11 ERP modules uniquely in logical work sections', () => {
+test('NAV_GROUPS covers all 12 ERP modules uniquely in logical work sections', () => {
   const allModules = NAV_GROUPS.flatMap((g) => g.modules);
-  assert.equal(allModules.length, 11);
-  assert.equal(new Set(allModules).size, 11);
+  assert.equal(allModules.length, 12);
+  assert.equal(new Set(allModules).size, 12);
   assert.deepEqual(
     NAV_GROUPS.map((g) => g.id),
     ['overview', 'operations', 'catalog_master', 'finance_governance']

@@ -1,4 +1,4 @@
-import { ClipboardList, FileCheck2, FileText, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { ClipboardList, FileCheck2, FileText, Plus, RotateCcw, ShieldCheck, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { usePrintDocument } from '../components/PrintableDocumentModal';
@@ -7,6 +7,7 @@ import { Button, Tabs, TabsContent } from '../components/ui/primitives';
 import type { ErpController } from '../controllers/useErpController';
 import { SalesConfirmDialogs } from '../features/sales/components/SalesConfirmDialogs';
 import { SalesContractTab } from '../features/sales/components/SalesContractTab';
+import { SalesGovernancePanel } from '../features/sales/components/SalesGovernancePanel';
 import { SalesOrderDetailDrawer } from '../features/sales/components/SalesOrderDetailDrawer';
 import { SalesOrderForm } from '../features/sales/components/SalesOrderForm';
 import { SalesOrderTable } from '../features/sales/components/SalesOrderTable';
@@ -899,6 +900,11 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
                   label: tr('Retur', 'Returns'),
                   icon: RotateCcw,
                 },
+                {
+                  value: 'governance',
+                  label: tr('Tata Kelola', 'Governance'),
+                  icon: ShieldCheck,
+                },
               ]}
             />
           );
@@ -1062,6 +1068,14 @@ export function SalesOrderView({ erp }: { erp: ErpController }) {
             retQtys={retQtys}
             setRetQtys={setRetQtys}
             onSaveGoodsReturn={erp.saveGoodsReturn}
+          />
+        </TabsContent>
+
+        <TabsContent value="governance" className="space-y-4">
+          <SalesGovernancePanel
+            state={state}
+            exchangeRateUsdIdr={rate}
+            currentRole={currentUser?.role}
           />
         </TabsContent>
       </Tabs>

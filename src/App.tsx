@@ -50,6 +50,9 @@ const AccountingView = React.lazy(() =>
 const ReportsView = React.lazy(() =>
   import('./views/ReportsView').then((m) => ({ default: m.ReportsView }))
 );
+const HrView = React.lazy(() =>
+  import('./views/HrView').then((m) => ({ default: m.HrView }))
+);
 const SystemView = React.lazy(() =>
   import('./views/SystemView').then((m) => ({ default: m.SystemView }))
 );
@@ -222,6 +225,7 @@ function AuthenticatedErpApp({
           {effectiveModule === 'sales' && <SalesOrderView erp={erp} />}
           {effectiveModule === 'accounting' && <AccountingView erp={erp} />}
           {effectiveModule === 'reports' && <ReportsView erp={erp} />}
+          {effectiveModule === 'hr' && <HrView erp={erp} />}
           {effectiveModule === 'system' && <SystemView erp={erp} />}
         </Suspense>
       </AppShell>

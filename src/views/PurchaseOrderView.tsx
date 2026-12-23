@@ -1,10 +1,19 @@
-import { FileSpreadsheet, Plus, RotateCcw, ShoppingCart, Trash2 } from 'lucide-react';
+import {
+  Award,
+  ClipboardList,
+  FileSpreadsheet,
+  Plus,
+  RotateCcw,
+  ShoppingCart,
+  Trash2,
+} from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { usePrintDocument } from '../components/PrintableDocumentModal';
 import { ModuleTabBar } from '../components/SubMenuNav';
 import { Button, Tabs, TabsContent } from '../components/ui/primitives';
 import type { ErpController } from '../controllers/useErpController';
+import { ProcurementGovernancePanel } from '../features/purchasing/components/ProcurementGovernancePanel';
 import { PurchaseConfirmDialogs } from '../features/purchasing/components/PurchaseConfirmDialogs';
 import { PurchaseOrderDetailDrawer } from '../features/purchasing/components/PurchaseOrderDetailDrawer';
 import { PurchaseOrderForm } from '../features/purchasing/components/PurchaseOrderForm';
@@ -623,6 +632,16 @@ export function PurchaseOrderView({ erp }: { erp: ErpController }) {
                   label: tr('Retur', 'Returns'),
                   icon: RotateCcw,
                 },
+                {
+                  value: 'requisitions',
+                  label: tr('PR Internal', 'Requisitions'),
+                  icon: ClipboardList,
+                },
+                {
+                  value: 'vendor-score',
+                  label: tr('Skor Supplier', 'Vendor Score'),
+                  icon: Award,
+                },
               ]}
             />
           );
@@ -758,6 +777,28 @@ export function PurchaseOrderView({ erp }: { erp: ErpController }) {
             setRetQtys={setRetQtys}
             activeRetPo={activeRetPo}
             onSaveGoodsReturn={erp.saveGoodsReturn}
+          />
+        </TabsContent>
+
+        <TabsContent value="requisitions" className="space-y-4">
+          <ProcurementGovernancePanel
+            activeSection="requisitions"
+            state={state}
+            currentUserName={currentUser?.displayName}
+            canCreatePo={canCreate}
+            canApprovePo={canApprove}
+            onCreateDraftPo={erp.createPurchaseOrder}
+          />
+        </TabsContent>
+
+        <TabsContent value="vendor-score" className="space-y-4">
+          <ProcurementGovernancePanel
+            activeSection="vendor-score"
+            state={state}
+            currentUserName={currentUser?.displayName}
+            canCreatePo={canCreate}
+            canApprovePo={canApprove}
+            onCreateDraftPo={erp.createPurchaseOrder}
           />
         </TabsContent>
       </Tabs>

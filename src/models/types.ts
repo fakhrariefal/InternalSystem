@@ -104,6 +104,7 @@ export type AppModule =
   | 'sales'
   | 'accounting'
   | 'reports'
+  | 'hr'
   | 'system';
 
 export const BLUEPRINT_CONSTRAINTS = {

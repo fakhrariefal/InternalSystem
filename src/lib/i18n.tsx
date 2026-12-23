@@ -90,6 +90,7 @@ export const MODULE_LABELS: Record<
   sales: { id: 'Sales Order', en: 'Sales Orders', shortId: 'SO', shortEn: 'Sales' },
   accounting: { id: 'Accounting & Buku Besar', en: 'Accounting & Ledger', shortId: 'Akunting', shortEn: 'Ledger' },
   reports: { id: 'Laporan', en: 'Reports', shortId: 'Laporan', shortEn: 'Reports' },
+  hr: { id: 'HR & Karyawan', en: 'HR & Employees', shortId: 'HR', shortEn: 'HR' },
   system: { id: 'Sistem & Audit', en: 'System & Audit', shortId: 'Sistem', shortEn: 'System' },
 };
 

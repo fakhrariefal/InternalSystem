@@ -22,11 +22,13 @@ import {
   CardContent,
   StatusLabel,
   Tabs,
+  TabsContent,
 } from '../components/ui/primitives';
 import { computeAccountingAttention, resolvePrimarySubTab } from '../models/navigationModel';
 import type { ErpController } from '../controllers/useErpController';
 import { AccountingConfirmDialog } from '../features/accounting/components/AccountingConfirmDialog';
 import { AccountingPeriodManager } from '../features/accounting/components/AccountingPeriodManager';
+import { FinanceTaxProPanel } from '../features/accounting/components/FinanceTaxProPanel';
 import {
   isAutoJournalEntry,
   type CoaModalState,
@@ -1318,6 +1320,18 @@ export function AccountingView({ erp }: { erp: ErpController }) {
           />
         )}
 
+        {primaryTab === 'closing' && (
+          <SegmentedSubToggle
+            lang={lang}
+            value={activeTab === 'tax-pro' ? 'tax-pro' : 'closing'}
+            onChange={setActiveTab}
+            options={[
+              { value: 'closing', label: tr('Tutup Buku', 'Period Close') },
+              { value: 'tax-pro', label: tr('Pajak, Bank & Aset', 'Tax, Bank & Assets') },
+            ]}
+          />
+        )}
+
         <GeneralLedgerSection
           sortedAccounts={sortedAccounts}
           journalEntries={state.journalEntries}
@@ -1483,6 +1497,19 @@ export function AccountingView({ erp }: { erp: ErpController }) {
           onDeleteBudget={erp.deleteBudget}
           onRequestConfirm={setConfirmDialog}
         />
+
+        <TabsContent value="tax-pro">
+          <FinanceTaxProPanel
+            state={state}
+            sortedAccounts={sortedAccounts}
+            cashBankAccounts={cashBankAccounts}
+            exchangeRateUsdIdr={rate}
+            taxRatePercent={state.settings.taxRatePercent ?? 11}
+            canWrite={canWrite}
+            onCreateJournalEntry={erp.createJournalEntry}
+            onRecordInvoicePayment={erp.recordInvoicePayment}
+          />
+        </TabsContent>
       </Tabs>
 
       <JournalEntryForm

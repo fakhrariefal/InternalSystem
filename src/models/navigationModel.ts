@@ -35,7 +35,7 @@ export const NAV_GROUPS: NavGroupDefinition[] = [
     id: 'finance_governance',
     labelId: 'Keuangan & Tata Kelola',
     labelEn: 'Finance & Governance',
-    modules: ['accounting', 'system'],
+    modules: ['accounting', 'hr', 'system'],
   },
 ];
 
@@ -225,11 +225,14 @@ export const MODULE_SUB_MENUS: Partial<Record<AppModule, SubMenuItemDef[]>> = {
     { key: 'quotations', labelId: 'Quotation', labelEn: 'Quotations' },
     { key: 'contracts', labelId: 'Harga Kontrak', labelEn: 'Contract Pricing' },
     { key: 'returns', labelId: 'Retur', labelEn: 'Returns' },
+    { key: 'governance', labelId: 'Tata Kelola', labelEn: 'Governance' },
   ],
   purchasing: [
     { key: 'orders', labelId: 'Purchase Order', labelEn: 'Purchase Orders' },
     { key: 'rfq', labelId: 'Vendor RFQ', labelEn: 'Vendor RFQ' },
     { key: 'returns', labelId: 'Retur', labelEn: 'Returns' },
+    { key: 'requisitions', labelId: 'PR Internal', labelEn: 'Requisitions' },
+    { key: 'vendor-score', labelId: 'Skor Supplier', labelEn: 'Vendor Score' },
   ],
   inventory: [
     {
@@ -243,14 +246,14 @@ export const MODULE_SUB_MENUS: Partial<Record<AppModule, SubMenuItemDef[]>> = {
       key: 'io',
       labelId: 'Masuk / Keluar',
       labelEn: 'In / Out',
-      childKeys: ['gr', 'gi'],
+      childKeys: ['gr', 'gi', 'wms-do'],
       defaultTargetTab: 'gr',
     },
     {
       key: 'ops',
       labelId: 'Transfer & Opname',
       labelEn: 'Transfer & Opname',
-      childKeys: ['transfer', 'opname'],
+      childKeys: ['transfer', 'opname', 'wms-bins'],
       defaultTargetTab: 'transfer',
     },
     {
@@ -292,7 +295,19 @@ export const MODULE_SUB_MENUS: Partial<Record<AppModule, SubMenuItemDef[]>> = {
       childKeys: ['coa'],
       defaultTargetTab: 'statements',
     },
-    { key: 'closing', labelId: 'Tutup Buku', labelEn: 'Period Close' },
+    {
+      key: 'closing',
+      labelId: 'Tutup Buku',
+      labelEn: 'Period Close',
+      childKeys: ['tax-pro'],
+      defaultTargetTab: 'closing',
+    },
+  ],
+  hr: [
+    { key: 'employees', labelId: 'Karyawan', labelEn: 'Employees' },
+    { key: 'attendance', labelId: 'Absensi', labelEn: 'Attendance' },
+    { key: 'leaves', labelId: 'Cuti & Izin', labelEn: 'Leave Requests' },
+    { key: 'contracts', labelId: 'Kontrak & Divisi', labelEn: 'Contracts & Divisions' },
   ],
   system: [
     { key: 'approvals', labelId: 'Approval', labelEn: 'Approvals' },
@@ -704,6 +719,8 @@ const SUB_TAB_LABELS: Partial<Record<AppModule, Record<string, { id: string; en:
     orders: { id: 'Purchase Order', en: 'Purchase Orders' },
     rfq: { id: 'Vendor RFQ', en: 'Vendor RFQ' },
     returns: { id: 'Retur', en: 'Returns' },
+    requisitions: { id: 'PR Internal', en: 'Requisitions' },
+    'vendor-score': { id: 'Skor Supplier', en: 'Vendor Score' },
   },
   inventory: {
     stock: { id: 'Stok', en: 'Stock' },
@@ -711,9 +728,11 @@ const SUB_TAB_LABELS: Partial<Record<AppModule, Record<string, { id: string; en:
     io: { id: 'Masuk / Keluar', en: 'In / Out' },
     gr: { id: 'Goods Receipt (PO)', en: 'Goods Receipt (PO)' },
     gi: { id: 'Goods Issue', en: 'Goods Issue' },
+    'wms-do': { id: 'Surat Jalan Parsial', en: 'Partial Delivery' },
     ops: { id: 'Transfer & Opname', en: 'Transfer & Opname' },
     transfer: { id: 'Transfer Gudang', en: 'Warehouse Transfer' },
     opname: { id: 'Stock Opname', en: 'Stock Opname' },
+    'wms-bins': { id: 'Rak / Bin & Picking', en: 'Bins & Picking' },
     valuation: { id: 'Kartu Stok & HPP', en: 'Stock Card & COGS' },
     'landed-cost': { id: 'Landed Cost', en: 'Landed Cost' },
     movements: { id: 'Riwayat', en: 'History' },
@@ -730,6 +749,7 @@ const SUB_TAB_LABELS: Partial<Record<AppModule, Record<string, { id: string; en:
     quotations: { id: 'Quotation', en: 'Quotations' },
     contracts: { id: 'Harga Kontrak', en: 'Contract Pricing' },
     returns: { id: 'Retur', en: 'Returns' },
+    governance: { id: 'Tata Kelola', en: 'Governance' },
   },
   accounting: {
     invoices: { id: 'Hutang & Piutang', en: 'AP & AR' },
@@ -739,6 +759,13 @@ const SUB_TAB_LABELS: Partial<Record<AppModule, Record<string, { id: string; en:
     statements: { id: 'Neraca & Laporan', en: 'Financial Statements' },
     coa: { id: 'Daftar Akun', en: 'Chart of Accounts' },
     closing: { id: 'Tutup Buku', en: 'Period Close' },
+    'tax-pro': { id: 'Pajak, Bank & Aset', en: 'Tax, Bank & Assets' },
+  },
+  hr: {
+    employees: { id: 'Karyawan', en: 'Employees' },
+    attendance: { id: 'Absensi', en: 'Attendance' },
+    leaves: { id: 'Cuti & Izin', en: 'Leave Requests' },
+    contracts: { id: 'Kontrak & Divisi', en: 'Contracts & Divisions' },
   },
   system: {
     approvals: { id: 'Approval', en: 'Approvals' },

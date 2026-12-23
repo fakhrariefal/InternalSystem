@@ -35,6 +35,7 @@ import { RealTimeStockTable } from '../features/inventory/components/RealTimeSto
 import { StockMovementTable } from '../features/inventory/components/StockMovementTable';
 import { StockOpnameForm } from '../features/inventory/components/StockOpnameForm';
 import { WarehouseTransferForm } from '../features/inventory/components/WarehouseTransferForm';
+import { WmsProPanel } from '../features/inventory/components/WmsProPanel';
 import {
   computeStockQuickCounts,
   extractInventoryFilterOptions,
@@ -931,11 +932,12 @@ export function InventoryView({ erp }: { erp: ErpController }) {
               {primaryTab === 'io' && (
                 <SegmentedSubToggle
                   lang={lang}
-                  value={activeTab === 'gi' ? 'gi' : 'gr'}
+                  value={activeTab === 'gi' ? 'gi' : activeTab === 'wms-do' ? 'wms-do' : 'gr'}
                   onChange={setActiveTab}
                   options={[
                     { value: 'gr', label: tr('Goods Receipt (PO)', 'Goods Receipt (PO)') },
                     { value: 'gi', label: tr('Goods Issue', 'Goods Issue') },
+                    { value: 'wms-do', label: tr('Surat Jalan Parsial', 'Partial Delivery') },
                   ]}
                 />
               )}
@@ -943,11 +945,18 @@ export function InventoryView({ erp }: { erp: ErpController }) {
               {primaryTab === 'ops' && (
                 <SegmentedSubToggle
                   lang={lang}
-                  value={activeTab === 'opname' ? 'opname' : 'transfer'}
+                  value={
+                    activeTab === 'opname'
+                      ? 'opname'
+                      : activeTab === 'wms-bins'
+                      ? 'wms-bins'
+                      : 'transfer'
+                  }
                   onChange={setActiveTab}
                   options={[
                     { value: 'transfer', label: tr('Transfer Gudang', 'Warehouse Transfer') },
                     { value: 'opname', label: tr('Stock Opname', 'Stock Opname') },
+                    { value: 'wms-bins', label: tr('Rak / Bin & Picking', 'Bins & Picking') },
                   ]}
                 />
               )}
@@ -1198,6 +1207,30 @@ export function InventoryView({ erp }: { erp: ErpController }) {
             lcPreviewAllocation={lcPreviewAllocation}
             lcJournalPreview={lcJournalPreview}
             onCreateAndPostLandedCost={erp.createAndPostLandedCost}
+          />
+        </TabsContent>
+
+        <TabsContent value="wms-do">
+          <WmsProPanel
+            mode="delivery"
+            state={state}
+            canInventory={canInventory}
+            onOpenScanner={() => {
+              setScannerMode('lookup');
+              setScannerOpen(true);
+            }}
+          />
+        </TabsContent>
+
+        <TabsContent value="wms-bins">
+          <WmsProPanel
+            mode="bins"
+            state={state}
+            canInventory={canInventory}
+            onOpenScanner={() => {
+              setScannerMode('lookup');
+              setScannerOpen(true);
+            }}
           />
         </TabsContent>
       </Tabs>

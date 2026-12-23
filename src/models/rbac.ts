@@ -26,7 +26,8 @@ export type PermissionAction =
   | 'system:settings'
   | 'approval:review'
   | 'approval:rules'
-  | 'audit:view';
+  | 'audit:view'
+  | 'hr:write';
 
 export const ALL_ROLES: UserRole[] = [
   'Direktur',
@@ -108,6 +109,7 @@ const ROLE_PERMISSIONS: Record<UserRole, Set<PermissionAction>> = {
     'approval:review',
     'approval:rules',
     'audit:view',
+    'hr:write',
   ]),
   Manager: new Set([
     'master:write',
@@ -129,6 +131,7 @@ const ROLE_PERMISSIONS: Record<UserRole, Set<PermissionAction>> = {
     'system:settings',
     'approval:review',
     'audit:view',
+    'hr:write',
   ]),
   Purchasing: new Set([
     'master:write',
@@ -187,6 +190,7 @@ export const MODULE_ACCESS: Record<AppModule, UserRole[]> = {
   sales: OPERATIONAL_ROLES,
   accounting: OPERATIONAL_ROLES,
   reports: OPERATIONAL_ROLES,
+  hr: OPERATIONAL_ROLES,
   system: OPERATIONAL_ROLES,
 };
 
