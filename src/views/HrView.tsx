@@ -46,8 +46,10 @@ import {
   computeDivisionHeadcount,
   computeEmployeeLeaveBalance,
   computeInclusiveWorkingDays,
+  hasOverlappingLeaveRequest,
   HR_DEPARTMENTS,
   LEAVE_TYPE_LABELS,
+  listWorkingDatesInRange,
 } from '../features/hr/utils/hrHelpers';
 import { useI18n } from '../lib/i18n';
 import { useUiPreferences } from '../lib/uiPreferences';
@@ -62,6 +64,7 @@ import type {
 } from '../models/hrTypes';
 import { hasPermission } from '../models/rbac';
 import { loadHrData, saveHrData } from '../services/hrStore';
+import { addLocalDaysIso, getLocalTodayIso } from '../utils/dateUtils';
 
 interface HrViewProps {
   erp: ErpController;
@@ -128,8 +131,8 @@ function emptyEmployeeForm(nextNik: string): EmployeeFormState {
     department: HR_DEPARTMENTS[2],
     position: '',
     employmentStatus: 'KONTRAK',
-    joinDate: new Date().toISOString().slice(0, 10),
-    contractEndDate: new Date(Date.now() + 365 * 86400000).toISOString().slice(0, 10),
+    joinDate: getLocalTodayIso(),
+    contractEndDate: addLocalDaysIso(365),
     managerName: '',
     baseSalaryIdr: '7500000',
     annualLeaveQuota: '12',
@@ -152,8 +155,10 @@ export function HrView({ erp }: HrViewProps) {
 
   const companyId = state.settings.id || 'default';
   const canManageHr = hasPermission(currentUser?.role, 'hr:write');
+  const canViewSensitive = hasPermission(currentUser?.role, 'hr:sensitive');
 
   const [hrData, setHrData] = useState<HrWorkspaceData>(() => loadHrData(companyId, state));
+  const [confirmDeleteEmp, setConfirmDeleteEmp] = useState<HrEmployee | null>(null);
 
   useEffect(() => {
     setHrData(loadHrData(companyId, state));
@@ -164,14 +169,17 @@ export function HrView({ erp }: HrViewProps) {
     setHrData((prev) => {
       const next = updater(prev);
       saveHrData(companyId, next);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('dqh:hr-updated'));
+      }
       return next;
     });
   };
 
   // --- Computed Metrics ---
-  const today = new Date().toISOString().slice(0, 10);
+  const today = getLocalTodayIso();
   const currentMonth = today.slice(0, 7);
-  const currentYear = new Date().getFullYear();
+  const currentYear = Number(today.slice(0, 4)) || new Date().getFullYear();
 
   const activeEmployees = useMemo(
     () => hrData.employees.filter((e) => e.employmentStatus !== 'RESIGN'),
@@ -236,8 +244,8 @@ export function HrView({ erp }: HrViewProps) {
       joinDate: emp.joinDate,
       contractEndDate: emp.contractEndDate || '',
       managerName: emp.managerName || '',
-      baseSalaryIdr: String(emp.baseSalaryIdr || 0),
-      annualLeaveQuota: String(emp.annualLeaveQuota || 12),
+      baseSalaryIdr: String(emp.baseSalaryIdr ?? 0),
+      annualLeaveQuota: String(emp.annualLeaveQuota ?? 12),
       npwp: emp.npwp || '',
       bpjsKesehatan: emp.bpjsKesehatan || '',
       bpjsKetenagakerjaan: emp.bpjsKetenagakerjaan || '',
@@ -269,7 +277,9 @@ export function HrView({ erp }: HrViewProps) {
         empForm.employmentStatus === 'TETAP' ? undefined : empForm.contractEndDate || undefined,
       managerName: empForm.managerName.trim() || undefined,
       baseSalaryIdr: Math.max(0, Number(empForm.baseSalaryIdr) || 0),
-      annualLeaveQuota: Math.max(0, Number(empForm.annualLeaveQuota) || 12),
+      annualLeaveQuota: Number.isFinite(Number(empForm.annualLeaveQuota))
+        ? Math.max(0, Math.round(Number(empForm.annualLeaveQuota)))
+        : 12,
       npwp: empForm.npwp.trim() || undefined,
       bpjsKesehatan: empForm.bpjsKesehatan.trim() || undefined,
       bpjsKetenagakerjaan: empForm.bpjsKetenagakerjaan.trim() || undefined,
@@ -300,14 +310,17 @@ export function HrView({ erp }: HrViewProps) {
     );
   };
 
-  const handleDeleteEmployee = (emp: HrEmployee) => {
+  const handleConfirmDeleteEmployee = () => {
+    if (!confirmDeleteEmp) return;
+    const target = confirmDeleteEmp;
     persist((prev) => ({
       ...prev,
-      employees: prev.employees.filter((e) => e.id !== emp.id),
-      attendanceLogs: prev.attendanceLogs.filter((l) => l.employeeId !== emp.id),
-      leaveRequests: prev.leaveRequests.filter((l) => l.employeeId !== emp.id),
+      employees: prev.employees.filter((e) => e.id !== target.id),
+      attendanceLogs: prev.attendanceLogs.filter((l) => l.employeeId !== target.id),
+      leaveRequests: prev.leaveRequests.filter((l) => l.employeeId !== target.id),
     }));
-    toast.success(tr(`Data ${emp.fullName} dihapus.`, `${emp.fullName} removed.`));
+    setConfirmDeleteEmp(null);
+    toast.success(tr(`Data ${target.fullName} dihapus.`, `${target.fullName} removed.`));
   };
 
   // --- Tab 2: Attendance ---
@@ -381,37 +394,86 @@ export function HrView({ erp }: HrViewProps) {
   };
 
   // --- Tab 3: Leave Requests ---
-  const [lvEmpId, setLvEmpId] = useState(activeEmployees[0]?.id || '');
+  const myLinkedEmp = useMemo(
+    () =>
+      activeEmployees.find(
+        (e) =>
+          (currentUser?.uid && e.linkedUserId === currentUser.uid) ||
+          (currentUser?.email && e.email?.toLowerCase() === currentUser.email.toLowerCase())
+      ),
+    [activeEmployees, currentUser?.uid, currentUser?.email]
+  );
+
+  const selectableLeaveEmployees = canManageHr
+    ? activeEmployees
+    : myLinkedEmp
+    ? [myLinkedEmp]
+    : [];
+
+  const [lvEmpId, setLvEmpId] = useState(selectableLeaveEmployees[0]?.id || '');
   const [lvType, setLvType] = useState<LeaveType>('CUTI_TAHUNAN');
   const [lvStart, setLvStart] = useState(today);
   const [lvEnd, setLvEnd] = useState(today);
   const [lvReason, setLvReason] = useState('');
 
+  useEffect(() => {
+    if (!selectableLeaveEmployees.some((e) => e.id === lvEmpId)) {
+      setLvEmpId(selectableLeaveEmployees[0]?.id || '');
+    }
+  }, [selectableLeaveEmployees, lvEmpId]);
+
   const lvSelectedEmp =
-    activeEmployees.find((e) => e.id === lvEmpId) || activeEmployees[0];
+    selectableLeaveEmployees.find((e) => e.id === lvEmpId) || selectableLeaveEmployees[0];
   const lvDays = computeInclusiveWorkingDays(lvStart, lvEnd);
   const lvBalance = lvSelectedEmp
     ? computeEmployeeLeaveBalance(lvSelectedEmp, hrData.leaveRequests, currentYear)
-    : { quota: 12, used: 0, remaining: 12 };
+    : { quota: 12, used: 0, pending: 0, remaining: 12, remainingAfterPending: 12 };
 
   const handleSubmitLeave = () => {
     if (!lvSelectedEmp) {
-      toast.error(tr('Pilih karyawan terlebih dahulu.', 'Select an employee first.'));
+      toast.error(
+        canManageHr
+          ? tr('Pilih karyawan terlebih dahulu.', 'Select an employee first.')
+          : tr(
+              'Akun Anda belum terhubung ke profil karyawan HR. Hubungi Manager/Direktur.',
+              'Your account is not linked to an HR employee profile. Contact Manager/Director.'
+            )
+      );
       return;
     }
     if (lvDays <= 0) {
-      toast.error(tr('Tanggal selesai tidak boleh sebelum tanggal mulai.', 'End date cannot precede start date.'));
+      toast.error(
+        tr(
+          'Rentang tanggal tidak memiliki hari kerja valid (Minggu dikecualikan).',
+          'Date range has no valid working days (Sundays excluded).'
+        )
+      );
+      return;
+    }
+    const overlap = hasOverlappingLeaveRequest(
+      hrData.leaveRequests,
+      lvSelectedEmp.id,
+      lvStart,
+      lvEnd
+    );
+    if (overlap) {
+      toast.error(
+        tr(
+          `Tanggal bentrok dengan pengajuan ${LEAVE_TYPE_LABELS[overlap.leaveType]} (${overlap.startDate} s/d ${overlap.endDate}).`,
+          `Dates overlap with existing ${LEAVE_TYPE_LABELS[overlap.leaveType]} request (${overlap.startDate} to ${overlap.endDate}).`
+        )
+      );
       return;
     }
     if (!lvReason.trim()) {
       toast.error(tr('Alasan pengajuan cuti/izin wajib diisi.', 'Reason is required.'));
       return;
     }
-    if (lvType === 'CUTI_TAHUNAN' && lvDays > lvBalance.remaining) {
+    if (lvType === 'CUTI_TAHUNAN' && lvDays > lvBalance.remainingAfterPending) {
       toast.error(
         tr(
-          `Sisa cuti tahunan ${lvSelectedEmp.fullName} hanya ${lvBalance.remaining} hari.`,
-          `Remaining annual leave is only ${lvBalance.remaining} days.`
+          `Sisa kuota cuti tahunan ${lvSelectedEmp.fullName} (setelah pengajuan pending) hanya ${lvBalance.remainingAfterPending} hari.`,
+          `Remaining annual leave quota (after pending requests) is only ${lvBalance.remainingAfterPending} days.`
         )
       );
       return;
@@ -445,9 +507,9 @@ export function HrView({ erp }: HrViewProps) {
   };
 
   const handleReviewLeave = (reqId: string, decision: 'APPROVED' | 'REJECTED') => {
-    persist((prev) => ({
-      ...prev,
-      leaveRequests: prev.leaveRequests.map((l) =>
+    persist((prev) => {
+      const target = prev.leaveRequests.find((l) => l.id === reqId);
+      const nextLeaves = prev.leaveRequests.map((l) =>
         l.id === reqId
           ? {
               ...l,
@@ -457,11 +519,44 @@ export function HrView({ erp }: HrViewProps) {
               updatedAt: new Date().toISOString(),
             }
           : l
-      ),
-    }));
+      );
+
+      if (decision !== 'APPROVED' || !target) {
+        return { ...prev, leaveRequests: nextLeaves };
+      }
+
+      const attStatus: AttendanceStatus =
+        target.leaveType === 'SAKIT'
+          ? 'SAKIT'
+          : target.leaveType === 'IZIN'
+          ? 'IZIN'
+          : 'CUTI';
+      const dates = listWorkingDatesInRange(target.startDate, target.endDate);
+      const nextLogs = [...prev.attendanceLogs];
+      for (const dateStr of dates) {
+        const idx = nextLogs.findIndex(
+          (l) => l.employeeId === target.employeeId && l.attendanceDate === dateStr
+        );
+        const entry = {
+          id: `att_${target.employeeId}_${dateStr}`,
+          employeeId: target.employeeId,
+          attendanceDate: dateStr,
+          status: attStatus,
+          notes: `${LEAVE_TYPE_LABELS[target.leaveType]}: ${target.reason}`,
+          createdAt: new Date().toISOString(),
+        };
+        if (idx >= 0) nextLogs[idx] = { ...nextLogs[idx], ...entry };
+        else nextLogs.unshift(entry);
+      }
+
+      return { ...prev, leaveRequests: nextLeaves, attendanceLogs: nextLogs };
+    });
     toast.success(
       decision === 'APPROVED'
-        ? tr('Pengajuan cuti/izin disetujui.', 'Leave request approved.')
+        ? tr(
+            'Pengajuan disetujui & status absensi otomatis diperbarui.',
+            'Leave approved & attendance sheet updated automatically.'
+          )
         : tr('Pengajuan cuti/izin ditolak.', 'Leave request rejected.')
     );
   };
@@ -492,7 +587,10 @@ export function HrView({ erp }: HrViewProps) {
             variant="outline"
             size="sm"
             onClick={() => {
-              downloadCsv(`Data_Karyawan_${today}.csv`, buildEmployeesCsv(hrData.employees));
+              downloadCsv(
+                `Data_Karyawan_${today}.csv`,
+                buildEmployeesCsv(hrData.employees, canViewSensitive)
+              );
               toast.success(tr('CSV data karyawan diunduh.', 'Employee CSV downloaded.'));
             }}
           >
@@ -641,14 +739,16 @@ export function HrView({ erp }: HrViewProps) {
               <table className="w-full text-xs">
                 <thead className="bg-slate-50 dark:bg-white/[0.03] text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-[#1F293B]">
                   <tr>
-                    <th className="text-left px-4 py-2.5 font-medium">NIK / Karyawan</th>
+                    <th className="text-left px-4 py-2.5 font-medium">{tr('NIK / Karyawan', 'ID / Employee')}</th>
                     <th className="text-left px-4 py-2.5 font-medium">{tr('Jabatan & Divisi', 'Role & Division')}</th>
                     <th className="text-left px-4 py-2.5 font-medium">{tr('Kontak', 'Contact')}</th>
                     <th className="text-left px-4 py-2.5 font-medium">{tr('Status', 'Status')}</th>
                     <th className="text-center px-4 py-2.5 font-medium">{tr('Sisa Cuti', 'Leave Left')}</th>
-                    <th className="text-right px-4 py-2.5 font-medium">{tr('Gaji Pokok', 'Base Salary')}</th>
+                    {canViewSensitive && (
+                      <th className="text-right px-4 py-2.5 font-medium">{tr('Gaji Pokok', 'Base Salary')}</th>
+                    )}
                     {canManageHr && (
-                      <th className="text-right px-4 py-2.5 font-medium">{tr('Aksi', 'Action')}</th>
+                      <th className="text-right px-4 py-2.5 font-medium w-24">{tr('Aksi', 'Action')}</th>
                     )}
                   </tr>
                 </thead>
@@ -660,7 +760,7 @@ export function HrView({ erp }: HrViewProps) {
                         <td className="px-4 py-2.5">
                           <div className="font-semibold text-[#0B1B3A] dark:text-white">{emp.fullName}</div>
                           <div className="font-mono text-[11px] text-slate-500">
-                            {emp.nik} · Masuk {emp.joinDate}
+                            {emp.nik} · {tr('Masuk', 'Joined')} {emp.joinDate}
                           </div>
                         </td>
                         <td className="px-4 py-2.5">
@@ -687,33 +787,39 @@ export function HrView({ erp }: HrViewProps) {
                         </td>
                         <td className="px-4 py-2.5 text-center tabular-nums">
                           <span className="font-semibold">{bal.remaining}</span>
-                          <span className="text-slate-400"> / {bal.quota} hr</span>
+                          <span className="text-slate-400"> / {bal.quota} {tr('hr', 'd')}</span>
                         </td>
-                        <td className="px-4 py-2.5 text-right tabular-nums font-medium">
-                          {formatCurrency(emp.baseSalaryIdr, 'IDR')}
-                        </td>
+                        {canViewSensitive && (
+                          <td className="px-4 py-2.5 text-right tabular-nums font-medium">
+                            {formatCurrency(emp.baseSalaryIdr, 'IDR')}
+                          </td>
+                        )}
                         {canManageHr && (
                           <td className="px-4 py-2.5 text-right whitespace-nowrap">
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon"
-                              className="h-7 w-7"
-                              onClick={() => openEditEmployee(emp)}
-                              title={tr('Edit karyawan', 'Edit employee')}
-                            >
-                              <Edit3 className="h-3.5 w-3.5" />
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon"
-                              className="h-7 w-7 text-slate-400 hover:text-red-500"
-                              onClick={() => handleDeleteEmployee(emp)}
-                              title={tr('Hapus karyawan', 'Delete employee')}
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </Button>
+                            <div className="inline-flex items-center justify-end gap-1">
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                className="h-7 w-7"
+                                onClick={() => openEditEmployee(emp)}
+                                title={tr('Edit karyawan', 'Edit employee')}
+                                aria-label={tr(`Edit ${emp.fullName}`, `Edit ${emp.fullName}`)}
+                              >
+                                <Edit3 className="h-3.5 w-3.5" />
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                className="h-7 w-7 text-slate-400 hover:text-red-500"
+                                onClick={() => setConfirmDeleteEmp(emp)}
+                                title={tr('Hapus karyawan', 'Delete employee')}
+                                aria-label={tr(`Hapus ${emp.fullName}`, `Delete ${emp.fullName}`)}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </Button>
+                            </div>
                           </td>
                         )}
                       </tr>
@@ -740,8 +846,8 @@ export function HrView({ erp }: HrViewProps) {
                 <CardTitle>{tr('Input & Rekap Absensi Harian', 'Daily Attendance Sheet')}</CardTitle>
                 <p className="text-xs text-slate-500 mt-0.5">
                   {tr(
-                    `Rekap bulan ${attMonthKey}: ${monthlyAttSummary.hadirCount} Hadir · ${monthlyAttSummary.terlambatCount} Terlambat · ${monthlyAttSummary.izinCount} Izin · ${monthlyAttSummary.sakitCount} Sakit · ${monthlyAttSummary.alphaCount} Alpha`,
-                    `Month ${attMonthKey}: ${monthlyAttSummary.hadirCount} Present · ${monthlyAttSummary.terlambatCount} Late · ${monthlyAttSummary.izinCount} Permit · ${monthlyAttSummary.sakitCount} Sick · ${monthlyAttSummary.alphaCount} Absent`
+                    `Rekap bulan ${attMonthKey}: ${monthlyAttSummary.hadirCount} Hadir · ${monthlyAttSummary.terlambatCount} Terlambat · ${monthlyAttSummary.izinCount} Izin · ${monthlyAttSummary.sakitCount} Sakit · ${monthlyAttSummary.cutiCount} Cuti · ${monthlyAttSummary.alphaCount} Alpha`,
+                    `Month ${attMonthKey}: ${monthlyAttSummary.hadirCount} Present · ${monthlyAttSummary.terlambatCount} Late · ${monthlyAttSummary.izinCount} Permit · ${monthlyAttSummary.sakitCount} Sick · ${monthlyAttSummary.cutiCount} Leave · ${monthlyAttSummary.alphaCount} Absent`
                   )}
                 </p>
               </div>
@@ -862,10 +968,18 @@ export function HrView({ erp }: HrViewProps) {
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
                 <div>
                   <Label>{tr('Karyawan', 'Employee')}</Label>
-                  <NativeSelect value={lvEmpId} onChange={(e) => setLvEmpId(e.target.value)}>
-                    {activeEmployees.map((e) => (
-                      <option key={e.id} value={e.id}>{e.fullName}</option>
-                    ))}
+                  <NativeSelect
+                    value={lvEmpId}
+                    onChange={(e) => setLvEmpId(e.target.value)}
+                    disabled={!canManageHr && selectableLeaveEmployees.length <= 1}
+                  >
+                    {selectableLeaveEmployees.length === 0 ? (
+                      <option value="">{tr('Akun belum terhubung HR', 'No linked HR profile')}</option>
+                    ) : (
+                      selectableLeaveEmployees.map((e) => (
+                        <option key={e.id} value={e.id}>{e.fullName}</option>
+                      ))
+                    )}
                   </NativeSelect>
                 </div>
                 <div>
@@ -887,12 +1001,13 @@ export function HrView({ erp }: HrViewProps) {
                 <div className="rounded-lg bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-[#1F293B] px-3 py-2 text-xs">
                   <div className="flex justify-between">
                     <span className="text-slate-500">{tr('Durasi', 'Days')}</span>
-                    <span className="font-semibold tabular-nums">{lvDays} hari kerja</span>
+                    <span className="font-semibold tabular-nums">{lvDays} {tr('hari kerja', 'working d')}</span>
                   </div>
                   <div className="flex justify-between mt-0.5">
                     <span className="text-slate-500">{tr('Sisa Cuti', 'Remaining')}</span>
                     <span className="font-semibold text-[#1B5E99] dark:text-sky-400 tabular-nums">
-                      {lvBalance.remaining} / {lvBalance.quota}
+                      {lvBalance.remainingAfterPending} / {lvBalance.quota}
+                      {lvBalance.pending > 0 ? ` (${lvBalance.pending} pending)` : ''}
                     </span>
                   </div>
                 </div>
@@ -1024,10 +1139,16 @@ export function HrView({ erp }: HrViewProps) {
                       <tr key={a.employee.id} className="hover:bg-slate-50/70 dark:hover:bg-white/[0.02]">
                         <td className="px-4 py-2.5">
                           <div className="font-medium">{a.employee.fullName}</div>
-                          <div className="text-[11px] text-slate-500">
-                            {EMPLOYMENT_STATUS_LABELS[a.employee.employmentStatus]} · KTP:{' '}
-                            {a.employee.hasKtpDoc ? '✓' : '✗'} · Kontrak:{' '}
-                            {a.employee.hasContractDoc ? '✓' : '✗'}
+                          <div className="text-[11px] text-slate-500 flex flex-wrap gap-x-1.5">
+                            <span className="whitespace-nowrap">
+                              {EMPLOYMENT_STATUS_LABELS[a.employee.employmentStatus]}
+                            </span>
+                            <span className="whitespace-nowrap">
+                              · KTP: {a.employee.hasKtpDoc ? '✓' : '✗'}
+                            </span>
+                            <span className="whitespace-nowrap">
+                              · {tr('Kontrak', 'Contract')}: {a.employee.hasContractDoc ? '✓' : '✗'}
+                            </span>
                           </div>
                         </td>
                         <td className="px-4 py-2.5 tabular-nums">{a.employee.contractEndDate}</td>
@@ -1072,11 +1193,15 @@ export function HrView({ erp }: HrViewProps) {
               <CardHeader className="flex flex-row items-center justify-between gap-2">
                 <CardTitle className="flex items-center gap-2">
                   <Building2 className="h-4 w-4 text-[#1B5E99] dark:text-sky-400" />
-                  {tr('Struktur Divisi & Beban Gaji Pokok', 'Division Headcount & Base Salary')}
+                  {canViewSensitive
+                    ? tr('Struktur Divisi & Beban Gaji Pokok', 'Division Headcount & Base Salary')
+                    : tr('Struktur Divisi & Headcount', 'Division Headcount')}
                 </CardTitle>
-                <span className="text-xs font-semibold tabular-nums text-[#0B1B3A] dark:text-white">
-                  {formatCurrency(totalBasePayrollIdr, 'IDR')} / bln
-                </span>
+                {canViewSensitive && (
+                  <span className="text-xs font-semibold tabular-nums text-[#0B1B3A] dark:text-white">
+                    {formatCurrency(totalBasePayrollIdr, 'IDR')} / {tr('bln', 'mo')}
+                  </span>
+                )}
               </CardHeader>
               <CardContent className="p-0 overflow-x-auto">
                 <table className="w-full text-xs">
@@ -1085,7 +1210,9 @@ export function HrView({ erp }: HrViewProps) {
                       <th className="text-left px-4 py-2.5 font-medium">{tr('Divisi', 'Division')}</th>
                       <th className="text-center px-4 py-2.5 font-medium">{tr('Aktif', 'Active')}</th>
                       <th className="text-center px-4 py-2.5 font-medium">{tr('Tetap / PKWT', 'Perm / Cont')}</th>
-                      <th className="text-right px-4 py-2.5 font-medium">{tr('Total Gaji Pokok', 'Base Payroll')}</th>
+                      {canViewSensitive && (
+                        <th className="text-right px-4 py-2.5 font-medium">{tr('Total Gaji Pokok', 'Base Payroll')}</th>
+                      )}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-[#1F293B]">
@@ -1098,9 +1225,11 @@ export function HrView({ erp }: HrViewProps) {
                         <td className="px-4 py-2.5 text-center tabular-nums text-slate-500">
                           {d.permanentCount} / {d.contractOrProbationCount}
                         </td>
-                        <td className="px-4 py-2.5 text-right tabular-nums font-medium">
-                          {formatCurrency(d.totalBaseSalaryIdr, 'IDR')}
-                        </td>
+                        {canViewSensitive && (
+                          <td className="px-4 py-2.5 text-right tabular-nums font-medium">
+                            {formatCurrency(d.totalBaseSalaryIdr, 'IDR')}
+                          </td>
+                        )}
                       </tr>
                     ))}
                   </tbody>
@@ -1293,6 +1422,33 @@ export function HrView({ erp }: HrViewProps) {
             </Button>
             <Button type="button" variant="accent" onClick={handleSaveEmployee}>
               {empForm.id ? tr('Simpan Perubahan', 'Save Changes') : tr('Tambahkan Karyawan', 'Create Employee')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      {/* DELETE CONFIRMATION DIALOG */}
+      <Dialog
+        open={Boolean(confirmDeleteEmp)}
+        onOpenChange={(open) => {
+          if (!open) setConfirmDeleteEmp(null);
+        }}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{tr('Konfirmasi Hapus Karyawan', 'Confirm Delete Employee')}</DialogTitle>
+            <DialogDescription>
+              {tr(
+                `Hapus data ${confirmDeleteEmp?.fullName || ''} beserta seluruh riwayat absensi dan pengajuan cutinya? Tindakan ini tidak dapat dibatalkan.`,
+                `Delete ${confirmDeleteEmp?.fullName || ''} along with all attendance logs and leave history? This action cannot be undone.`
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setConfirmDeleteEmp(null)}>
+              {tr('Batal', 'Cancel')}
+            </Button>
+            <Button type="button" variant="destructive" onClick={handleConfirmDeleteEmployee}>
+              {tr('Ya, Hapus Data', 'Yes, Delete')}
             </Button>
           </DialogFooter>
         </DialogContent>

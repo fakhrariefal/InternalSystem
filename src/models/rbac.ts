@@ -27,7 +27,8 @@ export type PermissionAction =
   | 'approval:review'
   | 'approval:rules'
   | 'audit:view'
-  | 'hr:write';
+  | 'hr:write'
+  | 'hr:sensitive';
 
 export const ALL_ROLES: UserRole[] = [
   'Direktur',
@@ -110,6 +111,7 @@ const ROLE_PERMISSIONS: Record<UserRole, Set<PermissionAction>> = {
     'approval:rules',
     'audit:view',
     'hr:write',
+    'hr:sensitive',
   ]),
   Manager: new Set([
     'master:write',
@@ -132,6 +134,7 @@ const ROLE_PERMISSIONS: Record<UserRole, Set<PermissionAction>> = {
     'approval:review',
     'audit:view',
     'hr:write',
+    'hr:sensitive',
   ]),
   Purchasing: new Set([
     'master:write',
@@ -172,6 +175,7 @@ const ROLE_PERMISSIONS: Record<UserRole, Set<PermissionAction>> = {
     'budget:write',
     'reports:export',
     'audit:view',
+    'hr:sensitive',
   ]),
   Viewer: new Set(['audit:view']),
   'Angel Investor': new Set([]),

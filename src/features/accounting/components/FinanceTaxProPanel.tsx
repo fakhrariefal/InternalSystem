@@ -458,17 +458,20 @@ export function FinanceTaxProPanel({
       );
       return;
     }
-    const expenseAcc =
-      sortedAccounts.find((a) => a.category === 'Beban' && /penyusutan|depresiasi/i.test(a.name)) ||
-      sortedAccounts.find((a) => a.category === 'Beban');
-    const accumAcc =
-      sortedAccounts.find((a) => a.category === 'Aset' && /akumulasi.*penyusutan|depresiasi/i.test(a.name)) ||
-      sortedAccounts.find((a) => a.category === 'Aset' && /tetap|peralatan|kendaraan/i.test(a.name)) ||
-      sortedAccounts.find((a) => a.category === 'Kewajiban') ||
-      sortedAccounts[0];
+    const expenseAcc = sortedAccounts.find(
+      (a) => a.category === 'Beban' && /penyusutan|depresiasi/i.test(a.name)
+    );
+    const accumAcc = sortedAccounts.find(
+      (a) => a.category === 'Aset' && /akumulasi.*(penyusutan|depresiasi)/i.test(a.name)
+    );
 
     if (!expenseAcc || !accumAcc) {
-      toast.error(tr('Akun beban/akumulasi penyusutan belum tersedia di CoA.', 'Depreciation CoA accounts missing.'));
+      toast.error(
+        tr(
+          'Posting dibatalkan: buat akun "Beban Penyusutan" dan "Akumulasi Penyusutan" terlebih dahulu di Daftar Akun (CoA).',
+          'Posting blocked: please create "Depreciation Expense" and "Accumulated Depreciation" accounts in CoA first.'
+        )
+      );
       return;
     }
 
@@ -526,7 +529,18 @@ export function FinanceTaxProPanel({
     [state.invoices, closingRateInput, exchangeRateUsdIdr]
   );
 
+  const fxAlreadyPosted = proData.fxLastPostedPeriod === currentPeriodKey;
+
   const handlePostFxRevaluation = async () => {
+    if (fxAlreadyPosted) {
+      toast.info(
+        tr(
+          `Revaluasi kurs periode ${currentPeriodKey} sudah diposting sebelumnya.`,
+          `FX revaluation for ${currentPeriodKey} has already been posted.`
+        )
+      );
+      return;
+    }
     const netGl = fxPreview.totalGainLossIdr;
     if (netGl === 0) {
       toast.info(
@@ -537,23 +551,69 @@ export function FinanceTaxProPanel({
       );
       return;
     }
-    const arOrApAcc =
-      sortedAccounts.find((a) => a.category === 'Aset' && /piutang|usaha/i.test(a.name)) ||
-      sortedAccounts.find((a) => a.category === 'Aset');
+    const arAcc = sortedAccounts.find((a) => a.category === 'Aset' && /piutang/i.test(a.name));
+    const apAcc = sortedAccounts.find((a) => a.category === 'Kewajiban' && /hutang|utang/i.test(a.name));
     const fxGainAcc =
-      sortedAccounts.find((a) => a.category === 'Pendapatan' && /kurs|lain/i.test(a.name)) ||
-      sortedAccounts.find((a) => a.category === 'Pendapatan');
+      sortedAccounts.find((a) => a.category === 'Pendapatan' && /kurs|valas|fx/i.test(a.name)) ||
+      sortedAccounts.find((a) => a.category === 'Pendapatan' && /lain/i.test(a.name));
     const fxLossAcc =
-      sortedAccounts.find((a) => a.category === 'Beban' && /kurs|lain/i.test(a.name)) ||
-      sortedAccounts.find((a) => a.category === 'Beban');
+      sortedAccounts.find((a) => a.category === 'Beban' && /kurs|valas|fx/i.test(a.name)) ||
+      sortedAccounts.find((a) => a.category === 'Beban' && /lain/i.test(a.name));
 
-    const absAmt = Math.abs(Math.round(netGl));
-    const isGain = netGl > 0;
-    const plAcc = isGain ? fxGainAcc : fxLossAcc;
-    if (!arOrApAcc || !plAcc) {
-      toast.error(tr('Akun piutang/selisih kurs belum ditemukan di CoA.', 'FX CoA accounts missing.'));
+    const arDiffIdr = Math.round(
+      fxPreview.rows
+        .filter((r) => r.ledgerType === 'AR')
+        .reduce((s, r) => s + r.unrealizedGainLossIdr, 0)
+    );
+    const apDiffIdr = Math.round(
+      fxPreview.rows
+        .filter((r) => r.ledgerType === 'AP')
+        .reduce((s, r) => s + r.unrealizedGainLossIdr, 0)
+    );
+
+    if ((arDiffIdr !== 0 && !arAcc) || (apDiffIdr !== 0 && !apAcc)) {
+      toast.error(
+        tr(
+          'Akun Piutang Usaha / Hutang Usaha belum tersedia di CoA.',
+          'AR / AP accounts are missing in Chart of Accounts.'
+        )
+      );
       return;
     }
+
+    const lines: Array<{ accountId: string; debitIdr: number; creditIdr: number; memo: string }> = [];
+    if (arDiffIdr !== 0 && arAcc) {
+      const absAr = Math.abs(arDiffIdr);
+      const plAcc = arDiffIdr > 0 ? fxGainAcc : fxLossAcc;
+      if (!plAcc) {
+        toast.error(tr('Akun laba/rugi selisih kurs belum tersedia di CoA.', 'FX gain/loss account missing in CoA.'));
+        return;
+      }
+      if (arDiffIdr > 0) {
+        lines.push({ accountId: arAcc.id, debitIdr: absAr, creditIdr: 0, memo: 'Revaluasi Piutang USD' });
+        lines.push({ accountId: plAcc.id, debitIdr: 0, creditIdr: absAr, memo: 'Laba kurs AR belum terealisasi' });
+      } else {
+        lines.push({ accountId: plAcc.id, debitIdr: absAr, creditIdr: 0, memo: 'Rugi kurs AR belum terealisasi' });
+        lines.push({ accountId: arAcc.id, debitIdr: 0, creditIdr: absAr, memo: 'Revaluasi Piutang USD' });
+      }
+    }
+    if (apDiffIdr !== 0 && apAcc) {
+      const absAp = Math.abs(apDiffIdr);
+      const plAcc = apDiffIdr > 0 ? fxGainAcc : fxLossAcc;
+      if (!plAcc) {
+        toast.error(tr('Akun laba/rugi selisih kurs belum tersedia di CoA.', 'FX gain/loss account missing in CoA.'));
+        return;
+      }
+      if (apDiffIdr > 0) {
+        lines.push({ accountId: apAcc.id, debitIdr: absAp, creditIdr: 0, memo: 'Revaluasi Hutang USD' });
+        lines.push({ accountId: plAcc.id, debitIdr: 0, creditIdr: absAp, memo: 'Laba kurs AP belum terealisasi' });
+      } else {
+        lines.push({ accountId: plAcc.id, debitIdr: absAp, creditIdr: 0, memo: 'Rugi kurs AP belum terealisasi' });
+        lines.push({ accountId: apAcc.id, debitIdr: 0, creditIdr: absAp, memo: 'Revaluasi Hutang USD' });
+      }
+    }
+
+    if (lines.length === 0) return;
 
     setPostingFx(true);
     try {
@@ -562,15 +622,7 @@ export function FinanceTaxProPanel({
         journalType: 'Penyesuaian',
         referenceNumber: `FXREV-${currentPeriodKey}`,
         description: `Revaluasi Kurs USD Akhir Bulan ${currentPeriodKey} @ Rp ${Number(closingRateInput).toLocaleString('id-ID')}`,
-        lines: isGain
-          ? [
-              { accountId: arOrApAcc.id, debitIdr: absAmt, creditIdr: 0, memo: 'Penyesuaian nilai tukar AR/AP USD' },
-              { accountId: plAcc.id, debitIdr: 0, creditIdr: absAmt, memo: 'Laba selisih kurs belum terealisasi' },
-            ]
-          : [
-              { accountId: plAcc.id, debitIdr: absAmt, creditIdr: 0, memo: 'Rugi selisih kurs belum terealisasi' },
-              { accountId: arOrApAcc.id, debitIdr: 0, creditIdr: absAmt, memo: 'Penyesuaian nilai tukar AR/AP USD' },
-            ],
+        lines,
       });
       if (ok) {
         persist((prev) => ({
@@ -996,7 +1048,7 @@ export function FinanceTaxProPanel({
                 />
               </div>
               <div className="flex flex-wrap gap-2">
-                <Button type="button" onClick={() => handleParseAndImportCsv()} disabled={!csvDraft.trim()}>
+                <Button type="button" onClick={() => handleParseAndImportCsv()} disabled={!canWrite || !csvDraft.trim()}>
                   <Upload className="h-4 w-4" />
                   {tr('Impor & Cocokkan Otomatis', 'Import & Auto-Match')}
                 </Button>
@@ -1314,7 +1366,7 @@ export function FinanceTaxProPanel({
                 <Button
                   type="button"
                   variant="gold"
-                  disabled={!canWrite || postingFx || fxPreview.totalGainLossIdr === 0}
+                  disabled={!canWrite || postingFx || fxAlreadyPosted || fxPreview.totalGainLossIdr === 0}
                   onClick={handlePostFxRevaluation}
                 >
                   <RefreshCw className="h-4 w-4" />

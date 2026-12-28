@@ -36,12 +36,13 @@ interface DashboardKpiRowProps {
   onNavigateModule: (mod: AppModule) => void;
 }
 
-function InlineTrendDelta({ trend }: { trend: KpiTrendValue }) {
+function InlineTrendDelta({ trend, title }: { trend: KpiTrendValue; title?: string }) {
   if (trend.percent === null) return null;
   const isUp = trend.direction === 'up';
   const isDown = trend.direction === 'down';
   return (
     <span
+      title={title}
       className={cn(
         'inline-flex items-center gap-0.5 text-xs font-semibold tabular-nums whitespace-nowrap shrink-0',
         isUp
@@ -54,6 +55,7 @@ function InlineTrendDelta({ trend }: { trend: KpiTrendValue }) {
       {isUp && <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />}
       {isDown && <ArrowDownRight className="h-3.5 w-3.5" aria-hidden="true" />}
       {trend.percent > 0 ? `+${trend.percent.toFixed(1)}%` : `${trend.percent.toFixed(1)}%`}
+      <span className="text-[10px] font-normal opacity-75 ml-0.5">MoM</span>
     </span>
   );
 }
@@ -216,7 +218,13 @@ export function DashboardKpiRow({
               >
                 {formatCompactIdr(card.value, lang)}
               </span>
-              <InlineTrendDelta trend={card.trend} />
+              <InlineTrendDelta
+                trend={card.trend}
+                title={tr(
+                  'Perbandingan bulan terakhir terhadap bulan sebelumnya (MoM)',
+                  'Latest month vs previous month (MoM)'
+                )}
+              />
             </div>
           </div>
 

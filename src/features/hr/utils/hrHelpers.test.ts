@@ -9,6 +9,8 @@ import {
   computeDivisionHeadcount,
   computeEmployeeLeaveBalance,
   computeInclusiveWorkingDays,
+  hasOverlappingLeaveRequest,
+  listWorkingDatesInRange,
 } from './hrHelpers';
 
 test('buildNextEmployeeNik increments sequence cleanly', () => {
@@ -16,11 +18,19 @@ test('buildNextEmployeeNik increments sequence cleanly', () => {
   assert.equal(buildNextEmployeeNik([], 2026), 'DQH-2026-001');
 });
 
-test('computeInclusiveWorkingDays excludes Sundays and calculates leave balance accurately', () => {
+test('computeInclusiveWorkingDays excludes Sundays and returns 0 for Sunday-only range', () => {
   // 2026-12-19 (Sat) to 2026-12-21 (Mon) -> Sat + Mon = 2 working days
   assert.equal(computeInclusiveWorkingDays('2026-12-19', '2026-12-21'), 2);
+  assert.deepEqual(listWorkingDatesInRange('2026-12-19', '2026-12-21'), [
+    '2026-12-19',
+    '2026-12-21',
+  ]);
+  // 2026-12-20 is Sunday -> 0 working days
+  assert.equal(computeInclusiveWorkingDays('2026-12-20', '2026-12-20'), 0);
   assert.equal(computeInclusiveWorkingDays('2026-12-22', '2026-12-20'), 0);
+});
 
+test('computeEmployeeLeaveBalance respects 0 quota, tracks pending, and detects overlaps', () => {
   const emp = {
     id: 'e1',
     nik: 'DQH-2026-001',
@@ -37,44 +47,52 @@ test('computeInclusiveWorkingDays excludes Sundays and calculates leave balance 
     updatedAt: '',
   };
 
-  const bal = computeEmployeeLeaveBalance(
-    emp,
-    [
-      {
-        id: 'l1',
-        employeeId: 'e1',
-        employeeName: 'Budi',
-        department: 'Sales',
-        leaveType: 'CUTI_TAHUNAN',
-        startDate: '2026-05-01',
-        endDate: '2026-05-03',
-        totalDays: 3,
-        reason: 'Libur',
-        status: 'APPROVED',
-        createdAt: '',
-        updatedAt: '',
-      },
-      {
-        id: 'l2',
-        employeeId: 'e1',
-        employeeName: 'Budi',
-        department: 'Sales',
-        leaveType: 'CUTI_TAHUNAN',
-        startDate: '2026-08-01',
-        endDate: '2026-08-02',
-        totalDays: 2,
-        reason: 'Pending',
-        status: 'PENDING',
-        createdAt: '',
-        updatedAt: '',
-      },
-    ],
-    2026
-  );
+  const requests = [
+    {
+      id: 'l1',
+      employeeId: 'e1',
+      employeeName: 'Budi',
+      department: 'Sales',
+      leaveType: 'CUTI_TAHUNAN' as const,
+      startDate: '2026-05-01',
+      endDate: '2026-05-03',
+      totalDays: 3,
+      reason: 'Libur',
+      status: 'APPROVED' as const,
+      createdAt: '',
+      updatedAt: '',
+    },
+    {
+      id: 'l2',
+      employeeId: 'e1',
+      employeeName: 'Budi',
+      department: 'Sales',
+      leaveType: 'CUTI_TAHUNAN' as const,
+      startDate: '2026-08-01',
+      endDate: '2026-08-02',
+      totalDays: 2,
+      reason: 'Pending',
+      status: 'PENDING' as const,
+      createdAt: '',
+      updatedAt: '',
+    },
+  ];
 
+  const bal = computeEmployeeLeaveBalance(emp, requests, 2026);
   assert.equal(bal.quota, 12);
   assert.equal(bal.used, 3);
+  assert.equal(bal.pending, 2);
   assert.equal(bal.remaining, 9);
+  assert.equal(bal.remainingAfterPending, 7);
+
+  // Zero quota (e.g. internship/probation) must stay 0 instead of defaulting to 12
+  const zeroQuotaBal = computeEmployeeLeaveBalance({ ...emp, annualLeaveQuota: 0 }, [], 2026);
+  assert.equal(zeroQuotaBal.quota, 0);
+  assert.equal(zeroQuotaBal.remaining, 0);
+
+  // Overlap detection ignores rejected and catches active overlaps
+  assert.ok(hasOverlappingLeaveRequest(requests, 'e1', '2026-05-02', '2026-05-04'));
+  assert.equal(hasOverlappingLeaveRequest(requests, 'e1', '2026-06-01', '2026-06-02'), undefined);
 });
 
 test('computeAttendanceSummary and computeContractExpiryAlerts work accurately', () => {
@@ -82,12 +100,13 @@ test('computeAttendanceSummary and computeContractExpiryAlerts work accurately',
     [
       { id: 'a1', employeeId: 'e1', attendanceDate: '2026-12-20', status: 'HADIR', createdAt: '' },
       { id: 'a2', employeeId: 'e2', attendanceDate: '2026-12-20', status: 'TERLAMBAT', createdAt: '' },
-      { id: 'a3', employeeId: 'e3', attendanceDate: '2026-12-20', status: 'IZIN', createdAt: '' },
+      { id: 'a3', employeeId: 'e3', attendanceDate: '2026-12-20', status: 'CUTI', createdAt: '' },
       { id: 'a4', employeeId: 'e4', attendanceDate: '2026-12-20', status: 'ALPHA', createdAt: '' },
     ],
     '2026-12'
   );
   assert.equal(sum.totalLogs, 4);
+  assert.equal(sum.cutiCount, 1);
   assert.equal(sum.attendanceRatePct, 50);
 
   const alerts = computeContractExpiryAlerts(
@@ -117,7 +136,7 @@ test('computeAttendanceSummary and computeContractExpiryAlerts work accurately',
   assert.equal(alerts[0].daysRemaining, 14);
 });
 
-test('computeDivisionHeadcount and CSV builders exclude resigned employees', () => {
+test('computeDivisionHeadcount and CSV builders exclude resigned employees and respect sensitive flag', () => {
   const employees = [
     {
       id: 'e1',
@@ -129,6 +148,7 @@ test('computeDivisionHeadcount and CSV builders exclude resigned employees', () 
       joinDate: '2024-01-01',
       baseSalaryIdr: 6000000,
       annualLeaveQuota: 12,
+      npwp: '09.999.888.7-401.000',
       hasKtpDoc: true,
       hasContractDoc: true,
       createdAt: '',
@@ -155,7 +175,15 @@ test('computeDivisionHeadcount and CSV builders exclude resigned employees', () 
   assert.equal(divs[0].activeCount, 1);
   assert.equal(divs[0].totalBaseSalaryIdr, 6000000);
 
-  assert.ok(buildEmployeesCsv(employees).includes('DQH-2026-001'));
+  const fullCsv = buildEmployeesCsv(employees, true);
+  assert.ok(fullCsv.includes('GAJI_POKOK_IDR'));
+  assert.ok(fullCsv.includes('09.999.888.7-401.000'));
+
+  const safeCsv = buildEmployeesCsv(employees, false);
+  assert.ok(safeCsv.includes('DQH-2026-001'));
+  assert.equal(safeCsv.includes('GAJI_POKOK_IDR'), false);
+  assert.equal(safeCsv.includes('09.999.888.7-401.000'), false);
+
   assert.ok(
     buildAttendanceCsv(
       employees,

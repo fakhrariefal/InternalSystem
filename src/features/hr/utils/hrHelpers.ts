@@ -3,6 +3,7 @@ import type {
   HrEmployee,
   HrLeaveRequest,
 } from '../../../models/hrTypes';
+import { getLocalTodayIso } from '../../../utils/dateUtils';
 
 export const HR_DEPARTMENTS = [
   'Direksi & Manajemen',
@@ -39,44 +40,73 @@ export function buildNextEmployeeNik(
   return `${prefix}${String(maxSeq + 1).padStart(3, '0')}`;
 }
 
-/**
- * Counts working days (Mon–Sat minus Sun) between two YYYY-MM-DD dates inclusively.
- */
-export function computeInclusiveWorkingDays(startDate: string, endDate: string): number {
+export function listWorkingDatesInRange(startDate: string, endDate: string): string[] {
   const start = new Date(`${startDate}T00:00:00Z`);
   const end = new Date(`${endDate}T00:00:00Z`);
-  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start) return 0;
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start) return [];
 
-  let days = 0;
+  const dates: string[] = [];
   const cursor = new Date(start);
   while (cursor <= end) {
-    const dayOfWeek = cursor.getUTCDay(); // 0 = Sunday
-    if (dayOfWeek !== 0) days += 1;
+    if (cursor.getUTCDay() !== 0) {
+      dates.push(cursor.toISOString().slice(0, 10));
+    }
     cursor.setUTCDate(cursor.getUTCDate() + 1);
   }
-  return Math.max(1, days);
+  return dates;
+}
+
+/**
+ * Counts working days (Mon–Sat minus Sun) between two YYYY-MM-DD dates inclusively.
+ * Returns 0 if range is invalid or contains only Sundays.
+ */
+export function computeInclusiveWorkingDays(startDate: string, endDate: string): number {
+  return listWorkingDatesInRange(startDate, endDate).length;
+}
+
+export function hasOverlappingLeaveRequest(
+  existing: HrLeaveRequest[],
+  employeeId: string,
+  startDate: string,
+  endDate: string,
+  ignoreRequestId?: string
+): HrLeaveRequest | undefined {
+  return existing.find(
+    (req) =>
+      req.id !== ignoreRequestId &&
+      req.employeeId === employeeId &&
+      req.status !== 'REJECTED' &&
+      req.startDate <= endDate &&
+      req.endDate >= startDate
+  );
 }
 
 export function computeEmployeeLeaveBalance(
   employee: HrEmployee,
   leaveRequests: HrLeaveRequest[],
   year = new Date().getFullYear()
-): { quota: number; used: number; remaining: number } {
+): { quota: number; used: number; pending: number; remaining: number; remainingAfterPending: number } {
   const yearPrefix = `${year}-`;
-  const used = leaveRequests
-    .filter(
-      (req) =>
-        req.employeeId === employee.id &&
-        req.leaveType === 'CUTI_TAHUNAN' &&
-        req.status === 'APPROVED' &&
-        req.startDate.startsWith(yearPrefix)
-    )
+  const matching = leaveRequests.filter(
+    (req) =>
+      req.employeeId === employee.id &&
+      req.leaveType === 'CUTI_TAHUNAN' &&
+      req.startDate.startsWith(yearPrefix)
+  );
+  const used = matching
+    .filter((req) => req.status === 'APPROVED')
     .reduce((sum, req) => sum + (Number(req.totalDays) || 0), 0);
-  const quota = Math.max(0, Number(employee.annualLeaveQuota) || 12);
+  const pending = matching
+    .filter((req) => req.status === 'PENDING')
+    .reduce((sum, req) => sum + (Number(req.totalDays) || 0), 0);
+  const rawQuota = Number(employee.annualLeaveQuota);
+  const quota = Number.isFinite(rawQuota) ? Math.max(0, rawQuota) : 12;
   return {
     quota,
     used,
+    pending,
     remaining: Math.max(0, quota - used),
+    remainingAfterPending: Math.max(0, quota - used - pending),
   };
 }
 
@@ -153,7 +183,7 @@ export interface ContractExpiryAlert {
 
 export function computeContractExpiryAlerts(
   employees: HrEmployee[],
-  asOfDate = new Date().toISOString().slice(0, 10),
+  asOfDate = getLocalTodayIso(),
   thresholdDays = 45
 ): ContractExpiryAlert[] {
   const todayMs = new Date(`${asOfDate.slice(0, 10)}T00:00:00Z`).getTime();
@@ -215,11 +245,15 @@ function escapeCsv(val: unknown): string {
   return str;
 }
 
-export function buildEmployeesCsv(employees: HrEmployee[]): string {
-  const header =
-    'NIK,NAMA_LENGKAP,JABATAN,DIVISI,STATUS_KERJA,TGL_MASUK,BERAKHIR_KONTRAK,EMAIL,TELEPON,GAJI_POKOK_IDR,NPWP,BPJS_KES,BPJS_TK';
-  const rows = employees.map((e) =>
-    [
+export function buildEmployeesCsv(
+  employees: HrEmployee[],
+  includeSensitive = true
+): string {
+  const header = includeSensitive
+    ? 'NIK,NAMA_LENGKAP,JABATAN,DIVISI,STATUS_KERJA,TGL_MASUK,BERAKHIR_KONTRAK,EMAIL,TELEPON,GAJI_POKOK_IDR,NPWP,BPJS_KES,BPJS_TK'
+    : 'NIK,NAMA_LENGKAP,JABATAN,DIVISI,STATUS_KERJA,TGL_MASUK,BERAKHIR_KONTRAK,EMAIL,TELEPON';
+  const rows = employees.map((e) => {
+    const baseCols: Array<string | number> = [
       e.nik,
       e.fullName,
       e.position,
@@ -229,14 +263,17 @@ export function buildEmployeesCsv(employees: HrEmployee[]): string {
       e.contractEndDate || '',
       e.email || '',
       e.phone || '',
-      e.baseSalaryIdr,
-      e.npwp || '',
-      e.bpjsKesehatan || '',
-      e.bpjsKetenagakerjaan || '',
-    ]
-      .map(escapeCsv)
-      .join(',')
-  );
+    ];
+    if (includeSensitive) {
+      baseCols.push(
+        e.baseSalaryIdr,
+        e.npwp || '',
+        e.bpjsKesehatan || '',
+        e.bpjsKetenagakerjaan || ''
+      );
+    }
+    return baseCols.map(escapeCsv).join(',');
+  });
   return [header, ...rows].join('\n');
 }
 

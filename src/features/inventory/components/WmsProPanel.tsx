@@ -247,6 +247,12 @@ export function WmsProPanel({
             </Button>
           </CardHeader>
           <CardContent className="space-y-4">
+            <div className="rounded-lg border border-amber-200 dark:border-amber-500/30 bg-amber-50/70 dark:bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
+              {tr(
+                'Catatan: Surat Jalan multi-trip ini mencatat manifest pengiriman & resi 3PL (cetak SJ). Untuk pemotongan stok fisik & update status resmi SO, tetap proses Pengiriman di menu Sales Order.',
+                'Note: Multi-trip DO logs printable dispatch manifests and 3PL tracking. Physical stock deduction and official SO fulfillment must still be processed in Sales Order.'
+              )}
+            </div>
             <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
               <div className="md:col-span-2">
                 <Label>{tr('Pilih Sales Order', 'Select Sales Order')}</Label>

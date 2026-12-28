@@ -45,6 +45,7 @@ export function SalesGovernancePanel({
 }: SalesGovernancePanelProps) {
   const { lang, tr } = useI18n();
   const companyId = state.settings.id || 'default';
+  const canManageQuotas = currentRole === 'Direktur' || currentRole === 'Manager';
   const [section, setSection] = useState<SalesGovSection>('credit');
   const [proData, setProData] = useState<EnterpriseProData>(() =>
     loadEnterpriseProData(companyId, state)
@@ -349,8 +350,8 @@ export function SalesGovernancePanel({
                   <Label>{tr('Role User', 'User Role')}</Label>
                   <NativeSelect value={simRole} onChange={(e) => setSimRole(e.target.value)}>
                     <option value="Sales">Sales</option>
+                    <option value="Purchasing">Purchasing</option>
                     <option value="Manager">Manager</option>
-                    <option value="Admin">Admin</option>
                     <option value="Direktur">Direktur</option>
                   </NativeSelect>
                 </div>
@@ -442,6 +443,7 @@ export function SalesGovernancePanel({
                       <Input
                         type="number"
                         className="h-8 text-right tabular-nums"
+                        disabled={!canManageQuotas}
                         value={String(row.targetRevenueIdr)}
                         onChange={(e) => handleUpdateQuota(row.quotaId, 'targetRevenueIdr', e.target.value)}
                       />
@@ -451,6 +453,7 @@ export function SalesGovernancePanel({
                         type="number"
                         step="0.25"
                         className="h-8 text-right tabular-nums"
+                        disabled={!canManageQuotas}
                         value={String(row.commissionRatePercent)}
                         onChange={(e) => handleUpdateQuota(row.quotaId, 'commissionRatePercent', e.target.value)}
                       />

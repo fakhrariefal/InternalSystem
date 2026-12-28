@@ -16,6 +16,7 @@ import {
 } from './models/catalogModel';
 import { getModuleBadges, getSubTabBadges } from './models/navigationModel';
 import { canAccessModule } from './models/rbac';
+import { getHrBadgeCounts } from './services/hrStore';
 
 const DashboardView = React.lazy(() =>
   import('./views/DashboardView').then((m) => ({ default: m.DashboardView }))
@@ -79,13 +80,32 @@ function AuthenticatedErpApp({
     }
   }, [effectiveModule, erp.currentUser, recordModuleVisit]);
 
-  const moduleBadges = useMemo(
-    () =>
-      erp.currentUser
-        ? getModuleBadges(erp.state, erp.currentUser.role)
-        : {},
-    [erp.currentUser, erp.state]
-  );
+  const [hrBadgeRev, setHrBadgeRev] = useState(0);
+  useEffect(() => {
+    const onHrUpdate = () => setHrBadgeRev((n) => n + 1);
+    window.addEventListener('dqh:hr-updated', onHrUpdate);
+    return () => window.removeEventListener('dqh:hr-updated', onHrUpdate);
+  }, []);
+
+  const hrBadges = useMemo(() => {
+    if (!erp.currentUser || !canAccessModule(erp.currentUser.role, 'hr')) return null;
+    void hrBadgeRev;
+    return getHrBadgeCounts(erp.state.settings.id || 'default', erp.state);
+  }, [erp.currentUser, erp.state, hrBadgeRev]);
+
+  const moduleBadges = useMemo(() => {
+    if (!erp.currentUser) return {};
+    const base = getModuleBadges(erp.state, erp.currentUser.role);
+    if (hrBadges && hrBadges.total > 0) {
+      base.hr = {
+        count: hrBadges.total,
+        tone: hrBadges.urgentContracts > 0 ? 'danger' : 'warning',
+        tooltipId: `${hrBadges.pendingLeaves} cuti pending · ${hrBadges.urgentContracts} kontrak segera berakhir`,
+        tooltipEn: `${hrBadges.pendingLeaves} pending leaves · ${hrBadges.urgentContracts} expiring contracts`,
+      };
+    }
+    return base;
+  }, [erp.currentUser, erp.state, hrBadges]);
 
   const subTabBadges = useMemo(() => {
     if (!erp.currentUser) return {};
@@ -97,8 +117,33 @@ function AuthenticatedErpApp({
           : !n.linkModule || canAccessModule(user.role, n.linkModule);
       return visible && !(n.readBy || []).includes(user.uid);
     }).length;
-    return getSubTabBadges(erp.state, user.role, unreadNotifs);
-  }, [erp.currentUser, erp.state]);
+    const base = getSubTabBadges(erp.state, user.role, unreadNotifs);
+    if (hrBadges) {
+      base.hr = {
+        ...(hrBadges.pendingLeaves > 0
+          ? {
+              leaves: {
+                count: hrBadges.pendingLeaves,
+                tone: 'warning' as const,
+                tooltipId: `${hrBadges.pendingLeaves} cuti menunggu persetujuan`,
+                tooltipEn: `${hrBadges.pendingLeaves} pending leave requests`,
+              },
+            }
+          : {}),
+        ...(hrBadges.urgentContracts > 0
+          ? {
+              contracts: {
+                count: hrBadges.urgentContracts,
+                tone: 'danger' as const,
+                tooltipId: `${hrBadges.urgentContracts} kontrak segera berakhir`,
+                tooltipEn: `${hrBadges.urgentContracts} expiring contracts`,
+              },
+            }
+          : {}),
+      };
+    }
+    return base;
+  }, [erp.currentUser, erp.state, hrBadges]);
 
   if (erp.authMode === 'loading') {
     return (

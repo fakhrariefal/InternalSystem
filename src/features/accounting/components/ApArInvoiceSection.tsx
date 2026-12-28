@@ -42,6 +42,7 @@ import {
   formatCompactIdr,
   formatCurrency,
 } from '../../../models/erpLogic';
+import { computeInvoiceStatus } from '../utils/accountingCalculations';
 import {
   buildEfakturCsvExport,
   filterByPeriodPreset,
@@ -709,7 +710,14 @@ export function ApArInvoiceSection({
                         )}
                       </td>
                       <td className="py-3 px-2.5 whitespace-nowrap">
-                        <StatusLabel status={inv.status} tone={getInvTone(inv.status)} />
+                        {(() => {
+                          const liveStatus = computeInvoiceStatus(
+                            inv.totalAmount,
+                            inv.paidAmount,
+                            inv.dueDate
+                          ).status;
+                          return <StatusLabel status={liveStatus} tone={getInvTone(liveStatus)} />;
+                        })()}
                       </td>
                       <td className="sticky-action-col py-2.5 px-2 text-right whitespace-nowrap">
                         <div className="inline-flex items-center justify-end gap-1 whitespace-nowrap">

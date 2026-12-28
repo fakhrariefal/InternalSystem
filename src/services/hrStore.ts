@@ -1,5 +1,7 @@
+import { computeContractExpiryAlerts } from '../features/hr/utils/hrHelpers';
 import type { HrEmployee, HrWorkspaceData } from '../models/hrTypes';
 import type { ErpState } from '../models/types';
+import { addLocalDaysIso, getLocalTodayIso } from '../utils/dateUtils';
 
 const HR_STORAGE_PREFIX = 'dqh_erp_hr_v1_';
 
@@ -62,11 +64,11 @@ function roleToBaseSalary(role: string): number {
 
 export function buildDefaultHrData(state: ErpState): HrWorkspaceData {
   const nowIso = new Date().toISOString();
-  const today = nowIso.slice(0, 10);
-  const in18Days = new Date(Date.now() + 18 * 86400000).toISOString().slice(0, 10);
-  const in95Days = new Date(Date.now() + 95 * 86400000).toISOString().slice(0, 10);
-  const in5Days = new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10);
-  const in6Days = new Date(Date.now() + 6 * 86400000).toISOString().slice(0, 10);
+  const today = getLocalTodayIso();
+  const in18Days = addLocalDaysIso(18);
+  const in95Days = addLocalDaysIso(95);
+  const in5Days = addLocalDaysIso(5);
+  const in6Days = addLocalDaysIso(6);
 
   const eligibleUsers = (state.users || []).filter(
     (u) => u.active !== false && u.role !== 'Angel Investor'
@@ -211,4 +213,21 @@ export function saveHrData(companyId: string, data: HrWorkspaceData): void {
   } catch {
     // ignore storage quota errors
   }
+}
+
+export function getHrBadgeCounts(companyId: string, state: ErpState): {
+  pendingLeaves: number;
+  urgentContracts: number;
+  total: number;
+} {
+  const data = loadHrData(companyId, state);
+  const pendingLeaves = data.leaveRequests.filter((l) => l.status === 'PENDING').length;
+  const urgentContracts = computeContractExpiryAlerts(data.employees, getLocalTodayIso(), 45).filter(
+    (a) => a.severity === 'EXPIRED' || a.severity === 'URGENT'
+  ).length;
+  return {
+    pendingLeaves,
+    urgentContracts,
+    total: pendingLeaves + urgentContracts,
+  };
 }

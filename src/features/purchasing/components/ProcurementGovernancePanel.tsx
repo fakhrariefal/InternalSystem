@@ -194,7 +194,7 @@ export function ProcurementGovernancePanel({
               ? {
                   ...r,
                   status: 'CONVERTED',
-                  convertedPoNumber: `Dari ${pr.prNumber}`,
+                  convertedPoNumber: tr('Draft PO dibuat', 'Draft PO created'),
                   updatedAt: new Date().toISOString(),
                 }
               : r

@@ -590,7 +590,9 @@ export function SystemView({ erp }: { erp: ErpController }) {
                         </td>
                         <td className="py-2.5 px-3 font-semibold text-[#0B1B3A] dark:text-slate-100">
                           {rule.requiredApproverRole}
-                          {rule.triggerType === 'PO_AMOUNT_THRESHOLD' && rule.escalationAmountIdr > 0
+                          {rule.triggerType === 'PO_AMOUNT_THRESHOLD' &&
+                          rule.escalationAmountIdr > 0 &&
+                          rule.requiredApproverRole !== 'Direktur'
                             ? ' → Direktur'
                             : ''}
                         </td>
