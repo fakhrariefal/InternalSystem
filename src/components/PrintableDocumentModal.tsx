@@ -6,6 +6,7 @@ import {
   useContext,
   useEffect,
   useState,
+  type CSSProperties,
   type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
@@ -466,7 +467,12 @@ export function PrintableDocumentSheet({
           className={`print-doc-signatures ${
             data.signatures.length === 1 ? 'print-doc-signatures--single' : ''
           }`}
-          style={{ gridTemplateColumns: `repeat(${sigCols}, minmax(0, 1fr))` }}
+          style={
+            {
+              gridTemplateColumns: `repeat(${sigCols}, minmax(0, 1fr))`,
+              '--sig-cols': String(sigCols),
+            } as CSSProperties
+          }
         >
           {data.signatures.map((sig, idx) => (
             <div key={`sig_${idx}`} className="print-doc-sig-slot">
@@ -531,9 +537,21 @@ export function PrintDocumentProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!request) {
       document.body.classList.remove('printing-document-modal');
+      const staleStyle = document.getElementById('dqh-print-page-style');
+      if (staleStyle) staleStyle.remove();
       return;
     }
     document.body.classList.add('printing-document-modal');
+
+    const orientation = request.data.orientation === 'landscape' ? 'landscape' : 'portrait';
+    let styleEl = document.getElementById('dqh-print-page-style') as HTMLStyleElement | null;
+    if (!styleEl) {
+      styleEl = document.createElement('style');
+      styleEl.id = 'dqh-print-page-style';
+      document.head.appendChild(styleEl);
+    }
+    styleEl.textContent = `@media print { @page { size: A4 ${orientation}; margin: 10mm 12mm; } }`;
+
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
@@ -544,6 +562,8 @@ export function PrintDocumentProvider({ children }: { children: ReactNode }) {
     return () => {
       window.removeEventListener('keydown', onKeyDown, true);
       document.body.classList.remove('printing-document-modal');
+      const existing = document.getElementById('dqh-print-page-style');
+      if (existing) existing.remove();
     };
   }, [closePrintPreview, request]);
 
@@ -573,10 +593,6 @@ export function PrintDocumentProvider({ children }: { children: ReactNode }) {
             aria-label={`Pratinjau Cetak ${request.data.documentNumber}`}
             onPointerDown={(e) => e.stopPropagation()}
           >
-            <style>{`@media print { @page { size: A4 ${
-              request.data.orientation === 'landscape' ? 'landscape' : 'portrait'
-            }; margin: 10mm 12mm; } }`}</style>
-
             <div
               className={`print-doc-toolbar no-print ${
                 request.data.orientation === 'landscape' ? 'print-doc-toolbar--landscape' : ''

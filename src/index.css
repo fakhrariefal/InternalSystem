@@ -385,7 +385,8 @@ tr:hover > td.sticky-action-col {
 .print-doc-meta-label {
   color: #475569;
   font-weight: 500;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
   white-space: normal;
 }
 
@@ -399,7 +400,8 @@ tr:hover > td.sticky-action-col {
 .print-doc-meta-value {
   color: #0f172a;
   font-weight: 600;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: normal;
   white-space: normal;
 }
 
@@ -745,7 +747,7 @@ tr:hover > td.sticky-action-col {
 
 .print-doc-total-row {
   display: grid;
-  grid-template-columns: 112px 10px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 10px auto;
   gap: 4px;
   align-items: baseline;
   font-size: var(--print-font-body);
@@ -958,23 +960,44 @@ tr:hover > td.sticky-action-col {
     print-color-adjust: exact !important;
   }
 
+  html:has(body.printing-document-modal),
+  body.printing-document-modal {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    position: static !important;
+  }
+
   body:not(.printing-document-modal) aside,
   body:not(.printing-document-modal) header,
   body:not(.printing-document-modal) nav,
-  .no-print {
+  .no-print,
+  .print-doc-toolbar {
     display: none !important;
   }
 
-  body.printing-document-modal #root {
+  /* Hide #root AND every sibling portal mounted directly on <body> (Radix Dialog/Drawer, Toaster, overlays) */
+  body.printing-document-modal > *:not(.print-doc-portal) {
     display: none !important;
   }
 
   body.printing-document-modal .print-doc-portal {
     position: static !important;
     inset: auto !important;
+    z-index: auto !important;
     display: block !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
     background: #ffffff !important;
     backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     padding: 0 !important;
     margin: 0 !important;
     overflow: visible !important;
@@ -983,6 +1006,11 @@ tr:hover > td.sticky-action-col {
   body.printing-document-modal .print-doc-banner {
     display: flex !important;
     flex-direction: row !important;
+    justify-content: space-between !important;
+    align-items: flex-start !important;
+    gap: 16px !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
   }
 
   body.printing-document-modal .print-doc-banner-brand {
@@ -990,29 +1018,81 @@ tr:hover > td.sticky-action-col {
     align-items: center !important;
   }
 
+  body.printing-document-modal .print-doc-banner-badge {
+    text-align: right !important;
+  }
+
   body.printing-document-modal .print-doc-sheet {
     width: 100% !important;
     max-width: none !important;
-    min-height: 277mm !important;
+    /* Leave headroom under @page margins + browser print headers/footers so 1-page invoices stay on 1 page */
+    min-height: 248mm !important;
+    height: auto !important;
     margin: 0 !important;
     padding: 0 !important;
     border-radius: 0 !important;
     box-shadow: none !important;
+    background: #ffffff !important;
     overflow: visible !important;
     display: flex !important;
     flex-direction: column !important;
   }
 
   body.printing-document-modal .print-doc-sheet--landscape {
-    min-height: 186mm !important;
+    min-height: 168mm !important;
+  }
+
+  body.printing-document-modal .print-doc-title-strip,
+  body.printing-document-modal .print-doc-meta-grid,
+  body.printing-document-modal .print-doc-terbilang {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
   }
 
   body.printing-document-modal .print-doc-meta-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   }
 
+  body.printing-document-modal .print-doc-meta-row {
+    grid-template-columns: minmax(76px, 112px) 10px minmax(0, 1fr) !important;
+  }
+
+  body.printing-document-modal .print-doc-chart-row {
+    grid-template-columns: 76px minmax(0, 1fr) 128px !important;
+  }
+
   body.printing-document-modal .print-doc-summary-grid {
     grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr) !important;
+  }
+
+  body.printing-document-modal .print-doc-summary-grid--single {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  body.printing-document-modal .print-doc-totals-box,
+  body.printing-document-modal .print-doc-terms-box,
+  body.printing-document-modal .print-doc-bank-box,
+  body.printing-document-modal .print-doc-notes-box {
+    box-sizing: border-box !important;
+    max-width: 100% !important;
+  }
+
+  body.printing-document-modal .print-doc-total-row {
+    grid-template-columns: minmax(0, 1fr) 8px auto !important;
+  }
+
+  body.printing-document-modal .print-doc-signatures {
+    grid-template-columns: repeat(var(--sig-cols, 2), minmax(0, 1fr)) !important;
+    gap: 24px !important;
+  }
+
+  body.printing-document-modal .print-doc-signatures--single {
+    grid-template-columns: minmax(190px, 240px) !important;
+    justify-content: end !important;
+  }
+
+  body.printing-document-modal .print-doc-sig-line {
+    margin-top: 38px !important;
   }
 
   body.printing-document-modal .print-doc-table-wrap {
@@ -1021,11 +1101,17 @@ tr:hover > td.sticky-action-col {
 
   body.printing-document-modal .print-doc-table {
     min-width: 0 !important;
+    width: 100% !important;
+  }
+
+  body.printing-document-modal .print-doc-table--compact th:first-child,
+  body.printing-document-modal .print-doc-table--compact td:first-child {
+    width: auto !important;
   }
 
   body.printing-document-modal .print-doc-bottom-dock {
     margin-top: auto !important;
-    padding-top: 14px !important;
+    padding-top: 12px !important;
     break-inside: avoid !important;
     page-break-inside: avoid !important;
   }
@@ -1044,4 +1130,3 @@ tr:hover > td.sticky-action-col {
     padding: 0 !important;
   }
 }
-
