@@ -11,6 +11,36 @@ export type LeaveType =
 
 export type LeaveRequestStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 
+export type HrDocumentCategory =
+  | 'KTP'
+  | 'NPWP'
+  | 'BPJS'
+  | 'KONTRAK'
+  | 'IJAZAH'
+  | 'KK'
+  | 'SKCK'
+  | 'SERTIFIKAT'
+  | 'LAINNYA';
+
+export type HrDocumentStorageKind = 'supabase' | 'indexeddb' | 'inline';
+
+export interface HrEmployeeDocument {
+  id: string;
+  employeeId: string;
+  category: HrDocumentCategory;
+  fileName: string;
+  mimeType: string;
+  originalSizeBytes: number;
+  storedSizeBytes: number;
+  compressed: boolean;
+  savingsPercent?: number;
+  storageUrl: string; // Supabase public URL, 'idb:<id>', or inline data URL fallback
+  storageKind: HrDocumentStorageKind;
+  uploadedAt: string;
+  uploadedBy?: string;
+  notes?: string;
+}
+
 export interface HrEmployee {
   id: string;
   nik: string;
@@ -31,6 +61,7 @@ export interface HrEmployee {
   bpjsKetenagakerjaan?: string;
   hasKtpDoc: boolean;
   hasContractDoc: boolean;
+  documents?: HrEmployeeDocument[];
   address?: string;
   emergencyContact?: string;
   notes?: string;

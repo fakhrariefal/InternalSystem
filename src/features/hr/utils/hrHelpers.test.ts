@@ -11,6 +11,7 @@ import {
   computeInclusiveWorkingDays,
   hasOverlappingLeaveRequest,
   listWorkingDatesInRange,
+  sortEmployees,
 } from './hrHelpers';
 
 test('buildNextEmployeeNik increments sequence cleanly', () => {
@@ -192,3 +193,59 @@ test('computeDivisionHeadcount and CSV builders exclude resigned employees and r
     ).includes('HADIR')
   );
 });
+
+test('sortEmployees sorts deterministically by name, salary, docCount, status, and joinDate', () => {
+  const base = {
+    department: 'Sales',
+    position: 'AE',
+    annualLeaveQuota: 12,
+    hasKtpDoc: true,
+    hasContractDoc: true,
+    createdAt: '',
+    updatedAt: '',
+  };
+  const list = [
+    {
+      ...base,
+      id: '1',
+      nik: 'DQH-2025-002',
+      fullName: 'Zaki',
+      employmentStatus: 'KONTRAK' as const,
+      joinDate: '2025-03-01',
+      baseSalaryIdr: 9000000,
+      documents: [{ id: 'd1' }, { id: 'd2' }] as any[],
+    },
+    {
+      ...base,
+      id: '2',
+      nik: 'DQH-2025-001',
+      fullName: 'Andi',
+      employmentStatus: 'TETAP' as const,
+      joinDate: '2024-01-10',
+      baseSalaryIdr: 15000000,
+      documents: [] as any[],
+    },
+  ];
+
+  assert.deepEqual(
+    sortEmployees(list, [], 'name', 'asc', 2026).map((e) => e.id),
+    ['2', '1']
+  );
+  assert.deepEqual(
+    sortEmployees(list, [], 'salary', 'desc', 2026).map((e) => e.id),
+    ['2', '1']
+  );
+  assert.deepEqual(
+    sortEmployees(list, [], 'docCount', 'desc', 2026).map((e) => e.id),
+    ['1', '2']
+  );
+  assert.deepEqual(
+    sortEmployees(list, [], 'status', 'asc', 2026).map((e) => e.id),
+    ['2', '1']
+  );
+  assert.deepEqual(
+    sortEmployees(list, [], 'joinDate', 'desc', 2026).map((e) => e.id),
+    ['1', '2']
+  );
+});
+

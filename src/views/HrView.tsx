@@ -1,18 +1,24 @@
 import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
   Building2,
   CalendarCheck,
   CalendarOff,
   CheckCircle2,
+  CheckSquare,
   Download,
   Edit3,
   FileWarning,
+  Paperclip,
   Plus,
   Search,
   Trash2,
   Users,
+  X,
   XCircle,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { ModuleTabBar } from '../components/SubMenuNav';
 import {
@@ -50,7 +56,13 @@ import {
   HR_DEPARTMENTS,
   LEAVE_TYPE_LABELS,
   listWorkingDatesInRange,
+  sortEmployees,
+  type EmployeeSortKey,
+  type SortDirection,
 } from '../features/hr/utils/hrHelpers';
+import { EmployeeDetailModal } from '../features/hr/components/EmployeeDetailModal';
+import { EmployeeDocumentsPanel } from '../features/hr/components/EmployeeDocumentsPanel';
+import { deriveDocFlagsFromDocuments } from '../features/hr/utils/hrDocumentHelpers';
 import { useI18n } from '../lib/i18n';
 import { useUiPreferences } from '../lib/uiPreferences';
 import { formatCurrency } from '../models/erpShared';
@@ -58,11 +70,13 @@ import type {
   AttendanceStatus,
   EmploymentStatus,
   HrEmployee,
+  HrEmployeeDocument,
   HrLeaveRequest,
   HrWorkspaceData,
   LeaveType,
 } from '../models/hrTypes';
 import { hasPermission } from '../models/rbac';
+import { removeManyHrDocumentBinaries } from '../services/hrDocumentStore';
 import { loadHrData, saveHrData } from '../services/hrStore';
 import { addLocalDaysIso, getLocalTodayIso } from '../utils/dateUtils';
 
@@ -118,6 +132,7 @@ interface EmployeeFormState {
   bpjsKetenagakerjaan: string;
   hasKtpDoc: boolean;
   hasContractDoc: boolean;
+  documents: HrEmployeeDocument[];
   address: string;
   emergencyContact: string;
 }
@@ -141,6 +156,7 @@ function emptyEmployeeForm(nextNik: string): EmployeeFormState {
     bpjsKetenagakerjaan: '',
     hasKtpDoc: true,
     hasContractDoc: true,
+    documents: [],
     address: '',
     emergencyContact: '',
   };
@@ -159,6 +175,19 @@ export function HrView({ erp }: HrViewProps) {
 
   const [hrData, setHrData] = useState<HrWorkspaceData>(() => loadHrData(companyId, state));
   const [confirmDeleteEmp, setConfirmDeleteEmp] = useState<HrEmployee | null>(null);
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
+  const [detailEmpId, setDetailEmpId] = useState<string | null>(null);
+  const [docsModalEmpId, setDocsModalEmpId] = useState<string | null>(null);
+  const unsavedUploadedDocsRef = useRef<HrEmployeeDocument[]>([]);
+  const pendingDeletedDocsRef = useRef<HrEmployeeDocument[]>([]);
+  const selectAllCheckboxRef = useRef<HTMLInputElement | null>(null);
+  const detailEmp = detailEmpId
+    ? hrData.employees.find((e) => e.id === detailEmpId) || null
+    : null;
+  const docsModalEmp = docsModalEmpId
+    ? hrData.employees.find((e) => e.id === docsModalEmpId) || null
+    : null;
+  const canAccessDocs = canManageHr || canViewSensitive;
 
   useEffect(() => {
     setHrData(loadHrData(companyId, state));
@@ -205,6 +234,9 @@ export function HrView({ erp }: HrViewProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [deptFilter, setDeptFilter] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState<string>('ACTIVE');
+  const [sortKey, setSortKey] = useState<EmployeeSortKey>('name');
+  const [sortDir, setSortDir] = useState<SortDirection>('asc');
+  const [selectedEmpIds, setSelectedEmpIds] = useState<string[]>([]);
   const [empModalOpen, setEmpModalOpen] = useState(false);
   const [empForm, setEmpForm] = useState<EmployeeFormState>(() =>
     emptyEmployeeForm(buildNextEmployeeNik(hrData.employees.map((e) => e.nik)))
@@ -212,7 +244,7 @@ export function HrView({ erp }: HrViewProps) {
 
   const filteredEmployees = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return hrData.employees.filter((e) => {
+    const filtered = hrData.employees.filter((e) => {
       if (statusFilter === 'ACTIVE' && e.employmentStatus === 'RESIGN') return false;
       if (statusFilter !== 'ALL' && statusFilter !== 'ACTIVE' && e.employmentStatus !== statusFilter) {
         return false;
@@ -224,14 +256,169 @@ export function HrView({ erp }: HrViewProps) {
       }
       return true;
     });
-  }, [hrData.employees, searchQuery, deptFilter, statusFilter]);
+    return sortEmployees(filtered, hrData.leaveRequests, sortKey, sortDir, currentYear);
+  }, [hrData.employees, hrData.leaveRequests, searchQuery, deptFilter, statusFilter, sortKey, sortDir, currentYear]);
+
+  useEffect(() => {
+    const existingIds = new Set(hrData.employees.map((e) => e.id));
+    setSelectedEmpIds((prev) => {
+      const next = prev.filter((id) => existingIds.has(id));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [hrData.employees]);
+
+  const selectedIdSet = useMemo(() => new Set(selectedEmpIds), [selectedEmpIds]);
+  const selectedEmployees = useMemo(
+    () => hrData.employees.filter((e) => selectedIdSet.has(e.id)),
+    [hrData.employees, selectedIdSet]
+  );
+
+  const allFilteredSelected =
+    filteredEmployees.length > 0 && filteredEmployees.every((e) => selectedIdSet.has(e.id));
+  const someFilteredSelected =
+    filteredEmployees.some((e) => selectedIdSet.has(e.id)) && !allFilteredSelected;
+
+  useEffect(() => {
+    if (selectAllCheckboxRef.current) {
+      selectAllCheckboxRef.current.indeterminate = someFilteredSelected;
+    }
+  }, [someFilteredSelected]);
+
+  const handleSortColumn = (key: EmployeeSortKey) => {
+    if (sortKey === key) {
+      setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortKey(key);
+      const defaultDesc =
+        key === 'joinDate' || key === 'leaveRemaining' || key === 'docCount' || key === 'salary';
+      setSortDir(defaultDesc ? 'desc' : 'asc');
+    }
+  };
+
+  const renderSortIcon = (key: EmployeeSortKey) => {
+    if (sortKey !== key) {
+      return <ArrowUpDown className="h-3 w-3 opacity-45 shrink-0" />;
+    }
+    return sortDir === 'asc' ? (
+      <ArrowUp className="h-3 w-3 text-[#1B5E99] dark:text-sky-400 shrink-0" />
+    ) : (
+      <ArrowDown className="h-3 w-3 text-[#1B5E99] dark:text-sky-400 shrink-0" />
+    );
+  };
+
+  const toggleSelectEmployee = (id: string) => {
+    setSelectedEmpIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const toggleSelectAllFiltered = () => {
+    if (filteredEmployees.length === 0) return;
+    if (allFilteredSelected) {
+      const filteredIds = new Set(filteredEmployees.map((e) => e.id));
+      setSelectedEmpIds((prev) => prev.filter((id) => !filteredIds.has(id)));
+    } else {
+      const merged = new Set(selectedEmpIds);
+      for (const e of filteredEmployees) merged.add(e.id);
+      setSelectedEmpIds(Array.from(merged));
+    }
+  };
+
+  const clearSelection = () => setSelectedEmpIds([]);
+
+  const handleBulkExportCsv = () => {
+    if (selectedEmployees.length === 0) return;
+    const csv = buildEmployeesCsv(selectedEmployees, canViewSensitive);
+    downloadCsv(`karyawan-terpilih-${today}.csv`, csv);
+    toast.success(
+      tr(
+        `${selectedEmployees.length} data karyawan terpilih diekspor ke CSV.`,
+        `${selectedEmployees.length} selected employees exported to CSV.`
+      )
+    );
+  };
+
+  const handleBulkMarkPresent = () => {
+    const activeSelected = selectedEmployees.filter((e) => e.employmentStatus !== 'RESIGN');
+    if (activeSelected.length === 0) {
+      toast.info(tr('Tidak ada karyawan aktif pada pilihan.', 'No active employees in selection.'));
+      return;
+    }
+    let addedCount = 0;
+    persist((prev) => {
+      const existingIds = new Set(
+        prev.attendanceLogs.filter((l) => l.attendanceDate === today).map((l) => l.employeeId)
+      );
+      const nextLogs = prev.attendanceLogs.map((l) => {
+        if (l.attendanceDate === today && selectedIdSet.has(l.employeeId)) {
+          return { ...l, status: 'HADIR' as const, checkInTime: l.checkInTime || '08:00' };
+        }
+        return l;
+      });
+      const added = activeSelected
+        .filter((e) => !existingIds.has(e.id))
+        .map((e) => ({
+          id: `att_${e.id}_${today}`,
+          employeeId: e.id,
+          attendanceDate: today,
+          status: 'HADIR' as const,
+          checkInTime: '08:00',
+          checkOutTime: '17:00',
+          createdAt: new Date().toISOString(),
+        }));
+      addedCount = added.length;
+      return {
+        ...prev,
+        attendanceLogs: [...added, ...nextLogs],
+      };
+    });
+    toast.success(
+      tr(
+        `${activeSelected.length} karyawan terpilih ditandai Hadir (${today})${addedCount > 0 ? ` · ${addedCount} catatan baru` : ''}.`,
+        `${activeSelected.length} selected employees marked Present (${today}).`
+      )
+    );
+  };
+
+  const handleConfirmBulkDelete = () => {
+    if (selectedEmployees.length === 0) {
+      setConfirmBulkDelete(false);
+      return;
+    }
+    const targetIds = new Set(selectedEmployees.map((e) => e.id));
+    const docsToDelete = selectedEmployees.flatMap((e) => e.documents || []);
+    if (docsToDelete.length > 0) {
+      void removeManyHrDocumentBinaries(docsToDelete);
+    }
+    persist((prev) => ({
+      ...prev,
+      employees: prev.employees.filter((e) => !targetIds.has(e.id)),
+      attendanceLogs: prev.attendanceLogs.filter((l) => !targetIds.has(l.employeeId)),
+      leaveRequests: prev.leaveRequests.filter((l) => !targetIds.has(l.employeeId)),
+    }));
+    const count = selectedEmployees.length;
+    setSelectedEmpIds([]);
+    if (detailEmpId && targetIds.has(detailEmpId)) setDetailEmpId(null);
+    if (docsModalEmpId && targetIds.has(docsModalEmpId)) setDocsModalEmpId(null);
+    setConfirmBulkDelete(false);
+    toast.success(
+      tr(`${count} data karyawan berhasil dihapus.`, `${count} employees deleted.`)
+    );
+  };
+
+  const employeeTableColSpan =
+    6 + (canAccessDocs ? 1 : 0) + (canViewSensitive ? 1 : 0) + (canManageHr ? 1 : 0);
 
   const openCreateEmployee = () => {
+    unsavedUploadedDocsRef.current = [];
+    pendingDeletedDocsRef.current = [];
     setEmpForm(emptyEmployeeForm(buildNextEmployeeNik(hrData.employees.map((e) => e.nik))));
     setEmpModalOpen(true);
   };
 
   const openEditEmployee = (emp: HrEmployee) => {
+    unsavedUploadedDocsRef.current = [];
+    pendingDeletedDocsRef.current = [];
     setEmpForm({
       id: emp.id,
       nik: emp.nik,
@@ -251,10 +438,23 @@ export function HrView({ erp }: HrViewProps) {
       bpjsKetenagakerjaan: emp.bpjsKetenagakerjaan || '',
       hasKtpDoc: emp.hasKtpDoc,
       hasContractDoc: emp.hasContractDoc,
+      documents: emp.documents ? [...emp.documents] : [],
       address: emp.address || '',
       emergencyContact: emp.emergencyContact || '',
     });
     setEmpModalOpen(true);
+  };
+
+  const handleCloseEmpModal = (open: boolean) => {
+    if (!open) {
+      if (unsavedUploadedDocsRef.current.length > 0) {
+        const toClean = [...unsavedUploadedDocsRef.current];
+        unsavedUploadedDocsRef.current = [];
+        void removeManyHrDocumentBinaries(toClean);
+      }
+      pendingDeletedDocsRef.current = [];
+    }
+    setEmpModalOpen(open);
   };
 
   const handleSaveEmployee = () => {
@@ -263,8 +463,15 @@ export function HrView({ erp }: HrViewProps) {
       return;
     }
     const nowIso = new Date().toISOString();
+    const empId = empForm.id || `emp_${Date.now()}`;
+    const normalizedDocs = empForm.documents.map((d) => ({ ...d, employeeId: empId }));
+    const docFlags = deriveDocFlagsFromDocuments(
+      normalizedDocs,
+      empForm.hasKtpDoc,
+      empForm.hasContractDoc
+    );
     const record: HrEmployee = {
-      id: empForm.id || `emp_${Date.now()}`,
+      id: empId,
       nik: empForm.nik.trim() || buildNextEmployeeNik(hrData.employees.map((e) => e.nik)),
       fullName: empForm.fullName.trim(),
       email: empForm.email.trim() || undefined,
@@ -283,8 +490,9 @@ export function HrView({ erp }: HrViewProps) {
       npwp: empForm.npwp.trim() || undefined,
       bpjsKesehatan: empForm.bpjsKesehatan.trim() || undefined,
       bpjsKetenagakerjaan: empForm.bpjsKetenagakerjaan.trim() || undefined,
-      hasKtpDoc: empForm.hasKtpDoc,
-      hasContractDoc: empForm.hasContractDoc,
+      hasKtpDoc: docFlags.hasKtpDoc,
+      hasContractDoc: docFlags.hasContractDoc,
+      documents: normalizedDocs,
       address: empForm.address.trim() || undefined,
       emergencyContact: empForm.emergencyContact.trim() || undefined,
       createdAt: empForm.id
@@ -302,6 +510,13 @@ export function HrView({ erp }: HrViewProps) {
           : [record, ...prev.employees],
       };
     });
+    const savedDocIds = new Set(record.documents?.map((d) => d.id) || []);
+    const toDeleteBins = pendingDeletedDocsRef.current.filter((d) => !savedDocIds.has(d.id));
+    if (toDeleteBins.length > 0) {
+      void removeManyHrDocumentBinaries(toDeleteBins);
+    }
+    unsavedUploadedDocsRef.current = [];
+    pendingDeletedDocsRef.current = [];
     setEmpModalOpen(false);
     toast.success(
       empForm.id
@@ -310,15 +525,38 @@ export function HrView({ erp }: HrViewProps) {
     );
   };
 
+  const handleUpdateEmployeeDocuments = (employeeId: string, nextDocs: HrEmployeeDocument[]) => {
+    persist((prev) => ({
+      ...prev,
+      employees: prev.employees.map((e) => {
+        if (e.id !== employeeId) return e;
+        const flags = deriveDocFlagsFromDocuments(nextDocs, e.hasKtpDoc, e.hasContractDoc);
+        return {
+          ...e,
+          documents: nextDocs,
+          hasKtpDoc: flags.hasKtpDoc,
+          hasContractDoc: flags.hasContractDoc,
+          updatedAt: new Date().toISOString(),
+        };
+      }),
+    }));
+  };
+
   const handleConfirmDeleteEmployee = () => {
     if (!confirmDeleteEmp) return;
     const target = confirmDeleteEmp;
+    if (target.documents && target.documents.length > 0) {
+      void removeManyHrDocumentBinaries(target.documents);
+    }
     persist((prev) => ({
       ...prev,
       employees: prev.employees.filter((e) => e.id !== target.id),
       attendanceLogs: prev.attendanceLogs.filter((l) => l.employeeId !== target.id),
       leaveRequests: prev.leaveRequests.filter((l) => l.employeeId !== target.id),
     }));
+    setSelectedEmpIds((prev) => prev.filter((id) => id !== target.id));
+    if (detailEmpId === target.id) setDetailEmpId(null);
+    if (docsModalEmpId === target.id) setDocsModalEmpId(null);
     setConfirmDeleteEmp(null);
     toast.success(tr(`Data ${target.fullName} dihapus.`, `${target.fullName} removed.`));
   };
@@ -732,46 +970,235 @@ export function HrView({ erp }: HrViewProps) {
                 <option key={k} value={k}>{v}</option>
               ))}
             </NativeSelect>
+            <NativeSelect
+              className="md:w-52"
+              value={`${sortKey}:${sortDir}`}
+              onChange={(e) => {
+                const [k, d] = e.target.value.split(':') as [EmployeeSortKey, SortDirection];
+                setSortKey(k);
+                setSortDir(d === 'desc' ? 'desc' : 'asc');
+              }}
+              aria-label={tr('Urutkan data karyawan', 'Sort employees')}
+            >
+              <option value="name:asc">{tr('Urut: Nama (A–Z)', 'Sort: Name (A–Z)')}</option>
+              <option value="name:desc">{tr('Urut: Nama (Z–A)', 'Sort: Name (Z–A)')}</option>
+              <option value="nik:asc">{tr('Urut: NIK Terkecil', 'Sort: NIK Asc')}</option>
+              <option value="nik:desc">{tr('Urut: NIK Terbesar', 'Sort: NIK Desc')}</option>
+              <option value="joinDate:desc">{tr('Urut: Terbaru Masuk', 'Sort: Newest')}</option>
+              <option value="joinDate:asc">{tr('Urut: Terlama Masuk', 'Sort: Oldest')}</option>
+              <option value="department:asc">{tr('Urut: Divisi (A–Z)', 'Sort: Division')}</option>
+              <option value="status:asc">{tr('Urut: Status Kerja', 'Sort: Status')}</option>
+              <option value="leaveRemaining:desc">{tr('Urut: Cuti Terbanyak', 'Sort: Most Leave')}</option>
+              <option value="leaveRemaining:asc">{tr('Urut: Cuti Tersedikit', 'Sort: Least Leave')}</option>
+              {canAccessDocs && (
+                <option value="docCount:desc">{tr('Urut: Dokumen Terbanyak', 'Sort: Most Docs')}</option>
+              )}
+              {canViewSensitive && (
+                <>
+                  <option value="salary:desc">{tr('Urut: Gaji Tertinggi', 'Sort: Highest Salary')}</option>
+                  <option value="salary:asc">{tr('Urut: Gaji Terendah', 'Sort: Lowest Salary')}</option>
+                </>
+              )}
+            </NativeSelect>
           </div>
+
+          {selectedEmployees.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-lg border border-sky-200 dark:border-sky-800/60 bg-sky-50/90 dark:bg-sky-950/40 text-xs">
+              <div className="inline-flex items-center gap-2 font-semibold text-[#0B1B3A] dark:text-sky-100">
+                <CheckSquare className="h-4 w-4 text-[#1B5E99] dark:text-sky-400 shrink-0" />
+                <span>
+                  {tr(
+                    `${selectedEmployees.length} karyawan dipilih`,
+                    `${selectedEmployees.length} employees selected`
+                  )}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-7 px-2.5 text-[11px] bg-white dark:bg-slate-900"
+                  onClick={handleBulkExportCsv}
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  {tr('Export CSV Terpilih', 'Export Selected CSV')}
+                </Button>
+                {canManageHr && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 px-2.5 text-[11px] bg-white dark:bg-slate-900"
+                    onClick={handleBulkMarkPresent}
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                    {tr('Tandai Hadir Hari Ini', 'Mark Present Today')}
+                  </Button>
+                )}
+                {canManageHr && (
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    size="sm"
+                    className="h-7 px-2.5 text-[11px]"
+                    onClick={() => setConfirmBulkDelete(true)}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    {tr('Hapus Terpilih', 'Delete Selected')}
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 px-2 text-[11px]"
+                  onClick={clearSelection}
+                >
+                  <X className="h-3.5 w-3.5" />
+                  {tr('Batal Pilih', 'Clear')}
+                </Button>
+              </div>
+            </div>
+          )}
 
           <Card>
             <CardContent className="p-0 overflow-x-auto">
               <table className="w-full text-xs">
                 <thead className="bg-slate-50 dark:bg-white/[0.03] text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-[#1F293B]">
                   <tr>
-                    <th className="text-left px-4 py-2.5 font-medium">{tr('NIK / Karyawan', 'ID / Employee')}</th>
-                    <th className="text-left px-4 py-2.5 font-medium">{tr('Jabatan & Divisi', 'Role & Division')}</th>
-                    <th className="text-left px-4 py-2.5 font-medium">{tr('Kontak', 'Contact')}</th>
-                    <th className="text-left px-4 py-2.5 font-medium">{tr('Status', 'Status')}</th>
-                    <th className="text-center px-4 py-2.5 font-medium">{tr('Sisa Cuti', 'Leave Left')}</th>
+                    <th className="w-9 px-2 py-2.5 text-center">
+                      <input
+                        ref={selectAllCheckboxRef}
+                        type="checkbox"
+                        checked={allFilteredSelected}
+                        onChange={toggleSelectAllFiltered}
+                        disabled={filteredEmployees.length === 0}
+                        aria-label={tr('Pilih semua karyawan tampil', 'Select all visible employees')}
+                        className="h-3.5 w-3.5 rounded border-slate-300 text-[#1B5E99] focus:ring-[#1B5E99] cursor-pointer"
+                      />
+                    </th>
+                    <th className="text-left px-2 py-2.5 font-medium whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => handleSortColumn('name')}
+                        className="inline-flex items-center gap-1 hover:text-[#0B1B3A] dark:hover:text-white cursor-pointer"
+                        title={tr('Urutkan berdasarkan nama', 'Sort by name')}
+                      >
+                        <span>{tr('NIK / Karyawan', 'ID / Employee')}</span>
+                        {renderSortIcon('name')}
+                      </button>
+                    </th>
+                    <th className="text-left px-2 py-2.5 font-medium whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => handleSortColumn('department')}
+                        className="inline-flex items-center gap-1 hover:text-[#0B1B3A] dark:hover:text-white cursor-pointer"
+                        title={tr('Urutkan berdasarkan divisi', 'Sort by division')}
+                      >
+                        <span>{tr('Jabatan & Divisi', 'Role & Division')}</span>
+                        {renderSortIcon('department')}
+                      </button>
+                    </th>
+                    <th className="text-left px-2 py-2.5 font-medium">{tr('Kontak', 'Contact')}</th>
+                    <th className="text-left px-2 py-2.5 font-medium whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => handleSortColumn('status')}
+                        className="inline-flex items-center gap-1 hover:text-[#0B1B3A] dark:hover:text-white cursor-pointer"
+                        title={tr('Urutkan berdasarkan status', 'Sort by status')}
+                      >
+                        <span>{tr('Status', 'Status')}</span>
+                        {renderSortIcon('status')}
+                      </button>
+                    </th>
+                    <th className="text-center px-1.5 py-2.5 font-medium whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => handleSortColumn('leaveRemaining')}
+                        className="inline-flex items-center gap-1 hover:text-[#0B1B3A] dark:hover:text-white cursor-pointer"
+                        title={tr('Urutkan berdasarkan sisa cuti', 'Sort by remaining leave')}
+                      >
+                        <span>{tr('Cuti', 'Leave')}</span>
+                        {renderSortIcon('leaveRemaining')}
+                      </button>
+                    </th>
+                    {canAccessDocs && (
+                      <th className="text-center px-1.5 py-2.5 font-medium whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => handleSortColumn('docCount')}
+                          className="inline-flex items-center gap-1 hover:text-[#0B1B3A] dark:hover:text-white cursor-pointer"
+                          title={tr('Urutkan berdasarkan jumlah dokumen', 'Sort by document count')}
+                        >
+                          <span>{tr('Dokumen', 'Docs')}</span>
+                          {renderSortIcon('docCount')}
+                        </button>
+                      </th>
+                    )}
                     {canViewSensitive && (
-                      <th className="text-right px-4 py-2.5 font-medium">{tr('Gaji Pokok', 'Base Salary')}</th>
+                      <th className="text-right px-2 py-2.5 font-medium whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => handleSortColumn('salary')}
+                          className="inline-flex items-center justify-end gap-1 ml-auto hover:text-[#0B1B3A] dark:hover:text-white cursor-pointer"
+                          title={tr('Urutkan berdasarkan gaji pokok', 'Sort by base salary')}
+                        >
+                          <span>{tr('Gaji Pokok', 'Salary')}</span>
+                          {renderSortIcon('salary')}
+                        </button>
+                      </th>
                     )}
                     {canManageHr && (
-                      <th className="text-right px-4 py-2.5 font-medium w-24">{tr('Aksi', 'Action')}</th>
+                      <th className="text-right px-2 py-2.5 font-medium whitespace-nowrap">{tr('Aksi', 'Action')}</th>
                     )}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-[#1F293B]">
                   {filteredEmployees.map((emp) => {
                     const bal = computeEmployeeLeaveBalance(emp, hrData.leaveRequests, currentYear);
+                    const docCount = emp.documents?.length || 0;
+                    const isSelected = selectedIdSet.has(emp.id);
                     return (
-                      <tr key={emp.id} className="hover:bg-slate-50/70 dark:hover:bg-white/[0.02]">
-                        <td className="px-4 py-2.5">
-                          <div className="font-semibold text-[#0B1B3A] dark:text-white">{emp.fullName}</div>
-                          <div className="font-mono text-[11px] text-slate-500">
-                            {emp.nik} · {tr('Masuk', 'Joined')} {emp.joinDate}
+                      <tr
+                        key={emp.id}
+                        className={
+                          isSelected
+                            ? 'bg-sky-50/70 dark:bg-sky-500/10 hover:bg-sky-50 dark:hover:bg-sky-500/15'
+                            : 'hover:bg-slate-50/70 dark:hover:bg-white/[0.02]'
+                        }
+                      >
+                        <td className="px-2 py-2.5 text-center">
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            onChange={() => toggleSelectEmployee(emp.id)}
+                            aria-label={tr(`Pilih ${emp.fullName}`, `Select ${emp.fullName}`)}
+                            className="h-3.5 w-3.5 rounded border-slate-300 text-[#1B5E99] focus:ring-[#1B5E99] cursor-pointer"
+                          />
+                        </td>
+                        <td className="px-2 py-2.5 whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => setDetailEmpId(emp.id)}
+                            className="font-semibold text-[#0B1B3A] dark:text-white hover:text-[#1B5E99] dark:hover:text-sky-400 hover:underline text-left cursor-pointer block"
+                            title={tr('Lihat detail & thumbnail dokumen', 'View details & document thumbnails')}
+                          >
+                            {emp.fullName}
+                          </button>
+                          <div className="font-mono text-[10px] text-slate-500">
+                            {emp.nik} · {emp.joinDate}
                           </div>
                         </td>
-                        <td className="px-4 py-2.5">
-                          <div className="font-medium">{emp.position}</div>
-                          <div className="text-[11px] text-slate-500">{emp.department}</div>
+                        <td className="px-2 py-2.5 max-w-[140px]">
+                          <div className="font-medium truncate">{emp.position}</div>
+                          <div className="text-[11px] text-slate-500 truncate">{emp.department}</div>
                         </td>
-                        <td className="px-4 py-2.5">
-                          <div>{emp.phone || '-'}</div>
-                          <div className="text-[11px] text-slate-500">{emp.email || '-'}</div>
+                        <td className="px-2 py-2.5 max-w-[145px]">
+                          <div className="truncate">{emp.phone || '-'}</div>
+                          <div className="text-[11px] text-slate-500 truncate">{emp.email || '-'}</div>
                         </td>
-                        <td className="px-4 py-2.5">
+                        <td className="px-2 py-2.5 whitespace-nowrap">
                           <StatusLabel
                             status={EMPLOYMENT_STATUS_LABELS[emp.employmentStatus]}
                             tone={
@@ -785,18 +1212,43 @@ export function HrView({ erp }: HrViewProps) {
                             }
                           />
                         </td>
-                        <td className="px-4 py-2.5 text-center tabular-nums">
+                        <td className="px-1.5 py-2.5 text-center tabular-nums whitespace-nowrap">
                           <span className="font-semibold">{bal.remaining}</span>
-                          <span className="text-slate-400"> / {bal.quota} {tr('hr', 'd')}</span>
+                          <span className="text-slate-400">/{bal.quota}</span>
                         </td>
+                        {canAccessDocs && (
+                          <td className="px-1.5 py-2.5 text-center whitespace-nowrap">
+                            <Button
+                              type="button"
+                              variant={docCount > 0 ? 'outline' : 'ghost'}
+                              size="sm"
+                              className="h-7 px-2 text-[11px] gap-1"
+                              onClick={() => setDocsModalEmpId(emp.id)}
+                              title={tr('Kelola dokumen karyawan', 'Manage employee documents')}
+                              aria-label={tr(
+                                `Dokumen ${emp.fullName} (${docCount})`,
+                                `Documents for ${emp.fullName} (${docCount})`
+                              )}
+                            >
+                              <Paperclip
+                                className={`h-3 w-3 ${
+                                  docCount > 0 ? 'text-[#1B5E99] dark:text-sky-400' : 'text-slate-400'
+                                }`}
+                              />
+                              <span className="tabular-nums">
+                                {docCount > 0 ? `${docCount} dok` : tr('Upload', 'Upload')}
+                              </span>
+                            </Button>
+                          </td>
+                        )}
                         {canViewSensitive && (
-                          <td className="px-4 py-2.5 text-right tabular-nums font-medium">
+                          <td className="px-2 py-2.5 text-right tabular-nums font-medium whitespace-nowrap">
                             {formatCurrency(emp.baseSalaryIdr, 'IDR')}
                           </td>
                         )}
                         {canManageHr && (
-                          <td className="px-4 py-2.5 text-right whitespace-nowrap">
-                            <div className="inline-flex items-center justify-end gap-1">
+                          <td className="px-2 py-2.5 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center justify-end gap-0.5">
                               <Button
                                 type="button"
                                 variant="ghost"
@@ -827,7 +1279,7 @@ export function HrView({ erp }: HrViewProps) {
                   })}
                   {filteredEmployees.length === 0 && (
                     <tr>
-                      <td colSpan={7} className="px-4 py-8 text-center text-slate-500">
+                      <td colSpan={employeeTableColSpan} className="px-4 py-8 text-center text-slate-500">
                         {tr('Tidak ada data karyawan sesuai filter.', 'No employees match the current filter.')}
                       </td>
                     </tr>
@@ -1241,7 +1693,7 @@ export function HrView({ erp }: HrViewProps) {
       </Tabs>
 
       {/* ADD / EDIT EMPLOYEE MODAL */}
-      <Dialog open={empModalOpen} onOpenChange={setEmpModalOpen}>
+      <Dialog open={empModalOpen} onOpenChange={handleCloseEmpModal}>
         <DialogContent className="max-w-2xl">
           <DialogHeader>
             <DialogTitle>
@@ -1415,9 +1867,46 @@ export function HrView({ erp }: HrViewProps) {
                 {tr('Surat Kontrak / PKWT Ditandatangani', 'Signed Contract on File')}
               </label>
             </div>
+            <div className="pt-2 border-t border-slate-200 dark:border-[#1F293B]">
+              <EmployeeDocumentsPanel
+                employeeId={empForm.id || 'draft_new_emp'}
+                companyId={companyId}
+                authMode={erp.authMode}
+                uploadedBy={currentUser?.displayName}
+                documents={empForm.documents}
+                canUpload={canManageHr}
+                compact
+                deferBinaryDelete
+                onTrackNewDoc={(doc) => {
+                  unsavedUploadedDocsRef.current.push(doc);
+                }}
+                onDeleteDoc={(doc) => {
+                  const wasNewIdx = unsavedUploadedDocsRef.current.findIndex((d) => d.id === doc.id);
+                  if (wasNewIdx >= 0) {
+                    unsavedUploadedDocsRef.current.splice(wasNewIdx, 1);
+                    void removeManyHrDocumentBinaries([doc]);
+                  } else {
+                    pendingDeletedDocsRef.current.push(doc);
+                  }
+                }}
+                onChange={(nextDocs) => {
+                  const flags = deriveDocFlagsFromDocuments(
+                    nextDocs,
+                    empForm.hasKtpDoc,
+                    empForm.hasContractDoc
+                  );
+                  setEmpForm((p) => ({
+                    ...p,
+                    documents: nextDocs,
+                    hasKtpDoc: flags.hasKtpDoc,
+                    hasContractDoc: flags.hasContractDoc,
+                  }));
+                }}
+              />
+            </div>
           </DialogBody>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setEmpModalOpen(false)}>
+            <Button type="button" variant="outline" onClick={() => handleCloseEmpModal(false)}>
               {tr('Batal', 'Cancel')}
             </Button>
             <Button type="button" variant="accent" onClick={handleSaveEmployee}>
@@ -1426,6 +1915,66 @@ export function HrView({ erp }: HrViewProps) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* QUICK EMPLOYEE DOCUMENTS DIALOG */}
+      <Dialog
+        open={Boolean(docsModalEmp)}
+        onOpenChange={(open) => {
+          if (!open) setDocsModalEmpId(null);
+        }}
+      >
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>
+              {tr('Dokumen Karyawan', 'Employee Documents')} — {docsModalEmp?.fullName || ''}
+            </DialogTitle>
+            <DialogDescription>
+              {docsModalEmp
+                ? `${docsModalEmp.nik} · ${docsModalEmp.position} (${docsModalEmp.department})`
+                : ''}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogBody>
+            {docsModalEmp && (
+              <EmployeeDocumentsPanel
+                employeeId={docsModalEmp.id}
+                companyId={companyId}
+                authMode={erp.authMode}
+                uploadedBy={currentUser?.displayName}
+                documents={docsModalEmp.documents || []}
+                canUpload={canManageHr}
+                onChange={(nextDocs) => handleUpdateEmployeeDocuments(docsModalEmp.id, nextDocs)}
+              />
+            )}
+          </DialogBody>
+          <DialogFooter>
+            <Button type="button" variant="accent" onClick={() => setDocsModalEmpId(null)}>
+              {tr('Selesai', 'Done')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      {/* EMPLOYEE DETAIL & DOCUMENT THUMBNAILS DIALOG */}
+      <EmployeeDetailModal
+        employee={detailEmp}
+        attendanceLogs={hrData.attendanceLogs}
+        leaveRequests={hrData.leaveRequests}
+        currentMonth={currentMonth}
+        currentYear={currentYear}
+        canManageHr={canManageHr}
+        canViewSensitive={canViewSensitive}
+        canAccessDocs={canAccessDocs}
+        onClose={() => setDetailEmpId(null)}
+        onEdit={(emp) => {
+          setDetailEmpId(null);
+          openEditEmployee(emp);
+        }}
+        onManageDocuments={(emp) => {
+          setDetailEmpId(null);
+          setDocsModalEmpId(emp.id);
+        }}
+      />
+
       {/* DELETE CONFIRMATION DIALOG */}
       <Dialog
         open={Boolean(confirmDeleteEmp)}
@@ -1449,6 +1998,36 @@ export function HrView({ erp }: HrViewProps) {
             </Button>
             <Button type="button" variant="destructive" onClick={handleConfirmDeleteEmployee}>
               {tr('Ya, Hapus Data', 'Yes, Delete')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* BULK DELETE CONFIRMATION DIALOG */}
+      <Dialog
+        open={confirmBulkDelete}
+        onOpenChange={(open) => {
+          if (!open) setConfirmBulkDelete(false);
+        }}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {tr('Konfirmasi Hapus Massal', 'Confirm Bulk Delete')}
+            </DialogTitle>
+            <DialogDescription>
+              {tr(
+                `Hapus ${selectedEmployees.length} karyawan terpilih beserta seluruh dokumen, absensi, dan riwayat cutinya? Tindakan ini tidak dapat dibatalkan.`,
+                `Delete ${selectedEmployees.length} selected employees along with all documents, attendance logs, and leave history? This action cannot be undone.`
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setConfirmBulkDelete(false)}>
+              {tr('Batal', 'Cancel')}
+            </Button>
+            <Button type="button" variant="destructive" onClick={handleConfirmBulkDelete}>
+              {tr(`Ya, Hapus ${selectedEmployees.length} Data`, `Yes, Delete ${selectedEmployees.length}`)}
             </Button>
           </DialogFooter>
         </DialogContent>

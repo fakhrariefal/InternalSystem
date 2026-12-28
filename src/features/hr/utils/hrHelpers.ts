@@ -304,3 +304,76 @@ export function buildAttendanceCsv(
     });
   return [header, ...rows].join('\n');
 }
+
+export type EmployeeSortKey =
+  | 'name'
+  | 'nik'
+  | 'joinDate'
+  | 'department'
+  | 'status'
+  | 'leaveRemaining'
+  | 'docCount'
+  | 'salary';
+
+export type SortDirection = 'asc' | 'desc';
+
+const STATUS_SORT_ORDER: Record<HrEmployee['employmentStatus'], number> = {
+  TETAP: 1,
+  KONTRAK: 2,
+  PROBATION: 3,
+  MAGANG: 4,
+  RESIGN: 5,
+};
+
+export function sortEmployees(
+  employees: HrEmployee[],
+  leaveRequests: HrLeaveRequest[],
+  sortKey: EmployeeSortKey,
+  direction: SortDirection,
+  year = new Date().getFullYear()
+): HrEmployee[] {
+  const factor = direction === 'asc' ? 1 : -1;
+  const leaveRemainingCache = new Map<string, number>();
+
+  if (sortKey === 'leaveRemaining') {
+    for (const emp of employees) {
+      leaveRemainingCache.set(
+        emp.id,
+        computeEmployeeLeaveBalance(emp, leaveRequests, year).remaining
+      );
+    }
+  }
+
+  return [...employees].sort((a, b) => {
+    let cmp = 0;
+    switch (sortKey) {
+      case 'name':
+        cmp = a.fullName.localeCompare(b.fullName, 'id');
+        break;
+      case 'nik':
+        cmp = a.nik.localeCompare(b.nik, 'id');
+        break;
+      case 'joinDate':
+        cmp = (a.joinDate || '').localeCompare(b.joinDate || '');
+        break;
+      case 'department':
+        cmp = a.department.localeCompare(b.department, 'id') || a.position.localeCompare(b.position, 'id');
+        break;
+      case 'status':
+        cmp = (STATUS_SORT_ORDER[a.employmentStatus] ?? 99) - (STATUS_SORT_ORDER[b.employmentStatus] ?? 99);
+        break;
+      case 'leaveRemaining':
+        cmp = (leaveRemainingCache.get(a.id) ?? 0) - (leaveRemainingCache.get(b.id) ?? 0);
+        break;
+      case 'docCount':
+        cmp = (a.documents?.length || 0) - (b.documents?.length || 0);
+        break;
+      case 'salary':
+        cmp = (Number(a.baseSalaryIdr) || 0) - (Number(b.baseSalaryIdr) || 0);
+        break;
+    }
+    if (cmp !== 0) return cmp * factor;
+    return a.fullName.localeCompare(b.fullName, 'id');
+  });
+}
+

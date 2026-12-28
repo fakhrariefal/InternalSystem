@@ -277,7 +277,7 @@ export async function deleteStorageFilesByUrls(
 }
 
 export async function uploadFileToStorage(
-  folder: 'products' | 'catalog' | 'po-documents' | 'company' | 'partner-docs' | 'pod-docs',
+  folder: 'products' | 'catalog' | 'po-documents' | 'company' | 'partner-docs' | 'pod-docs' | 'hr-docs',
   file: File,
   companyId?: string
 ): Promise<string> {
